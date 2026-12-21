@@ -6,7 +6,7 @@
 /* Hallmark · edit (lane passkey, 21 Dec): passkey first in the account cell, test account second; board folds origin (to 82rem) and expected (to 60rem) under the destination so both price columns fit from 360 to 1600 · sloplint --render: 0 FAIL in app.css, 49b at 320px answered (station names wrap below the supported range) */
 /* Hallmark · edit (lane replay, 21 Dec): the replay bar grows controls (play, 1x 20x 60x, recorded time) in the same ink tab and paper strip; replayed prices are plain amber text, never a button; watched-only rows reuse the on-time row · no new colour, face or motion · sloplint --render on #/replay: 0 FAIL; 49b at 320px answered as before; F4 dismissed (the pressed speed is a toggle state in the board's ink, like the current nav cell, not a second primary) */
 /* Hallmark · edit (lane escrow, 21 Dec): Pay on arrival (#/pay, #/pay/:id) in the market page's split panels; the train picker is a column of board rows (amber time on ink when picked), fields and buttons are the stake form's, deal states reuse .result (amber when it pays) · no new colour, face or motion */
-/* Hallmark · edit (lane record, 21 Dec): the record (#/record) is the pool's plates twice over, then the board plate as a table of every settled train beside two paper panels; the board carries one paper strip that links it, the pay-link strip's look · no new colour, face or motion */
+/* Hallmark · edit (lane record, 21 Dec): the record (#/record) is the pool's plates twice over, then the board plate as a table of every settled train beside two paper panels; the board carries one paper strip that links it, the pay-link strip's look; a fourth nav cell, so phone cells pad 12px (8px under 360) · no new colour, face or motion · sloplint --render on #/record: 0 FAIL; 49b at 320px answered as before (station names wrap below the supported range) */
 /* Hallmark · waive 64 · Chivo Mono is the material of the whole Wayfind board page, labels included · the departure board face sets every glyph here */
 @import url("./tokens.css");
 @import url("./base.css");
@@ -326,7 +326,7 @@ h1[tabindex="-1"]:focus { outline: none; }
   .data { display: block; overflow-x: auto; }
   .bar .container { padding-block: 0; row-gap: 0; }
   .nav-left { width: 100%; justify-content: space-between; }
-  .cells a { padding: 0 var(--space-md); min-height: 56px; }
+  .cells a { padding: 0 var(--space-sm); min-height: 56px; }
   .cells li:last-child a { border-right: 0; }
   .account { width: calc(100% + 2 * var(--gutter)); margin-inline: calc(var(--gutter) * -1); padding: var(--space-xs) var(--gutter); border-top: var(--rule-bar) solid var(--color-ink); justify-content: space-between; }
   .plates:not(.plates--wide) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -412,3 +412,5 @@ h1[tabindex="-1"]:focus { outline: none; }
   .board--record tbody .rec__result { grid-area: res; }
   .board--record tbody .rec__tx { grid-area: tx; text-align: left; }
 }
+.panel__body > [data-region="deal"]:empty { display: none; }
+@media (max-width: 22.5rem) { .cells a { padding: 0 var(--space-xs); font-size: var(--text-xs); } }

@@ -239,7 +239,7 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
     clock.textContent = hhmmss(t);
     clock.setAttribute("aria-label", `Recorded UK time on ${REPLAY.title.replace(/^.* on /, "")}`);
     syncPanel(region("replay"), REPLAY, c, { auto, liveOpen });
-    patch(region("rule"), html`Prices were per $1 paid out. Late means 5 minutes or more after the timetable. Watched rows were read minute by minute from two sources and never listed.`);
+    patch(region("rule"), html`Prices were per $1 paid out. Late means 5 minutes or more after the timetable.${REPLAY.watched.length ? " Watched rows were read minute by minute from two sources and never listed." : ""}`);
     patch(region("plain"), html`Settled by an oracle that wrote only when two reads of the feed agreed and were fresh. <span class="quiet">${s?.error && !s.loaded ? "Testnet did not answer, so the live board is unavailable." : ""}</span>`);
   }
 
@@ -266,6 +266,7 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
       document.title = replay ? `${REPLAY.title}: Late Train` : "Late Train: arrivals you can back";
     }
     patch(region("replay-link"), replay ? html`` : replayLink(REPLAY));
+    showRecord();
 
     if (replay) {
       patch(region("sync"), opts.replay || !s ? html`` : syncLine(s));
@@ -287,9 +288,11 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
 
   // The record line reads every contract once a minute at most; it never holds the board up.
   let alive = true;
+  // It is live, so it stays off the replay, which must never read as live.
+  const showRecord = () => patch(region("record"), replaying ? html`` : recordLine(cachedRecord()));
   const record = () => {
-    patch(region("record"), recordLine(cachedRecord()));
-    loadRecord().then((d) => alive && patch(region("record"), recordLine(d)), () => undefined);
+    showRecord();
+    loadRecord().then(() => alive && showRecord(), () => undefined);
   };
   record();
   const recordTimer = setInterval(() => {

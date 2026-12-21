@@ -10,7 +10,7 @@ type Route =
   | { name: "replay"; at?: string; speed?: number }
   | { name: "replay-market"; id: number; at?: string; speed?: number };
 
-/** "?at=16:05&speed=60": where a replay starts and how fast, for a link or a recording. */
+/** "?at=18:05&speed=60": where a replay starts and how fast, for a link or a recording. */
 function replayQuery(q: URLSearchParams): { at?: string; speed?: number } {
   const out: { at?: string; speed?: number } = {};
   const at = q.get("at");
@@ -20,7 +20,7 @@ function replayQuery(q: URLSearchParams): { at?: string; speed?: number } {
   return out;
 }
 
-/** Reads the hash: "#/", "#/pool", "#/record", "#/market/3?side=late", "#/pay?market=3", "#/pay/0", "#/replay?at=16:05&speed=60", "#/replay/market/4". */
+/** Reads the hash: "#/", "#/pool", "#/record", "#/market/3?side=late", "#/pay?market=3", "#/pay/0", "#/replay?at=18:05&speed=60", "#/replay/market/4". */
 export function parseRoute(hash: string): Route {
   const [path = "", query = ""] = hash.replace(/^#/, "").split("?");
   const q = new URLSearchParams(query);

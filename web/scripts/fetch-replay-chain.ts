@@ -1,34 +1,59 @@
 /**
- * Reads what the day-one market contract and the oracle hold for the trains of 21 Dec 2026,
- * straight from testnet, and saves it as scripts/replay-chain-2026-12-21.json for build-replay.ts.
+ * Reads what one market contract and the oracle hold for the trains of a day, straight from testnet,
+ * and saves it as scripts/replay-chain-<day>-<contract>.json for build-replay.ts.
  *
- *   node scripts/fetch-replay-chain.ts
+ *   node scripts/fetch-replay-chain.ts --contract market      # market v2, from about 16:30 UTC on 21 Dec
+ *   node scripts/fetch-replay-chain.ts --contract marketV1    # the day-one contract
  *
+ * `--contract` names a key of deployments/testnet.json. `--from-ledger` sets where the event scan starts.
  * Read-only: every call is a simulation or an RPC read. No key is used.
  */
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { parseArgs } from "node:util";
 import { Account, BASE_FEE, Contract, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 
-const RPC = "https://soroban-testnet.stellar.org";
-const PASSPHRASE = "Test SDF Network ; September 2015";
-const MARKET = "CB3UFFLOOYUNLLBOVWPAP6VEBDOKZDKBBM34BZPYMY75NX6B674N3OI3";
-const ORACLE = "CC72VZUDWJ4PSHMB6JQK4GPFKFJNFFM6YJ32QQXQJMK44GK5OU3ZWNRV";
-/** The ledger of the first report on 21 Dec, less some room. */
-const START_LEDGER = 6_365_000;
+const { values: args } = parseArgs({
+  options: {
+    contract: { type: "string", default: "market" },
+    day: { type: "string", default: "2026-12-21" },
+    /** The ledger of the day's first report, less some room. */
+    "from-ledger": { type: "string", default: "6365000" },
+  },
+});
+
+const dep = JSON.parse(readFileSync(new URL("../../deployments/testnet.json", import.meta.url), "utf8")) as Record<string, unknown>;
+const MARKET = dep[args.contract!];
+if (typeof MARKET !== "string" || !/^C[A-Z2-7]{55}$/.test(MARKET)) throw new Error(`deployments/testnet.json has no contract "${args.contract}"`);
+const ORACLE = dep.eventOracle as string;
+const RPC = dep.rpcUrl as string;
+const PASSPHRASE = dep.networkPassphrase as string;
+const START_LEDGER = Number(args["from-ledger"]);
 /** Any funded account works as the source of a simulation; this is the deployment admin's public key. */
-const SOURCE = "GA4JS4B2H6U4YUKZTBWASVI3MQC3DJQT5RKUMYFLP47TCRPIXQZAGMBW";
-const OUT = new URL("./replay-chain-2026-12-21.json", import.meta.url);
+const SOURCE = dep.admin as string;
+const OUT = new URL(`./replay-chain-${args.day}-${args.contract}.json`, import.meta.url);
 
 const server = new rpc.Server(RPC);
 
-async function call(contract: string, fn: string, ...args: xdr.ScVal[]): Promise<unknown> {
-  const tx = new TransactionBuilder(new Account(SOURCE, "0"), { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
-    .addOperation(new Contract(contract).call(fn, ...args))
-    .setTimeout(30)
-    .build();
-  const r = await server.simulateTransaction(tx);
-  if (rpc.Api.isSimulationError(r)) throw new Error(`${fn}: ${r.error}`);
-  return scValToNative(r.result!.retval);
+async function call(contract: string, fn: string, ...callArgs: xdr.ScVal[]): Promise<unknown> {
+  for (let attempt = 0; ; attempt++) {
+    const tx = new TransactionBuilder(new Account(SOURCE, "0"), { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+      .addOperation(new Contract(contract).call(fn, ...callArgs))
+      .setTimeout(30)
+      .build();
+    try {
+      const r = await server.simulateTransaction(tx);
+      if (rpc.Api.isSimulationError(r)) {
+        // A contract error (an unknown id) is an answer, not load: no retry.
+        if (/Error\(Contract, #\d+\)/.test(r.error)) throw Object.assign(new Error(`${fn}: ${r.error}`), { final: true });
+        throw new Error(`${fn}: ${r.error}`);
+      }
+      return scValToNative(r.result!.retval);
+    } catch (err) {
+      // The public RPC sheds load ("preflight queue full"); wait and try again.
+      if (attempt >= 4 || (err as { final?: boolean }).final) throw err;
+      await new Promise((ok) => setTimeout(ok, 1000 * 2 ** attempt));
+    }
+  }
 }
 
 const hex = (b: unknown) => Buffer.from(b as Uint8Array).toString("hex");
@@ -50,7 +75,8 @@ async function events(contract: string) {
     for (const e of r.events) {
       out.push({ at: e.ledgerClosedAt, ledger: e.ledger, tx: e.txHash, topic: e.topic.map((t) => plain(scValToNative(t))), value: plain(scValToNative(e.value)) });
     }
-    if (r.events.length < 200) break;
+    const reached = Number(BigInt(r.cursor.split("-")[0] ?? "0") >> 32n);
+    if (r.events.length < 200 && reached >= r.latestLedger - 1) break;
     r = await server.getEvents({ cursor: r.cursor, filters, limit: 200 });
   }
   return out;
@@ -66,15 +92,28 @@ for (let i = 0; i < count; i++) {
   oracle[id] ??= plain(await call(ORACLE, "event", xdr.ScVal.scvBytes(Buffer.from(id, "hex"))));
 }
 
+/** Pay-on-arrival deals on the arrival escrow; the escrow keeps no count, so read until an id is unknown. */
+const deals: Record<string, unknown> = {};
+for (let i = 0; i < 1000; i++) {
+  try {
+    deals[i] = plain(await call(dep.arrivalEscrow as string, "deal", nativeToScVal(BigInt(i), { type: "u64" })));
+  } catch {
+    break;
+  }
+}
+
 const snapshot = {
   readAt: new Date().toISOString(),
   rpc: RPC,
+  contract: args.contract,
   market: MARKET,
   oracle: ORACLE,
   config: plain(await call(ORACLE, "config")),
   reporters: plain(await call(ORACLE, "reporters")),
   markets,
   oracleEvents: oracle,
+  escrow: dep.arrivalEscrow,
+  deals,
   marketLog: await events(MARKET),
   oracleLog: await events(ORACLE),
 };

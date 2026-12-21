@@ -53,6 +53,20 @@ export interface ReplayMarket {
   poolResult: number;
 }
 
+/** A pay-on-arrival deal on one of the replayed trains, released during the replay. */
+export interface ReplayDeal {
+  id: number;
+  /** The replayed market on the same oracle event. */
+  market: number;
+  amount: number;
+  /** Pays the recipient if the delay is at most this many seconds. */
+  maxDelay: number;
+  /** Who the release paid, from the final outcome. */
+  payee: "recipient" | "sender";
+  releasedAt: number;
+  releaseTx: string;
+}
+
 /** One read of a recorded train that changed what the board would show. */
 export interface WatchPoint {
   at: number;
@@ -93,6 +107,8 @@ export interface ReplayData {
   cfg: { maxAge: number; tolerance: number };
   markets: ReplayMarket[];
   watched: ReplayWatched[];
+  /** Pay-on-arrival deals released on these trains. */
+  deals?: ReplayDeal[];
   /** Markets on the contract left out of the replay, and why. */
   left: { id: number; why: string }[];
 }
