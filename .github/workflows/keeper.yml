@@ -1,0 +1,42 @@
+name: Keeper
+
+# Runs the keeper on a GitHub runner instead of a laptop: it lists the next trains, posts
+# each reporter's read, settles markets and releases pay-on-arrival deals, on testnet only.
+#
+# Off until the repository variable KEEPER_ENABLED is "true". It also needs these secrets
+# (testnet keys only): ADMIN_SECRET, REPORTER_A_SECRET, REPORTER_B_SECRET, RDM_BOARD_URL,
+# RDM_BOARD_KEY. Each run starts from an empty state file and rebuilds it from the chain.
+#
+# A job may run for six hours, so each run loops for just under that and the schedule starts
+# the next one. Only one run is live at a time.
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: keeper
+  cancel-in-progress: false
+
+jobs:
+  keeper:
+    if: vars.KEEPER_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:clients
+      - name: Loop for 5 h 50 min
+        env:
+          ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
+          REPORTER_A_SECRET: ${{ secrets.REPORTER_A_SECRET }}
+          REPORTER_B_SECRET: ${{ secrets.REPORTER_B_SECRET }}
+          RDM_BOARD_URL: ${{ secrets.RDM_BOARD_URL }}
+          RDM_BOARD_KEY: ${{ secrets.RDM_BOARD_KEY }}
+        run: timeout --signal=INT 350m pnpm keeper loop --max 6 || [ $? -eq 124 ]
