@@ -115,7 +115,7 @@ function syncForm(root: HTMLElement, rows: Row[], touched: Set<string>): void {
     el.textContent = show ? (r as { error: string }).error : ok;
     input.setAttribute("aria-invalid", String(show));
   };
-  note("recipient", c.recipient, "The courier, contractor or guide's own account. A passkey account starts with C.");
+  note("recipient", c.recipient, "The account of whoever you are paying: the driver, the venue or the guide. A passkey account starts with C.");
   note("amount", c.amount, "Held by the escrow contract until the train is decided.");
   note("minutes", c.minutes, `How late still counts as in time, up to ${MAX_MINUTES}.`);
   const terms = f.querySelector<HTMLElement>("[data-terms]")!;
@@ -137,13 +137,13 @@ function aside(): Html {
   return html`<aside class="panel" aria-labelledby="who-title">
     <header class="panel__head"><h2 id="who-title">Who it is for</h2><p>Arrival escrow</p></header>
     <div class="panel__body">
-      <p>A business that only pays when the person can actually arrive on time.</p>
+      <p>A traveller paying for something that starts when their train gets in.</p>
       <ul class="uses">
-        <li><b>A courier</b> carrying a parcel by rail, paid if it gets in on time.</li>
-        <li><b>A contractor</b> coming in by train for a job that starts at a set hour.</li>
-        <li><b>A tour guide</b> arriving to meet a group off the train.</li>
+        <li><b>A driver</b> booked to meet you off the train.</li>
+        <li><b>A table or a tour</b> that starts when the train gets in.</li>
+        <li><b>A guide</b> meeting your group at the station.</li>
       </ul>
-      <p class="quiet">Late or cancelled, the money comes back to you. No claim to make: the oracle that settles the board decides, and anyone can release the deal once it has.</p>
+      <p class="quiet">Late or cancelled, the money comes back to you, so a late train never costs you the booking. On time, the business is paid the minute you arrive, with nothing to chase. The oracle that settles the board decides, and anyone can release the deal once it has.</p>
       <dl class="facts">
         <div><dt>Escrow contract</dt><dd>${contractLink(CONTRACTS.escrow)}</dd></div>
         <div><dt>Oracle contract</dt><dd>${contractLink(CONTRACTS.oracle)}</dd></div>

@@ -274,7 +274,7 @@ export function mountMarket(main: HTMLElement, id: number, side?: Side): View {
       patch(
         region("pay"),
         row.state === "open" && !row.train.check && !row.train.replay
-          ? html`<p class="pay-link"><a href="#/pay?market=${id}">Pay someone on this train</a> if it gets in on time: a courier, a contractor or a tour guide. Refunded if it is late.</p>`
+          ? html`<p class="pay-link"><a href="#/pay?market=${id}">Pay for something booked off this train</a>: a driver, a table, a guide. Paid if it gets in on time, refunded to you if it is late.</p>`
           : html``,
       );
       patch(region("oracle"), oracleTable(m, s));

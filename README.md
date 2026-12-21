@@ -1,41 +1,61 @@
 # Late Train
 
-Back a real train to run late. When it arrives, the contract pays you in USDC, in the same minute, from a feed it double-checks.
+![The live board on the evening of 21 Dec 2026: real UK trains due in the next half hour, each with a testnet USDC price to back it late or on time; the 18:29 to Crewe has settled on time and paid out](docs/img/board-live.jpg)
 
-By the evening of 21 Dec 2026 it had settled 22 real UK trains on Stellar testnet by itself, with no one touching it. The 16:10 Wolverhampton from Birmingham New Street arrived 8 min 55 s late by both sources, and its market settled "late" in [one transaction](https://stellar.expert/explorer/testnet/tx/51cfdebcefc8fe351df0d40cd8f0fc4f3708c9721174c2c3471c03af43a0b185).
+**Payments that wait for a real train.** Lock testnet USDC for something that starts when a train gets in. If the train arrives in time, the money goes to whoever you are paying. If it is late or cancelled, it comes back to you. Two reads of National Rail's live feed decide it on Stellar, with nobody in the loop.
 
-Late Train is an event market on Stellar testnet. Its oracle settles each market from National Rail's live feed, and only writes an outcome when two independent reads agree and the data is fresh. Sign in with a passkey: no seed phrase, no XLM, fees sponsored.
+[Check every claim](#check-every-claim) · [Pay on arrival](#pay-on-arrival) · [The oracle](#the-oracle) · [The market](#the-market-and-its-pool) · [For agents](#for-agents) · [Run it](#how-to-run)
+
+At 17:43 UTC on 21 Dec 2026 I locked 0.1 USDC on the 17:54 from Holyhead into Manchester Piccadilly, payable if it arrived within 10 minutes. It got in at 18:02:22, 8 min 22 s late. Both reporters posted that time, the oracle decided at 18:02:49, and the keeper released the deal at 18:02:58, 36 seconds after the train stopped ([tx](https://stellar.expert/explorer/testnet/tx/ec78670d940fff1d9212ec90a6e6e154a3c14b1c5d74892ec48a6a7da0176a94)).
+
+By 18:56 UTC that day, its first day running, the same oracle had settled 90 real UK trains on testnet by itself. Its two reporters posted the same arrival time, to the second, for every one of them.
 
 > Testnet demonstration. Not a regulated product or a financial service.
 
+## Check every claim
+
+`pnpm judge` runs all of this in one go, with no keys and no rail licence: it looks up every transaction below on Horizon, reads the current record from the contracts, and runs every test.
+
+| Claim | Evidence | How to check |
+|---|---|---|
+| A real train settled a payment by itself | Holyhead to Manchester: [locked](https://stellar.expert/explorer/testnet/tx/2d1815715dff4cd574729abbd91837b6c2123ecf87c320c1d1201f1298974a57), [decided](https://stellar.expert/explorer/testnet/tx/738ec15253689b40f083e0757417fff35baa7740960618736fdd37e7595c7d42), [paid](https://stellar.expert/explorer/testnet/tx/ec78670d940fff1d9212ec90a6e6e154a3c14b1c5d74892ec48a6a7da0176a94) | The three links |
+| A late train refunds the payer | 17:20 to Clapham Junction, 12 min 44 s late: [refunded](https://stellar.expert/explorer/testnet/tx/d20a971e8e728e3154b6194f3b7ae9b76b49dc9dc93e33777cc4fa034a35d655) | The link |
+| 90 real trains settled by 18:56 on day one, reads identical | `market` v2 held 74 of them then, `market` v1 the first 16; the count only grows | `pnpm judge`, section 2 |
+| Bad reads are refused and logged on chain | [disagree](https://stellar.expert/explorer/testnet/tx/454632547e976027ed6b4c8ae0812035dd04536e35bb6300e5f99a7bbaada4fd), [stale](https://stellar.expert/explorer/testnet/tx/8e6db15da6fa483f6033e0b5f60cfe5a40efe1f05455c085457772448fd5aa1e), [from the future](https://stellar.expert/explorer/testnet/tx/7a6276058121641bd2b703df46d0f2d0a64db2cd0f08040c0914fc69d34e98b3) | The links |
+| Passkey sign-in, no XLM, fee paid by a sponsor | [a passkey account backs a real train](https://stellar.expert/explorer/testnet/tx/64219171a64ca953f761ebb8b04dd563614c94eaa8f474603814b43d98880700) | The transaction's source is the sponsor |
+| The deployed contracts are this code | All six match | `scripts/verify-deployed.sh` (Rust and stellar-cli) |
+| The contracts are tested hard | 96 contract tests, property tests, 322 of 322 mutants caught | `cargo test`; AGENTS.md, Quality |
+
+Every transaction is also in the [evidence table](#on-chain-evidence-testnet) at the end.
+
+## Pay on arrival
+
+Britain's trains are often a few minutes late: in July to September 2026, 81.7% of station stops were reached within three minutes of the timetable, the lowest for that quarter since the series began in 2014 ([ORR, 10 Dec 2026](https://dataportal.orr.gov.uk/statistics/performance/passenger-rail-performance/)). Passengers can claim part of their fare back through Delay Repay; 3.8 million claims closed in the 16 weeks to 25 July 2026 ([ORR factsheet](https://dataportal.orr.gov.uk/statistics/passenger-experience/delay-compensation-claims/)). That refunds the ticket. It does nothing for what you booked at the other end.
+
+Pay on arrival (`#/pay`) is for the traveller who pays for something timed to their train: a driver meeting them off it, a table or a tour that starts when it gets in, a guide meeting a group at the station. They lock the fee in USDC. The contract pays the business if the train arrives within the agreed minutes, and refunds the traveller if it is late or cancelled. A late train never costs the traveller the booking, the business is paid the minute they arrive, and nobody argues about whose fault the lateness was.
+
+It signs with one passkey prompt, and the fee is sponsored. `contracts/arrival-escrow` is about 100 lines and imports only the oracle's interface crate.
+
 ## What runs
 
-- The guarded oracle: an `event-oracle` contract and an `event-oracle-interface` crate other contracts can build on (below), with `arrival-escrow` as a worked example.
-- The `market` contract, with a pool as the counterparty to every stake (below). New routes start at a price from the operator's published punctuality (ORR Table 3133), and each route's own settled trains take over.
-- The keeper (`packages/keeper`) with a two-source rail feed (`packages/rail-feed`): it lists real trains due in the next 10 to 40 minutes, two reporters each read one source, and it settles each market when the oracle decides.
-- The site (`web/`): a departure board of open markets read live from testnet, a market page with the oracle's reads, a pool page, and pay on arrival (below). Sign in with a passkey (a sponsor pays the fees) or a throwaway test account, then back a train or add liquidity. When no train is listed (at night, or on 25 Dec when none run), the board plays a replay of real trains recorded on 21 Dec, labelled as a replay, with no stake buttons.
+- The guarded oracle: an `event-oracle` contract and an `event-oracle-interface` crate other contracts can build on (below), with `arrival-escrow` as the first consumer.
+- The `market` contract: anyone can back a train late or on time, with a pool on the other side (below). It is the public, always-on test of the oracle: a new market every few minutes, settled from the feed. New routes start at a price from the operator's published punctuality (ORR Table 3133), and each route's own settled trains take over.
+- The keeper (`packages/keeper`) with a two-source rail feed (`packages/rail-feed`): it lists real trains due in the next 10 to 40 minutes, two reporters each read one source, and it settles markets and releases pay-on-arrival deals when the oracle decides.
+- The site (`web/`): a departure board of open markets read live from testnet, a market page with the oracle's reads, a pool page, and pay on arrival. Sign in with a passkey (a sponsor pays the fees) or a throwaway test account. When no train is listed (at night, or on 25 Dec when none run), the board plays a replay of real trains recorded on 21 Dec, labelled as a replay, with no stake buttons.
 - Agent access (`packages/mcp`, `packages/oracle-api`): an MCP server for the market, and an oracle read API paid per call over x402 (below).
 - Tests and CI. Toolchain checks (`hello`, `escrow`) from the first hour are kept.
 
 Not yet: a public deployment. This README says only what runs.
 
-## Who it is for
-
-Britain's trains are often a few minutes late: in July to September 2026, 81.7% of station stops were reached within three minutes of the timetable, the lowest for that quarter since the series began in 2014 ([ORR, 10 Dec 2026](https://dataportal.orr.gov.uk/statistics/performance/passenger-rail-performance/)). Passengers can claim part of their fare back through Delay Repay; 3.8 million claims closed in the 16 weeks to 25 July 2026 ([ORR factsheet](https://dataportal.orr.gov.uk/statistics/passenger-experience/delay-compensation-claims/)). That refunds the ticket. It does nothing for the person at the other end.
-
-- **Pay on arrival** (`#/pay`): someone who pays for a person to arrive on time, a courier handing over at a station, a contractor coming in by train, a tour guide meeting a group, locks the fee in USDC. The contract pays them if the train arrives within the agreed minutes, and refunds the payer if it does not, or if the train is cancelled. Nobody has to argue about whose fault the lateness was; two independent reads of National Rail's feed decide it.
-- **The market**: anyone can back a train late or on time, with a pool on the other side at a price taken from the operator's published punctuality. It is the open, public way to watch the oracle settle real events every few minutes.
-- **Other contracts**: any Soroban contract can import `event-oracle-interface` and act on a real-world event once two sources agree.
-
-On testnet no money of value moves. A version of the market with real money would need regulatory approval in the UK; pay on arrival is a payment condition between two parties who already have a deal.
+Any Soroban contract can import `event-oracle-interface` and act on a real-world event once two sources agree. On testnet no money of value moves. A version of the market with real money would need regulatory approval in the UK; pay on arrival is a payment condition between two parties who already have a deal.
 
 ## The oracle
 
 `contracts/event-oracle` writes an outcome only when every reporter has a fresh read in and the reads agree. Each reporter reads its own source. A read that is stale, from the future or from before the event is refused, and the refusal is recorded on chain. When reads disagree, all of them are cleared and the event stays open for the next round. An event can ask for a dispute window; until it passes, consumers see nothing.
 
-Who reports today: two reporters, each with its own key, run by the keeper on one machine operated by the builder. Reporter A reads the Rail Data Marketplace (National Rail's Darwin feed, under the builder's own licence); reporter B reads a public relay of the same Darwin data. So the two reads come from separate services, not separate operators, and on 21 Dec they agreed to the second on every train. The contract takes 2 to 8 reporters, and `set_reporters` lets independent operators join without a redeploy.
+Who reports today: two reporters, each with its own key, run by the keeper on one machine that I operate. Reporter A reads the Rail Data Marketplace (National Rail's Darwin feed, under my own licence); reporter B reads a public relay of the same Darwin data. So the two reads come from separate services, not separate operators, and on 21 Dec they agreed to the second on every train. The contract takes 2 to 8 reporters, and `set_reporters` lets independent operators join without a redeploy.
 
-Other contracts depend only on `contracts/event-oracle-interface`. `contracts/arrival-escrow` is a worked example: a sender locks tokens for someone ("pay the courier if the 14:04 arrives within 10 minutes") and `release` pays them or refunds the sender from the oracle's final outcome. It is about 100 lines and imports nothing from the oracle itself.
+Other contracts depend only on `contracts/event-oracle-interface`. `contracts/arrival-escrow` is a worked example: a sender locks tokens for someone ("pay the driver if the 14:04 arrives within 10 minutes") and `release` pays them or refunds the sender from the oracle's final outcome. It is about 100 lines and imports nothing from the oracle itself.
 
 The interface follows the shape of SEP-40 (`outcome(event) -> Option<EventData>`, `decimals()`). A train's arrival is not a price, so the 2026 price oracles do not fit. The interface keeps the same read-and-check-staleness style instead.
 
@@ -58,39 +78,26 @@ The interface follows the shape of SEP-40 (`outcome(event) -> Option<EventData>`
 
 ## How to run
 
-Needs Node 22+, pnpm, and Rust with the `wasm32v1-none` target. The site needs no environment variables to read the board.
+Needs Node 24, pnpm, and Rust with the `wasm32v1-none` target for the contracts. The site needs no environment variables to read the board.
 
 ```sh
 pnpm install
 pnpm dev
 ```
 
-Then open http://localhost:5173. Contract tests: `cargo test`. Everything else: `pnpm test`.
+Then open http://localhost:5173. To sign in and back a train from your own clone, `pnpm setup:local` makes a fee sponsor and a USDC drip account on testnet and writes them to `web/.env.local` (see `web/.env.example`). Contract tests: `cargo test`. Everything else: `pnpm test`. Both, plus the chain checks: `pnpm judge`.
 
 ## On-chain evidence (testnet)
 
 | What | ID |
 |---|---|
-| `hello` contract | `CDOO25M3NPBUHLYKXRFBYMJGCEV3PWETENSO42KLAXQDCQYKYQRF4PJX` |
-| `escrow` contract (testnet USDC) | `CDCJ7BFE374FHZWBTQYFY3U7O7354EVG6CNYCT2SMVUTKC4FGPGZNEC3` |
-| Escrow deposit, 5 USDC | [`60a27d1d...2884`](https://stellar.expert/explorer/testnet/tx/60a27d1d2f15c1211f65723a234ac4ee49b3f0872b59b646680b1d4b8b9d2884) |
-| Escrow payout, 2 USDC | [`7f0f7865...7097`](https://stellar.expert/explorer/testnet/tx/7f0f786542d414adde75fce764c6836e78be388242a87109bcd9fece68417097) |
-| Testnet USDC (Circle) | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
-| `event-oracle` (two reporters, 180 s freshness, 60 s tolerance) | `CC72VZUDWJ4PSHMB6JQK4GPFKFJNFFM6YJ32QQXQJMK44GK5OU3ZWNRV` |
-| Oracle: reads disagree, refused | [`45463254...a4fd`](https://stellar.expert/explorer/testnet/tx/454632547e976027ed6b4c8ae0812035dd04536e35bb6300e5f99a7bbaada4fd) |
-| Oracle: reads agree, decided | [`bb18a1d1...fe5d`](https://stellar.expert/explorer/testnet/tx/bb18a1d115b3fc3be0f934618158854d9b105c2504ad82ee51359869b0bcfe5d) |
-| Oracle: stale read, refused | [`8e6db15d...aa1e`](https://stellar.expert/explorer/testnet/tx/8e6db15da6fa483f6033e0b5f60cfe5a40efe1f05455c085457772448fd5aa1e) |
-| Oracle: read from the future, refused | [`7a627605...98b3`](https://stellar.expert/explorer/testnet/tx/7a6276058121641bd2b703df46d0f2d0a64db2cd0f08040c0914fc69d34e98b3) |
-| `market` v2 (pool: 5% margin, 10% cap per market; adds `expire` and `upgrade`) | `CAOBLTO4MM6K7JHHIICKJJMHM4FANJ74CHT4Y3IELR7W5B2NP4HCTWVF` |
-| `market` v1 (day one, the rows below; liquidity moved to v2) | `CB3UFFLOOYUNLLBOVWPAP6VEBDOKZDKBBM34BZPYMY75NX6B674N3OI3` |
-| Pool: LP deposits 10 USDC | [`6d0e44a1...e95b`](https://stellar.expert/explorer/testnet/tx/6d0e44a106135adcb5a7ea43c0e20e37c44118d15adae922e70e1c114870e95b) |
-| Check market listed (not a real train) | [`3558d919...8429`](https://stellar.expert/explorer/testnet/tx/3558d919dc1bbd2fcd57bff6b9e602be6ae1b579e5b9c6138648543a3c2d8429) |
-| Backed late: 1 USDC at 0.525, pays 1.9047619 | [`bf8dde37...2d96`](https://stellar.expert/explorer/testnet/tx/bf8dde375264991d11d5b74dbacff2f1efb8abc7cf5eb5feebe44f9001592d96) |
-| Reporters agree (372 s and 365 s late) | [`7e85e161...4533`](https://stellar.expert/explorer/testnet/tx/7e85e161791243dd2ad8337a1335547f45c8782b1a708bc6f16991436eb94533) |
-| Settled late, winner paid in the same call | [`16543492...740a`](https://stellar.expert/explorer/testnet/tx/16543492dda68e014f72b2a21ec3939e0180028b3488cb99a8e6e3c775dd740a) |
-| `arrival-escrow` (example oracle consumer) | `CBZ3B2Z5XINTNRHCEZZF7KLV3PYPUXVQKTIVLFTIV6KFYJPD77UMPDXC` |
-| Escrow: 0.1 USDC locked on a check event | [`69b82e6d...6beb0`](https://stellar.expert/explorer/testnet/tx/69b82e6d1314748215e9d265e724712610e2528ec373bd09ca4f28200cf6beb0) |
-| Escrow: released to the recipient (240 s and 250 s, within 600 s) | [`3a778c07...99e2`](https://stellar.expert/explorer/testnet/tx/3a778c0789aee4cf7c7e99bdfc2da31b23d85bf639515c1898f1b4a0544099e2) |
+| Pay on arrival: a passkey account locks 0.20 USDC on the 17:41 to Watford Junction, within 10 min | [`fea13e9a...c919`](https://stellar.expert/explorer/testnet/tx/fea13e9a517e9d810ea25da99859488a460c62a7559029fa3c4db4d9e72dc919) |
+| It arrived 49 s late: the recipient is paid | [`c3bb3eeb...1ed9`](https://stellar.expert/explorer/testnet/tx/c3bb3eeb6b197242c8ee2edc2a294d5736e5c9040f3ed1e875e6a8c3da031ed9) |
+| Pay on arrival on the 17:20 to Clapham Junction, within 10 min | [`520c44ed...c210`](https://stellar.expert/explorer/testnet/tx/520c44ed07b64d95d6ede3cae1c28ef7a97342dba9ac81a3e66e02100ec8c210) |
+| It arrived 12 min 44 s late: the payer is refunded | [`d20a971e...d655`](https://stellar.expert/explorer/testnet/tx/d20a971e8e728e3154b6194f3b7ae9b76b49dc9dc93e33777cc4fa034a35d655) |
+| Pay on arrival: 0.1 USDC locked on the 17:54 Manchester Piccadilly from Holyhead, within 10 min | [`2d181571...4a57`](https://stellar.expert/explorer/testnet/tx/2d1815715dff4cd574729abbd91837b6c2123ecf87c320c1d1201f1298974a57) |
+| Arrived 18:02:22, 8 min 22 s late by both sources; oracle decided at 18:02:49 | [`738ec152...7d42`](https://stellar.expert/explorer/testnet/tx/738ec15253689b40f083e0757417fff35baa7740960618736fdd37e7595c7d42) |
+| Keeper released the deal at 18:02:58, 36 s after arrival: recipient paid | [`ec78670d...6a94`](https://stellar.expert/explorer/testnet/tx/ec78670d940fff1d9212ec90a6e6e154a3c14b1c5d74892ec48a6a7da0176a94) |
 | Real train, 16:10 Wolverhampton from Birmingham New Street: listed | [`002f1ef9...a861`](https://stellar.expert/explorer/testnet/tx/002f1ef9747539524299007d73ae14848456f4dc0b8d1b057cee8bfaa19da861) |
 | Reporter A (Rail Data Marketplace): arrived 16:18:55, 535 s late | [`15ddb7d9...a6e5`](https://stellar.expert/explorer/testnet/tx/15ddb7d9819835f7b8b668a33928f3ba8f285791b6da3a235e52f116cfaea6e5) |
 | Reporter B (public relay): the same 535 s; oracle decided | [`46e097f4...72dc`](https://stellar.expert/explorer/testnet/tx/46e097f4fcef3486f5e9a3462950d9c09454de859af6fb8ad0800bc5267172dc) |
@@ -98,17 +105,35 @@ Then open http://localhost:5173. Contract tests: `cargo test`. Everything else: 
 | Real train, 16:15 Preston from Glasgow Central: 0.1 USDC backed on time | [`2175ca02...e861`](https://stellar.expert/explorer/testnet/tx/2175ca0259ad462d3f7e44347547031bb8f02b77120dcd28ab1e3c10cea4e861) |
 | Arrived 92 s early by both sources; settled on time and paid 0.19 USDC in the same call | [`7e8114ad...b899`](https://stellar.expert/explorer/testnet/tx/7e8114adce7bac02f509f60572b66b0b570084e0f00fa37e7042c73f5656b899) |
 | Passkey account backs a real train (0.20 USDC, fee paid by the sponsor) | [`64219171...0700`](https://stellar.expert/explorer/testnet/tx/64219171a64ca953f761ebb8b04dd563614c94eaa8f474603814b43d98880700) |
+| `event-oracle` (two reporters, 180 s freshness, 60 s tolerance) | `CC72VZUDWJ4PSHMB6JQK4GPFKFJNFFM6YJ32QQXQJMK44GK5OU3ZWNRV` |
+| Oracle: reads disagree, refused | [`45463254...a4fd`](https://stellar.expert/explorer/testnet/tx/454632547e976027ed6b4c8ae0812035dd04536e35bb6300e5f99a7bbaada4fd) |
+| Oracle: reads agree, decided | [`bb18a1d1...fe5d`](https://stellar.expert/explorer/testnet/tx/bb18a1d115b3fc3be0f934618158854d9b105c2504ad82ee51359869b0bcfe5d) |
+| Oracle: stale read, refused | [`8e6db15d...aa1e`](https://stellar.expert/explorer/testnet/tx/8e6db15da6fa483f6033e0b5f60cfe5a40efe1f05455c085457772448fd5aa1e) |
+| Oracle: read from the future, refused | [`7a627605...98b3`](https://stellar.expert/explorer/testnet/tx/7a6276058121641bd2b703df46d0f2d0a64db2cd0f08040c0914fc69d34e98b3) |
+| Testnet USDC (Circle) | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
+| `market` v2 (pool: 5% margin, 10% cap per market; adds `expire` and `upgrade`) | `CAOBLTO4MM6K7JHHIICKJJMHM4FANJ74CHT4Y3IELR7W5B2NP4HCTWVF` |
+| `market` v1 (day one: the Wolverhampton, Preston and first passkey rows; liquidity moved to v2) | `CB3UFFLOOYUNLLBOVWPAP6VEBDOKZDKBBM34BZPYMY75NX6B674N3OI3` |
+| Pool: LP deposits 10 USDC | [`6d0e44a1...e95b`](https://stellar.expert/explorer/testnet/tx/6d0e44a106135adcb5a7ea43c0e20e37c44118d15adae922e70e1c114870e95b) |
+| `arrival-escrow` (example oracle consumer) | `CBZ3B2Z5XINTNRHCEZZF7KLV3PYPUXVQKTIVLFTIV6KFYJPD77UMPDXC` |
 | v2 pool seeded with 10 USDC | [`7026afd4...165b`](https://stellar.expert/explorer/testnet/tx/7026afd4e81878eec6600308a86180f0395cf0bf1a052534bd99d3d85b49165b) |
-| Pay on arrival: a passkey account locks 0.20 USDC on the 17:41 to Watford Junction, within 10 min | [`fea13e9a...c919`](https://stellar.expert/explorer/testnet/tx/fea13e9a517e9d810ea25da99859488a460c62a7559029fa3c4db4d9e72dc919) |
-| It arrived 49 s late: the recipient is paid | [`c3bb3eeb...1ed9`](https://stellar.expert/explorer/testnet/tx/c3bb3eeb6b197242c8ee2edc2a294d5736e5c9040f3ed1e875e6a8c3da031ed9) |
-| Pay on arrival on the 17:20 to Clapham Junction, within 10 min | [`520c44ed...c210`](https://stellar.expert/explorer/testnet/tx/520c44ed07b64d95d6ede3cae1c28ef7a97342dba9ac81a3e66e02100ec8c210) |
-| It arrived 12 min 44 s late: the payer is refunded | [`d20a971e...d655`](https://stellar.expert/explorer/testnet/tx/d20a971e8e728e3154b6194f3b7ae9b76b49dc9dc93e33777cc4fa034a35d655) |
 | Route seeded from ORR punctuality (East Midlands Railway, 21.9% 5+ min late): lists at $0.238 late | [`8164be3d...9029`](https://stellar.expert/explorer/testnet/tx/8164be3d7f8932c544b826bb5651c729273d075123689bfaca7bfae8530f9029) |
-| Pay on arrival: 0.1 USDC locked on the 17:54 Manchester Piccadilly from Holyhead, within 10 min | [`2d181571...4a57`](https://stellar.expert/explorer/testnet/tx/2d1815715dff4cd574729abbd91837b6c2123ecf87c320c1d1201f1298974a57) |
-| Arrived 18:02:22, 8 min 22 s late by both sources; oracle decided at 18:02:49 | [`738ec152...7d42`](https://stellar.expert/explorer/testnet/tx/738ec15253689b40f083e0757417fff35baa7740960618736fdd37e7595c7d42) |
-| Keeper released the deal at 18:02:58, 36 s after arrival: recipient paid | [`ec78670d...6a94`](https://stellar.expert/explorer/testnet/tx/ec78670d940fff1d9212ec90a6e6e154a3c14b1c5d74892ec48a6a7da0176a94) |
 | Market v2 upgraded in place (`upgrade`): one market may risk at most half the pool, and a deposit into a pool worth nothing is refused | [`53105bc9...2e5f`](https://stellar.expert/explorer/testnet/tx/53105bc952d59c04f41ba34240c766bf44297ad32f27d78e8903ed807f122e5f) |
 | x402: an agent pays 0.01 USDC for one oracle read | [`f6963461...9909`](https://stellar.expert/explorer/testnet/tx/f696346135d63542453e559c4c13e734b2017573383196d8de84a6622f209909) |
+
+Toolchain and contract checks from the first hours, before any real train:
+
+| What | ID |
+|---|---|
+| `hello` contract | `CDOO25M3NPBUHLYKXRFBYMJGCEV3PWETENSO42KLAXQDCQYKYQRF4PJX` |
+| `escrow` contract (testnet USDC) | `CDCJ7BFE374FHZWBTQYFY3U7O7354EVG6CNYCT2SMVUTKC4FGPGZNEC3` |
+| Escrow deposit, 5 USDC | [`60a27d1d...2884`](https://stellar.expert/explorer/testnet/tx/60a27d1d2f15c1211f65723a234ac4ee49b3f0872b59b646680b1d4b8b9d2884) |
+| Escrow payout, 2 USDC | [`7f0f7865...7097`](https://stellar.expert/explorer/testnet/tx/7f0f786542d414adde75fce764c6836e78be388242a87109bcd9fece68417097) |
+| Check market listed (not a real train) | [`3558d919...8429`](https://stellar.expert/explorer/testnet/tx/3558d919dc1bbd2fcd57bff6b9e602be6ae1b579e5b9c6138648543a3c2d8429) |
+| Backed late: 1 USDC at 0.525, pays 1.9047619 | [`bf8dde37...2d96`](https://stellar.expert/explorer/testnet/tx/bf8dde375264991d11d5b74dbacff2f1efb8abc7cf5eb5feebe44f9001592d96) |
+| Reporters agree (372 s and 365 s late) | [`7e85e161...4533`](https://stellar.expert/explorer/testnet/tx/7e85e161791243dd2ad8337a1335547f45c8782b1a708bc6f16991436eb94533) |
+| Settled late, winner paid in the same call | [`16543492...740a`](https://stellar.expert/explorer/testnet/tx/16543492dda68e014f72b2a21ec3939e0180028b3488cb99a8e6e3c775dd740a) |
+| Escrow: 0.1 USDC locked on a check event | [`69b82e6d...6beb0`](https://stellar.expert/explorer/testnet/tx/69b82e6d1314748215e9d265e724712610e2528ec373bd09ca4f28200cf6beb0) |
+| Escrow: released to the recipient (240 s and 250 s, within 600 s) | [`3a778c07...99e2`](https://stellar.expert/explorer/testnet/tx/3a778c0789aee4cf7c7e99bdfc2da31b23d85bf639515c1898f1b4a0544099e2) |
 | First `hello` invoke | [`f0f0effa...c364`](https://stellar.expert/explorer/testnet/tx/f0f0effa9fbec1c6a3759dd259ebb75c37f97fdc73566580885d9b6c1e26c364) |
 
 ## What was built during the hackathon
