@@ -46,6 +46,7 @@ export const STATIONS: Readonly<Record<string, string>> = {
   GLO: "Gloucester",
   GLQ: "Glasgow Queen Street",
   GRA: "Grantham",
+  GRV: "Gravesend",
   GTW: "Gatwick Airport",
   HFD: "Hereford",
   HUD: "Huddersfield",
