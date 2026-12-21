@@ -9,6 +9,11 @@ const T0: u64 = 1_766_300_000; // around 21 Dec 2026
 const MAX_AGE: u64 = 120;
 const TOL: i128 = 60;
 
+mod auth;
+mod edges;
+
+mod props;
+
 struct Setup {
     env: Env,
     oracle: EventOracleClient<'static>,

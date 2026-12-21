@@ -14,8 +14,8 @@
 //! settles it. Consumers read [`EventOracle::outcome`], which returns only final values.
 use event_oracle_interface::{event_id, EventData, VOID};
 use soroban_sdk::{
-    contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error,
-    Address, BytesN, Env, Map, String, Vec,
+    contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, Address, BytesN, Env, Map,
+    String, Vec,
 };
 
 const DAY_LEDGERS: u32 = 17_280;

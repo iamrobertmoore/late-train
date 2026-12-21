@@ -13,8 +13,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32v1-none
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - uses: stellar/stellar-cli@v30.1.0
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
       - run: stellar contract build
 

@@ -1,0 +1,2 @@
+# The arrival-escrow `lock` entry point takes eight arguments; it is a deployed contract ABI.
+too-many-arguments-threshold = 8

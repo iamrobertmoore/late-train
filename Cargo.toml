@@ -6,6 +6,8 @@ members = [
 
 [workspace.dependencies]
 soroban-sdk = "30"
+# Tests only: property tests in contracts/*/src/test/props.rs.
+proptest = { version = "1", default-features = false, features = ["std"] }
 
 [profile.release]
 opt-level = "z"
@@ -21,3 +23,16 @@ lto = true
 [profile.release-with-logs]
 inherits = "release"
 debug-assertions = true
+
+[workspace.lints.clippy]
+# Clippy would pass `env.current_contract_address()` by value instead of by reference.
+# That changes the compiled wasm, and the deployed contracts were built from the code as
+# written, so `scripts/verify-deployed.sh` could no longer show they match. Allowed until
+# the next redeploy.
+needless_borrows_for_generic_args = "allow"
+
+# Contract tests make thousands of calls through the Soroban host. Optimising the
+# dependencies (the host, not this workspace's crates) makes them about ten times faster.
+# It does not touch the release wasm.
+[profile.dev.package."*"]
+opt-level = 2

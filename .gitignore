@@ -19,3 +19,7 @@ test_snapshots
 
 # Keeper state and logs (rebuildable from chain)
 .keeper
+
+# cargo mutants output
+mutants.out
+mutants.out.old
