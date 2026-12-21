@@ -1,19 +1,30 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-GB">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Late Train</title>
+    <title>Late Train: arrivals you can back</title>
+    <meta name="description" content="Back a real UK train to run late or on time with testnet USDC. The market pays out when it arrives, from a feed its oracle double-checks." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Chivo+Mono:wght@400;500;800&display=swap" rel="stylesheet" />
   </head>
   <body>
-    <main>
-      <h1>Late Train</h1>
-      <p>Toolchain check: this page calls the <code>hello</code> contract on Stellar testnet.</p>
-      <form id="f">
-        <input id="to" value="Stellar" aria-label="Name" />
-        <button>Call contract</button>
-      </form>
-      <pre id="out" aria-live="polite"></pre>
+    <a class="skip" href="#main">Skip to the board</a>
+    <header class="bar">
+      <div class="container">
+        <nav class="nav-left" aria-label="Main">
+          <a class="mark" href="#/" aria-label="Late Train, the board"><span class="mark__plate" aria-hidden="true">LT</span>Late Train</a>
+          <ul class="cells">
+            <li><a href="#/" data-nav="board">Board</a></li>
+            <li><a href="#/pool" data-nav="pool">Pool</a></li>
+          </ul>
+        </nav>
+        <div class="account" id="account"></div>
+      </div>
+    </header>
+    <main class="container" id="main" tabindex="-1">
+      <noscript><p>The board reads the market contract on Stellar testnet from your browser, so it needs JavaScript.</p></noscript>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

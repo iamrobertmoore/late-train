@@ -1,0 +1,166 @@
+/** The pool: what it holds, what it holds back, its shares, deposits and withdrawals, and its result per market. */
+import { CONTRACTS } from "../config";
+import { hhmm, parseUsdc, shortId, usd, usdcExact } from "../lib/format";
+import { boardRows, toRow } from "../lib/model";
+import { readShares } from "../chain/reads";
+import * as account from "../account";
+import { refresh, type State } from "../store";
+import { html, patch, type Html } from "./dom";
+import { accountLink, contractLink, NOTICE, ATTRIBUTION, syncLine, trainNames, txLink, type View } from "./parts";
+
+const BPS = 10_000n;
+
+function figures(s: State, mine: bigint | undefined): Html {
+  const p = s.pool;
+  if (!p) return html`<div class="plates plates--wide" aria-busy="true"><div><small>Pool value</small><b>…</b></div></div>`;
+  const perShare = p.totalShares > 0n ? (p.value * 10_000_000n) / p.totalShares : 0n;
+  return html`<div class="plates plates--wide">
+    <div><small>Pool value</small><b>${usd(p.value)}</b></div>
+    <div><small>Held for open markets</small><b>${usd(p.reserved)}</b></div>
+    <div><small>Cap per market</small><b>${usd((p.value * p.capBps) / BPS)}</b></div>
+    <div><small>Value per share</small><b>${usd(perShare)}</b></div>
+    <div><small>Your shares</small><b>${mine === undefined || mine === 0n ? "None" : usdcExact(mine)}</b></div>
+  </div>`;
+}
+
+function results(s: State): Html {
+  const now = Math.floor(Date.now() / 1000);
+  const { settled } = boardRows([...s.markets.values()].map((m) => toRow(m, now, s.oracle.get(m.id))));
+  if (settled.length === 0) return html`<p class="quiet">No market has settled yet.</p>`;
+  const total = settled.reduce((a, r) => a + (r.poolResult ?? 0n), 0n);
+  return html`<table class="data results">
+    <caption class="visually-hidden">The pool's result on each settled market</caption>
+    <thead><tr><th scope="col" class="opt">Due</th><th scope="col">Train</th><th scope="col">Outcome</th><th scope="col" class="num opt">Staked</th><th scope="col" class="num opt">Paid</th><th scope="col" class="num">Pool result</th></tr></thead>
+    <tbody>${settled.map((r) => {
+      const names = trainNames(r.train);
+      const tx = s.events.index.settled.get(r.id);
+      return html`<tr>
+        <td class="opt">${hhmm(r.dueAt)}</td>
+        <td><a href="#/market/${r.id}">${names.to}</a>${names.from && !r.train.check ? html` <span class="quiet">from ${names.from}</span>` : ""}</td>
+        <td>${r.result?.text.split(":")[0] ?? ""} ${txLink(tx?.hash, "tx")}</td>
+        <td class="num opt">${usd(r.staked)}</td>
+        <td class="num opt">${usd(r.result?.paid ?? 0n)}</td>
+        <td class="num">${usd(r.poolResult ?? 0n, { sign: true })}</td>
+      </tr>`;
+    })}</tbody>
+    <tfoot><tr><td class="opt"></td><th scope="row" colspan="2">Across ${settled.length} settled ${settled.length === 1 ? "market" : "markets"}</th><td class="opt"></td><td class="opt"></td><td class="num">${usd(total, { sign: true })}</td></tr></tfoot>
+  </table>`;
+}
+
+function history(s: State): Html {
+  const list = [...s.events.index.liquidity].sort((a, b) => b.at - a.at);
+  if (list.length === 0) return html`<p class="quiet">No deposits or withdrawals in the last week of ledgers.</p>`;
+  return html`<table class="data">
+    <caption class="visually-hidden">Deposits and withdrawals</caption>
+    <thead><tr><th scope="col">Provider</th><th scope="col" class="num">Amount</th><th scope="col">Tx</th></tr></thead>
+    <tbody>${list.map(
+      (l) => html`<tr><td>${accountLink(l.who)}</td><td class="num">${l.amount < 0n ? `Out ${usd(-l.amount)}` : `In ${usd(l.amount)}`}</td><td>${txLink(l.hash, shortId(l.hash))}</td></tr>`,
+    )}</tbody>
+  </table>`;
+}
+
+function lpForm(): Html {
+  const a = account.get();
+  const ready = !!a && a.status !== "creating";
+  if (!a) {
+    return html`<div class="lp lp--none">
+      <button class="btn btn--primary" type="button" data-act="create">Use a test account</button>
+      <p class="stake__note">A throwaway testnet account, kept in this browser, funded with test XLM and 0.5 testnet USDC.</p>
+    </div>`;
+  }
+  return html`<form class="lp" data-lp novalidate>
+    <div class="field">
+      <label for="lp-amount">Amount, testnet USDC</label>
+      <input id="lp-amount" name="lp-amount" inputmode="decimal" autocomplete="off" value="1.00">
+    </div>
+    <button class="btn" type="submit" name="act" value="deposit" ${ready ? "" : "disabled"}>Deposit</button>
+    <button class="btn" type="submit" name="act" value="withdraw" ${ready ? "" : "disabled"}>Withdraw</button>
+    <p class="stake__note" data-lp-note role="status">${ready ? "Deposits buy shares at the pool's value. Withdrawals pay out at it; money open markets could owe stays in." : "Setting up your test account…"}</p>
+  </form>`;
+}
+
+export function mountPool(main: HTMLElement): View {
+  main.innerHTML = html`
+    <div class="head">
+      <div>
+        <h1 tabindex="-1">The pool</h1>
+        <p>The counterparty to every market. Providers fund it and take its result.</p>
+      </div>
+      <p class="sync" data-region="sync" aria-live="polite"></p>
+    </div>
+    <div data-region="figures"></div>
+    <div class="split">
+      <section class="panel" aria-labelledby="results-title">
+        <header class="panel__head"><h2 id="results-title">Result per market</h2><p>Stakes in, less payouts</p></header>
+        <div class="panel__body" data-region="results"></div>
+      </section>
+      <aside class="panel" aria-labelledby="lp-title">
+        <header class="panel__head"><h2 id="lp-title">Provide liquidity</h2><p>${contractLink(CONTRACTS.market)}</p></header>
+        <div class="panel__body">
+          <div data-region="lp"></div>
+          <h3>Deposits and withdrawals</h3>
+          <div data-region="history"></div>
+        </div>
+      </aside>
+    </div>
+    <div class="plain"><p>${ATTRIBUTION}</p><p><strong>${NOTICE}</strong></p></div>`.value;
+
+  const region = (name: string) => main.querySelector<HTMLElement>(`[data-region=${name}]`)!;
+  let mine: bigint | undefined;
+  let last: State | undefined;
+
+  async function loadShares() {
+    const a = account.get();
+    mine = a ? await readShares(a.publicKey).catch(() => undefined) : undefined;
+    if (last) patch(region("figures"), figures(last, mine));
+  }
+  void loadShares();
+
+  main.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).closest("[data-act=create]")) void account.create();
+  });
+  main.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target as HTMLFormElement;
+    const act = ((e as SubmitEvent).submitter as HTMLButtonElement | null)?.value;
+    const note = f.querySelector<HTMLElement>("[data-lp-note]")!;
+    const amount = parseUsdc(f.querySelector<HTMLInputElement>("#lp-amount")!.value);
+    if (amount === null || amount <= 0n) {
+      note.textContent = "Type an amount, for example 1.00.";
+      return;
+    }
+    const buttons = f.querySelectorAll("button");
+    buttons.forEach((b) => (b.disabled = true));
+    note.textContent = "Signing with your test account and sending to testnet…";
+    try {
+      if (act === "withdraw") {
+        const p = last?.pool;
+        if (!p || p.value <= 0n) throw new Error("The pool's value is not known yet.");
+        let shares = (amount * p.totalShares) / p.value;
+        if (mine !== undefined && shares > mine) shares = mine;
+        const r = await account.withdraw(shares);
+        note.innerHTML = html`Withdrew ${usd(r.amount)} for ${usdcExact(shares)} shares. ${txLink(r.hash)}`.value;
+      } else {
+        const r = await account.deposit(amount);
+        note.innerHTML = html`Deposited ${usd(amount)} for ${usdcExact(r.shares)} shares. ${txLink(r.hash)}`.value;
+      }
+      await loadShares();
+      await refresh();
+    } catch (err) {
+      note.textContent = account.explain(err);
+    } finally {
+      buttons.forEach((b) => (b.disabled = false));
+    }
+  });
+
+  return {
+    update(s) {
+      last = s;
+      patch(region("sync"), syncLine(s));
+      patch(region("figures"), figures(s, mine));
+      patch(region("results"), s.loaded ? results(s) : html`<p class="quiet">Reading the market contract on testnet…</p>`);
+      patch(region("lp"), lpForm());
+      patch(region("history"), history(s));
+    },
+  };
+}

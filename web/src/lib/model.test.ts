@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import { boardRows, dueAt, expectedText, nextListingHint, paidOut, poolResult, resultText, toRow, VOID, type MarketRecord, type OracleRecord } from "./model";
+import { parseTrain } from "./label";
+
+const at = (h: number, m: number, s = 0) => Date.UTC(2026, 11, 21, h, m, s) / 1000;
+
+// The check market as it reads on testnet today.
+const check: MarketRecord = {
+  id: 0,
+  event: "af55",
+  route: "check:LIV-MAN",
+  label: "Check market, not a real train",
+  closesAt: 1797867598,
+  lateAfter: 300,
+  priceLate: 5250n,
+  priceOn: 5250n,
+  staked: 10_000_000n,
+  paysIfLate: 19_047_619n,
+  paysIfOn: 0n,
+  positions: [{ who: "GCYE", side: "late", stake: 10_000_000n, payout: 19_047_619n }],
+  status: "SettledLate",
+  outcome: 365n,
+};
+
+function market(over: Partial<MarketRecord>): MarketRecord {
+  return {
+    ...check,
+    id: 1,
+    route: "gb-rail:VIC-BTN",
+    label: "15:57 VIC-BTN 1W80 GX",
+    closesAt: at(15, 50),
+    status: "Open",
+    outcome: undefined,
+    staked: 0n,
+    paysIfLate: 0n,
+    positions: [],
+    ...over,
+  };
+}
+
+const oracle = (over: Partial<OracleRecord> = {}): OracleRecord => ({
+  subject: "gb-rail:arr:202612218840589:BTN",
+  notBefore: at(15, 50),
+  disputeWindow: 0,
+  status: "Open",
+  reads: [],
+  value: 0n,
+  decidedAt: 0,
+  refusals: 0,
+  ...over,
+});
+
+describe("settled markets", () => {
+  it("say what they paid", () => {
+    expect(resultText(check)).toBe("Late: paid $1.90");
+    expect(resultText(market({ status: "SettledOnTime", paysIfOn: 15_000_000n }))).toBe("On time: paid $1.50");
+    expect(resultText(market({ status: "SettledOnTime" }))).toBe("On time");
+    expect(resultText(market({ status: "Void", staked: 20_000_000n }))).toBe("Cancelled: refunded $2.00");
+    expect(resultText(market({ status: "Open" }))).toBeUndefined();
+  });
+  it("give the pool's result", () => {
+    expect(paidOut(check)).toBe(19_047_619n);
+    expect(poolResult(check)).toBe(-9_047_619n);
+    expect(poolResult(market({ status: "SettledOnTime", staked: 10_000_000n, paysIfLate: 19_047_619n }))).toBe(10_000_000n);
+    expect(poolResult(market({ status: "Void", staked: 20_000_000n }))).toBe(0n);
+    expect(poolResult(market({}))).toBeUndefined();
+  });
+});
+
+describe("due times", () => {
+  it("come from the label's time on the service date", () => {
+    expect(dueAt(parseTrain("15:57 VIC-BTN", "", "gb-rail:arr:202612218840589:BTN"), 0)).toEqual({ at: at(15, 57), known: true });
+  });
+  it("take the closing date when there is no service date, across midnight too", () => {
+    expect(dueAt(parseTrain("15:57 VIC-BTN"), at(15, 50))).toEqual({ at: at(15, 57), known: true });
+    expect(dueAt(parseTrain("00:05 VIC-BTN"), at(23, 58))).toEqual({ at: at(23, 58) + 7 * 60, known: true });
+  });
+  it("fall back to the closing time when the label has none", () => {
+    expect(dueAt(parseTrain("1W80 GX VIC-BTN"), at(15, 50))).toEqual({ at: at(15, 50), known: false });
+  });
+});
+
+describe("expected column", () => {
+  const due = { at: at(15, 57), known: true };
+  it("waits for a read before the train is due, then says the feed is being read", () => {
+    expect(expectedText(market({}), due, at(15, 40))).toEqual({ text: "No read yet", tone: "muted" });
+    expect(expectedText(market({}), due, at(15, 58))).toEqual({ text: "Reading feed", tone: "muted" });
+  });
+  it("shows the arrival from a read, amber when late", () => {
+    const ev = oracle({ reads: [{ reporter: "A", value: 372n, observedAt: at(16, 4) }, { reporter: "B", value: 365n, observedAt: at(16, 4) }] });
+    expect(expectedText(market({}), due, at(16, 4), ev)).toEqual({ text: "Arr 16:03", tone: "late" });
+  });
+  it("shows the settled arrival", () => {
+    expect(expectedText(market({ status: "SettledOnTime", outcome: 40n }), due, at(17, 0))).toEqual({ text: "Arr 15:57", tone: "plain" });
+    expect(expectedText(market({ status: "SettledLate", outcome: 365n }), { at: 0, known: false }, 0)).toEqual({ text: "6 min 5 s late", tone: "late" });
+    expect(expectedText(market({ status: "Void", outcome: VOID }), due, 0).text).toBe("Cancelled");
+  });
+});
+
+describe("the board", () => {
+  it("lists open markets soonest first and settled ones newest first", () => {
+    const now = at(15, 0);
+    const rows = [
+      toRow(market({ id: 1, label: "15:57 VIC-BTN" }), now),
+      toRow(market({ id: 2, label: "15:20 KGX-LDS" }), now),
+      toRow(check, now),
+      toRow(market({ id: 3, label: "14:10 PAD-BRI", status: "SettledOnTime", outcome: 30n }), now),
+    ];
+    const { open, settled } = boardRows(rows);
+    expect(open.map((r) => r.id)).toEqual([2, 1]);
+    expect(settled.map((r) => r.id)).toEqual([0, 3]);
+  });
+  it("closes a row at its closing time", () => {
+    expect(toRow(market({}), at(15, 49)).state).toBe("open");
+    expect(toRow(market({}), at(15, 50)).state).toBe("closed");
+    expect(toRow(check, 0).state).toBe("late");
+  });
+  it("tells people when to come back", () => {
+    expect(nextListingHint(Date.UTC(2026, 11, 25, 12) / 1000)).toMatch(/Christmas Day/);
+    expect(nextListingHint(at(2, 0))).toMatch(/05:00/);
+    expect(nextListingHint(at(12, 0))).toMatch(/a few minutes before/);
+  });
+});

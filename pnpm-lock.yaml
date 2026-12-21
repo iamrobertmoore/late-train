@@ -281,9 +281,18 @@ importers:
 
   web:
     dependencies:
+      '@stellar/stellar-sdk':
+        specifier: ^16.0.1
+        version: 16.4.1(debug@4.4.3)
+      event-oracle-client:
+        specifier: workspace:*
+        version: link:../packages/event-oracle-client
       hello-client:
         specifier: workspace:*
         version: link:../packages/hello-client
+      market-client:
+        specifier: workspace:*
+        version: link:../packages/market-client
     devDependencies:
       typescript:
         specifier: ^5.6.2

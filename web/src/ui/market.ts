@@ -1,0 +1,258 @@
+/** One market: the stake panel, the oracle's reads and decision, and links to every transaction. */
+import { CONTRACTS, REPORTERS } from "../config";
+import { delay, hhmm, hhmmss, parseUsdc, payout, priceExact, shortId, usd, usdcExact } from "../lib/format";
+import { toRow, type MarketRecord, type Row, type Side } from "../lib/model";
+import { oraclePanel } from "../lib/oracle";
+import * as account from "../account";
+import { refresh, watch, type State } from "../store";
+import { html, patch, type Html } from "./dom";
+import { accountLink, contractLink, NOTICE, ATTRIBUTION, replayBar, trainNames, txLink, type View } from "./parts";
+
+const form = { side: "late" as Side, amount: "1.00" };
+
+function plates(r: Row, m: MarketRecord): Html {
+  const settled = m.outcome !== undefined && r.state !== "open" && r.state !== "closed";
+  const second = !settled
+    ? { label: "Late from", value: hhmm(r.lateFrom) }
+    : r.state === "void"
+      ? { label: "Outcome", value: "Did not run" }
+      : r.dueKnown
+        ? { label: "Arrived", value: hhmm(r.dueAt + Number(m.outcome)) }
+        : { label: Number(m.outcome) < 0 ? "Early by" : "Late by", value: delay(Math.abs(Number(m.outcome))).replace(/ (late|early)$/, "") };
+  return html`<div class="plates">
+    <div><small>${r.dueKnown ? "Due" : "Closes"}</small><b>${hhmm(r.dueAt)}</b></div>
+    <div><small>${second.label}</small><b>${second.value}</b></div>
+    <div><small>${r.state === "open" ? "Stakes close" : "Staked"}</small><b>${r.state === "open" ? hhmm(r.closesAt) : usd(m.staked)}</b></div>
+  </div>`;
+}
+
+function stakeForm(r: Row, s: State): Html {
+  const acct = account.get();
+  const ready = acct?.status === "ready";
+  return html`<form class="stake" data-stake novalidate>
+    <fieldset class="choice">
+      <legend class="visually-hidden">Side</legend>
+      <input type="radio" name="side" id="side-late" value="late">
+      <label for="side-late">Back late<b>${priceExact(r.priceLate)}</b></label>
+      <input type="radio" name="side" id="side-ontime" value="ontime">
+      <label for="side-ontime">Back on time<b>${priceExact(r.priceOn)}</b></label>
+    </fieldset>
+    <div class="field">
+      <label for="amount">Stake, testnet USDC</label>
+      <input id="amount" name="amount" inputmode="decimal" autocomplete="off" aria-describedby="pays">
+      <small id="pays" data-pays aria-live="polite"></small>
+    </div>
+    ${ready
+      ? html`<button class="btn btn--primary stake__go" type="submit" data-go></button>`
+      : acct?.status === "creating"
+        ? html`<button class="btn btn--primary stake__go" type="button" disabled aria-busy="true">Setting up…</button>`
+        : html`<button class="btn btn--primary stake__go" type="button" data-act="create">${acct ? "Finish account setup" : "Use a test account"}</button>`}
+    <p class="stake__note" data-note>${ready ? `Signed by your test account ${shortId(acct!.publicKey)}. The pool takes the other side.` : acct ? (acct.note ?? "The test account needs testnet USDC.") : "A throwaway testnet account, kept in this browser, funded with test XLM and 0.5 testnet USDC."}</p>
+    <p class="stake__note" data-result role="status"></p>
+    <input type="hidden" data-min value="${s.pool?.minStake ?? 0n}">
+  </form>`;
+}
+
+/** Keeps the payout line and the button in step with the side and amount, without re-rendering the form. */
+function syncForm(root: HTMLElement, r: Row): void {
+  const f = root.querySelector<HTMLFormElement>("[data-stake]");
+  if (!f) return;
+  const amount = f.querySelector<HTMLInputElement>("#amount")!;
+  const pays = f.querySelector<HTMLElement>("[data-pays]")!;
+  const go = f.querySelector<HTMLButtonElement>("[data-go]");
+  const stake = parseUsdc(amount.value);
+  const bps = form.side === "late" ? r.priceLate : r.priceOn;
+  const min = BigInt(f.querySelector<HTMLInputElement>("[data-min]")!.value || "0");
+  const sideWords = form.side === "late" ? "late" : "on time";
+  amount.setAttribute("aria-invalid", String(stake === null || stake < min));
+  if (stake === null) {
+    pays.textContent = "Type an amount, for example 1.00.";
+  } else if (stake < min) {
+    pays.textContent = `The smallest stake is ${usd(min)}.`;
+  } else {
+    const when = form.side === "late" ? `at ${hhmm(r.lateFrom)} or later` : `before ${hhmm(r.lateFrom)}`;
+    pays.textContent = `Pays out ${usd(payout(stake, bps))} if it arrives ${r.dueKnown ? when : sideWords}.`;
+  }
+  if (go) {
+    go.textContent = `Back ${sideWords} with ${stake === null ? "$0.00" : usd(stake)}`;
+    go.disabled = stake === null || stake < min;
+  }
+}
+
+function resultBlock(r: Row, s: State): Html {
+  const settled = s.events.index.settled.get(r.id);
+  return html`<div class="result result--${r.state}">
+    <b>${r.result?.text ?? ""}</b>
+    <p>${r.state === "void" ? "The train did not run, so every stake went back to who placed it." : `Everyone who backed ${r.state === "late" ? "late" : "on time"} was paid in the settlement transaction itself.`} ${settled ? txLink(settled.hash, `Settlement tx ${shortId(settled.hash)}`) : ""}</p>
+  </div>`;
+}
+
+function closedBlock(r: Row): Html {
+  return html`<div class="result result--closed"><b>Stakes are closed</b><p>The market settles once the oracle writes the arrival. ${r.expected.text === "Reading feed" ? "The reporters are reading the feed now." : ""}</p></div>`;
+}
+
+function positionsTable(m: MarketRecord, s: State): Html {
+  if (m.positions.length === 0) return html`<p class="quiet">No one has backed this train yet.</p>`;
+  const txs = [...(s.events.index.backed.get(m.id) ?? [])];
+  return html`<table class="data">
+    <caption class="visually-hidden">Positions</caption>
+    <thead><tr><th scope="col">Account</th><th scope="col">Side</th><th scope="col" class="num">Stake</th><th scope="col" class="num">Pays out</th><th scope="col">Tx</th></tr></thead>
+    <tbody>${m.positions.map((p) => {
+      const i = txs.findIndex((t) => t.who === p.who && t.stake === p.stake && t.side === p.side);
+      const tx = i >= 0 ? txs.splice(i, 1)[0] : undefined;
+      return html`<tr><td>${accountLink(p.who)}</td><td>${p.side === "late" ? "Late" : "On time"}</td><td class="num">${usd(p.stake)}</td><td class="num">${usd(p.payout)}</td><td>${tx ? txLink(tx.hash, shortId(tx.hash)) : ""}</td></tr>`;
+    })}</tbody>
+  </table>`;
+}
+
+function oracleTable(m: MarketRecord, s: State): Html {
+  const ev = s.oracle.get(m.id);
+  if (!ev || !s.oracleCfg) return html`<p class="quiet">Reading the oracle…</p>`;
+  const now = Math.floor(Date.now() / 1000);
+  const p = oraclePanel(ev, REPORTERS, s.oracleCfg, now);
+  const tone = (state: string) => (["Agrees", "Fresh", "Final", "Counted"].includes(state) ? "ok" : ["Disagrees", "Stale", "Disputed"].includes(state) ? "bad" : "");
+  return html`<table class="data oracle">
+    <caption>Oracle check <span class="quiet subject">${ev.subject}</span></caption>
+    <thead><tr><th scope="col">Check</th><th scope="col">Reading</th><th scope="col">State</th></tr></thead>
+    <tbody>
+      ${p.lines.map((l, i) => html`<tr><td>Reporter ${i + 1} ${accountLink(l.reporter)}</td><td>${l.reading}</td><td class="${tone(l.state)}">${l.state}</td></tr>`)}
+      <tr><td>Freshness</td><td>${p.freshness}</td><td class="${tone(p.freshState)}">${p.freshState}</td></tr>
+      <tr><td>Agreement</td><td>${p.agreement.text}</td><td class="${tone(p.agreement.state)}">${p.agreement.state}</td></tr>
+      <tr><td>Refusals on chain</td><td>${p.refusals === 0 ? "None" : `${p.refusals} refused ${p.refusals === 1 ? "read" : "reads"} (stale, early, from the future or disagreeing)`}</td><td class="${p.refusals ? "bad" : ""}">${p.refusals}</td></tr>
+      <tr><td>Decision</td><td>${p.decision.text}</td><td class="${tone(p.decision.state)}">${p.decision.state}</td></tr>
+    </tbody>
+  </table>`;
+}
+
+function lateWords(seconds: number): string {
+  return seconds % 60 === 0 ? `${seconds / 60} minutes` : `${seconds} seconds`;
+}
+
+function chainPanel(m: MarketRecord, s: State): Html {
+  const ix = s.events.index;
+  const listed = ix.listed.get(m.id);
+  const settled = ix.settled.get(m.id);
+  const max = 50;
+  return html`<dl class="facts">
+    <div><dt>Staked</dt><dd>${usd(m.staked)}</dd></div>
+    <div><dt>Positions</dt><dd>${m.positions.length} of ${max}</dd></div>
+    <div><dt>Pays if late</dt><dd>${usd(m.paysIfLate)}</dd></div>
+    <div><dt>Pays if on time</dt><dd>${usd(m.paysIfOn)}</dd></div>
+    <div><dt>Price, late</dt><dd>${priceExact(m.priceLate)}</dd></div>
+    <div><dt>Price, on time</dt><dd>${priceExact(m.priceOn)}</dd></div>
+    <div><dt>Late means</dt><dd>${lateWords(m.lateAfter)} or more after the timetable</dd></div>
+    <div><dt>Route record</dt><dd>${m.route}</dd></div>
+    <div><dt>Market contract</dt><dd>${contractLink(CONTRACTS.market)}</dd></div>
+    <div><dt>Oracle contract</dt><dd>${contractLink(CONTRACTS.oracle)}</dd></div>
+    <div><dt>Listed</dt><dd>${listed ? txLink(listed, shortId(listed)) : html`<span class="quiet">Searching recent ledgers</span>`}</dd></div>
+    <div><dt>Settled</dt><dd>${settled ? txLink(settled.hash, `${shortId(settled.hash)}, ${hhmmss(settled.at)}`) : m.status === "Open" ? "Not yet" : html`<span class="quiet">Searching recent ledgers</span>`}</dd></div>
+  </dl>`;
+}
+
+export function mountMarket(main: HTMLElement, id: number, side?: Side): View {
+  if (side) form.side = side;
+  watch(id);
+  main.innerHTML = html`
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Board</a> <span aria-hidden="true">/</span> <span aria-current="page">Market ${id}</span></nav>
+    <div data-region="replay"></div>
+    <div class="split">
+      <section class="panel" aria-labelledby="market-title">
+        <header class="panel__head" data-region="head"><h1 id="market-title" tabindex="-1">Market ${id}</h1></header>
+        <div class="panel__body">
+          <div data-region="plates"></div>
+          <div data-region="stake"></div>
+          <div data-region="oracle"></div>
+        </div>
+      </section>
+      <aside class="panel" aria-labelledby="chain-title">
+        <header class="panel__head"><h2 id="chain-title">On chain</h2><p>Stellar testnet</p></header>
+        <div class="panel__body">
+          <div data-region="chain"></div>
+          <h3>Positions</h3>
+          <div data-region="positions"></div>
+        </div>
+      </aside>
+    </div>
+    <div class="plain"><p>${ATTRIBUTION}</p><p><strong>${NOTICE}</strong></p></div>`.value;
+
+  const region = (name: string) => main.querySelector<HTMLElement>(`[data-region=${name}]`)!;
+  let row: Row | undefined;
+
+  main.addEventListener("change", (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.name === "side") {
+      form.side = t.value as Side;
+      if (row) syncForm(main, row);
+    }
+  });
+  main.addEventListener("input", (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.name === "amount") {
+      form.amount = t.value;
+      if (row) syncForm(main, row);
+    }
+  });
+  main.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).closest("[data-act=create]")) void account.create();
+  });
+  main.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target as HTMLFormElement;
+    const out = f.querySelector<HTMLElement>("[data-result]")!;
+    const go = f.querySelector<HTMLButtonElement>("[data-go]");
+    if (!go) return;
+    const stake = parseUsdc(form.amount);
+    if (stake === null || stake <= 0n) {
+      f.querySelector<HTMLInputElement>("#amount")!.focus();
+      return;
+    }
+    go.disabled = true;
+    go.setAttribute("aria-busy", "true");
+    out.textContent = "Signing with your test account and sending to testnet…";
+    try {
+      const r = await account.back(id, form.side, stake);
+      out.innerHTML = html`Backed. It pays out ${usd(r.payout)} (${usdcExact(r.payout)} USDC) if you are right. ${txLink(r.hash, `tx ${shortId(r.hash)}`)}`.value;
+      await refresh();
+    } catch (err) {
+      out.textContent = account.explain(err);
+    } finally {
+      go.disabled = account.get()?.status !== "ready";
+      go.removeAttribute("aria-busy");
+    }
+  });
+
+  return {
+    update(s) {
+      const m = s.markets.get(id);
+      if (!m) {
+        patch(region("plates"), s.loaded ? html`<p class="quiet">There is no market ${id} on this contract.</p>` : html`<p class="quiet">Reading the market contract on testnet…</p>`);
+        return;
+      }
+      const now = Math.floor(Date.now() / 1000);
+      row = toRow(m, now, s.oracle.get(id));
+      const names = trainNames(row.train);
+      document.title = `${names.to}, ${hhmm(row.dueAt)}: Late Train`;
+      patch(
+        region("head"),
+        html`<div><h1 id="market-title" tabindex="-1">${names.to}${names.from ? html`<br><span class="from-line">${row.train.check ? "Not a real train: a test of the contracts" : `from ${names.from}`}</span>` : ""}</h1></div><p>Market ${id}${row.train.headcode ? `, ${row.train.headcode}` : ""}${row.train.operator ? ` ${row.train.operator}` : ""}</p>`,
+      );
+      patch(region("replay"), replayBar(row.train));
+      patch(region("plates"), plates(row, m));
+      const stakeMarkup = row.result ? resultBlock(row, s) : row.state === "closed" ? closedBlock(row) : stakeForm(row, s);
+      const before = region("stake").dataset.html;
+      patch(region("stake"), stakeMarkup);
+      if (before !== stakeMarkup.value && !row.result && row.state === "open") {
+        const f = region("stake");
+        f.querySelector<HTMLInputElement>(`#side-${form.side}`)!.checked = true;
+        f.querySelector<HTMLInputElement>("#amount")!.value = form.amount;
+      }
+      syncForm(main, row);
+      patch(region("oracle"), oracleTable(m, s));
+      patch(region("chain"), chainPanel(m, s));
+      patch(region("positions"), positionsTable(m, s));
+    },
+    destroy() {
+      watch(undefined);
+    },
+  };
+}
