@@ -201,6 +201,31 @@ importers:
         specifier: ^5.6.2
         version: 5.9.3
 
+  packages/keeper:
+    dependencies:
+      '@stellar/stellar-sdk':
+        specifier: ^16.0.1
+        version: 16.4.1(debug@4.4.3)
+      event-oracle-client:
+        specifier: workspace:*
+        version: link:../event-oracle-client
+      market-client:
+        specifier: workspace:*
+        version: link:../market-client
+      rail-feed:
+        specifier: workspace:*
+        version: link:../rail-feed
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.8
+      typescript:
+        specifier: ^5.6.2
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.0
+        version: 3.2.7(@types/node@22.20.8)
+
   packages/market-client:
     dependencies:
       '@stellar/stellar-sdk':
@@ -271,6 +296,18 @@ importers:
         version: 5.0.6
       '@types/node':
         specifier: ^22.0.0
+        version: 22.20.8
+      typescript:
+        specifier: ^5.6.2
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.0
+        version: 3.2.7(@types/node@22.20.8)
+
+  packages/rail-feed:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
         version: 22.20.8
       typescript:
         specifier: ^5.6.2
@@ -1623,6 +1660,18 @@ packages:
       utf-8-validate:
         optional: true
 
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
+
   y18n@5.0.8:
     resolution: {integrity: sha512-0pfFzegeDWJHJIAmTLRP2DwHjdF5s7jo9tuztdQxAhINCdvS+3nGINqPd00AphqJR/0LhANUS6/+7SCb98YOfA==}
     engines: {node: '>=10'}
@@ -2570,7 +2619,7 @@ snapshots:
       devtools-protocol: 0.0.1756183
       typed-query-selector: 2.12.4
       webdriver-bidi-protocol: 1.0.2
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - proxy-agent
@@ -2891,6 +2940,8 @@ snapshots:
   wrappy@1.0.2: {}
 
   ws@8.23.1: {}
+
+  ws@8.23.4: {}
 
   y18n@5.0.8: {}
 

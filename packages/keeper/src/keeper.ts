@@ -1,0 +1,472 @@
+import { MarketplaceSource, RelaySource, type ArrivalRead, type Candidate, type RailSource } from 'rail-feed';
+import { ContractError, nativeOf, short, sleep, type Chain, type Decision } from './chain.ts';
+import { OPEN_DEFAULTS, STATIONS } from './config.ts';
+import { log } from './log.ts';
+import { describeRead, fmtUsdc, fmtValue, labelOf, pickTrains, routeOf, shouldReport, valueOf, type OwnRead } from './pick.ts';
+import { keypair } from './secrets.ts';
+import { eventIdOf, openRecords, parseSubject, saveState, subjectFor, type MarketRecord, type Reporter, type State } from './state.ts';
+
+type Tagged = { tag: string };
+
+export interface ChainReader {
+  marketCount(): Promise<number>;
+  market(i: number): Promise<{ event: Buffer; route: string; label: string; closes_at: bigint; status: Tagged; outcome?: bigint | null }>;
+  event(id: Buffer): Promise<{ subject: string; not_before: bigint; status: Tagged }>;
+}
+
+const MARKET_STATUS: Record<string, MarketRecord['status']> = {
+  Open: 'open',
+  SettledLate: 'settled-late',
+  SettledOnTime: 'settled-on-time',
+  Void: 'void',
+};
+
+/**
+ * Rebuilds the market records from chain: every market whose oracle subject names a train
+ * (`gb-rail:arr:<rid>:<CRS>`). Transaction hashes already known locally are kept.
+ */
+export async function rebuildFromChain(reader: ChainReader, known: Record<string, MarketRecord> = {}): Promise<Record<string, MarketRecord>> {
+  const out: Record<string, MarketRecord> = {};
+  const n = await reader.marketCount();
+  for (let i = 0; i < n; i++) {
+    const m = await reader.market(i);
+    const ev = await reader.event(m.event);
+    const parsed = parseSubject(ev.subject);
+    if (!parsed) continue;
+    const [fromCrs] = m.route.split('-');
+    const prev = known[String(i)];
+    const status = MARKET_STATUS[m.status.tag] ?? 'open';
+    out[String(i)] = {
+      ...(prev ?? { tx: { reports: [] } }),
+      market: i,
+      event: Buffer.from(m.event).toString('hex'),
+      subject: ev.subject,
+      rid: parsed.rid,
+      fromCrs,
+      destCrs: parsed.destCrs,
+      sta: Number(ev.not_before) + OPEN_DEFAULTS.notBeforeSeconds,
+      closesAt: Number(m.closes_at),
+      notBefore: Number(ev.not_before),
+      label: m.label,
+      route: m.route,
+      status: status === 'open' && ev.status.tag === 'Final' ? 'decided' : status,
+      outcome: m.outcome !== undefined && m.outcome !== null ? String(m.outcome) : prev?.outcome,
+    };
+  }
+  return out;
+}
+
+/** Entries of the oracle's reads map, whichever shape the client decoded it to. */
+export function readsOf(reads: unknown): [string, { value: bigint; observed_at: bigint }][] {
+  if (!reads) return [];
+  if (reads instanceof Map) return [...reads.entries()];
+  if (Array.isArray(reads)) return reads as [string, { value: bigint; observed_at: bigint }][];
+  return Object.entries(reads as Record<string, { value: bigint; observed_at: bigint }>);
+}
+
+export interface KeeperOptions {
+  stations?: string[];
+  minMinutes?: number;
+  maxMinutes?: number;
+}
+
+export class Keeper {
+  private marketplaceSource?: MarketplaceSource;
+  private relaySource?: RelaySource;
+  private maxAge?: number;
+  readonly chain: Chain;
+  readonly state: State;
+  readonly path: string;
+  readonly o: KeeperOptions;
+
+  constructor(chain: Chain, state: State, path: string, o: KeeperOptions = {}) {
+    this.chain = chain;
+    this.state = state;
+    this.path = path;
+    this.o = o;
+  }
+
+  get marketplace(): MarketplaceSource {
+    this.marketplaceSource ??= new MarketplaceSource({ url: process.env.RDM_BOARD_URL ?? '', key: process.env.RDM_BOARD_KEY ?? '', checkDetails: false });
+    return this.marketplaceSource;
+  }
+
+  get relay(): RelaySource {
+    this.relaySource ??= new RelaySource(process.env.RELAY_URL ? { url: process.env.RELAY_URL } : {});
+    return this.relaySource;
+  }
+
+  source(who: Reporter): RailSource {
+    return who === 'a' ? this.marketplace : this.relay;
+  }
+
+  save() {
+    saveState(this.path, this.state);
+  }
+
+  reader(): ChainReader {
+    return {
+      marketCount: async () => Number(await this.chain.readMarket('market_count', (c) => c.market_count())),
+      market: (i) => this.chain.readMarket(`market ${i}`, (c) => c.market({ market: BigInt(i) })),
+      event: (id) => this.chain.readOracle('event', (c) => c.event({ event: id })),
+    };
+  }
+
+  async rebuild() {
+    this.state.markets = await rebuildFromChain(this.reader(), this.state.markets);
+    this.save();
+    log(`rebuilt ${Object.keys(this.state.markets).length} train markets from chain`);
+  }
+
+  // ----- open -----
+
+  async open(max = OPEN_DEFAULTS.max) {
+    const now = Date.now() / 1000;
+    await this.finishPending();
+    const backable = openRecords(this.state).filter((m) => m.closesAt > now);
+    const need = max - backable.length;
+    if (need <= 0) {
+      log(`open: ${backable.length} markets still taking stakes, none needed`);
+      return [];
+    }
+    const takenRoutes = new Set(openRecords(this.state).map((m) => m.route));
+    const takenRids = new Set(Object.values(this.state.markets).map((m) => m.rid));
+    const stations = shuffle(this.o.stations ?? STATIONS);
+    const minMinutes = this.o.minMinutes ?? OPEN_DEFAULTS.minMinutes;
+    const maxMinutes = this.o.maxMinutes ?? OPEN_DEFAULTS.maxMinutes;
+    const opened: MarketRecord[] = [];
+    // Look a few stations at a time, so a quiet hour still fills while a busy one is cheap.
+    for (let i = 0; i < stations.length && opened.length < need; i += 4) {
+      const batch = stations.slice(i, i + 4);
+      const cands = await this.marketplace.upcomingArrivals({ stations: batch, minMinutes, maxMinutes, now: Date.now() / 1000 }).catch((e) => {
+        log(`open: marketplace boards ${batch.join(',')} failed: ${short(e)}`);
+        return [] as Candidate[];
+      });
+      const picks = pickTrains(cands, { max: need - opened.length + 2, now: Date.now() / 1000, minMinutes, maxMinutes, takenRoutes, takenRids });
+      for (const c of picks) {
+        if (opened.length >= need) break;
+        takenRids.add(c.rid);
+        const why = await this.vet(c);
+        if (why) {
+          log(`open: skip ${c.trainid} ${routeOf(c)}: ${why}`);
+          continue;
+        }
+        const rec = await this.openMarket(c).catch((e) => {
+          log(`open: ${c.trainid} ${routeOf(c)} failed: ${short(e)}`);
+          return null;
+        });
+        if (rec) {
+          opened.push(rec);
+          takenRoutes.add(rec.route);
+        }
+      }
+    }
+    log(`open: opened ${opened.length} of ${need} wanted`);
+    return opened;
+  }
+
+  /** Lists what `open` would pick now, without opening anything. */
+  async scan(max = OPEN_DEFAULTS.max) {
+    const now = Date.now() / 1000;
+    const minMinutes = this.o.minMinutes ?? OPEN_DEFAULTS.minMinutes;
+    const maxMinutes = this.o.maxMinutes ?? OPEN_DEFAULTS.maxMinutes;
+    const cands = await this.marketplace.upcomingArrivals({ stations: this.o.stations ?? STATIONS, minMinutes, maxMinutes, now });
+    const picks = pickTrains(cands, { max, now, minMinutes, maxMinutes });
+    log(`scan: ${cands.length} trains call and go on at the watched stations in the window; would try:`);
+    for (const c of picks) log(`  ${labelOf(c)}  ${c.trainid} ${c.operator} rid ${c.rid} ${routeOf(c)} vet: ${(await this.vet(c)) ?? 'ok'}`);
+    return picks;
+  }
+
+  /** Reasons not to open a market on this train, or null. Both sources must see it. */
+  private async vet(c: Candidate): Promise<string | null> {
+    try {
+      if (await this.marketplace.dividesAfter(c)) return 'joins or divides (marketplace)';
+      const s = await this.relay.service(c.rid);
+      if (!s.found) return 'relay does not know it';
+      if (s.dividing) return 'joins or divides (relay)';
+      if (!s.callsAt.includes(c.destCrs)) return `relay has no call at ${c.destCrs}`;
+      return null;
+    } catch (e) {
+      return `check failed: ${short(e)}`;
+    }
+  }
+
+  async openMarket(c: Candidate): Promise<MarketRecord | null> {
+    const admin = keypair('admin');
+    const subject = subjectFor(c.rid, c.destCrs);
+    const event = eventIdOf(subject);
+    const hex = event.toString('hex');
+    const notBefore = c.sta - OPEN_DEFAULTS.notBeforeSeconds;
+    const closesAt = c.sta - OPEN_DEFAULTS.closeBeforeSeconds;
+    if (closesAt <= Date.now() / 1000 + 60) return null;
+    if (Object.values(this.state.markets).some((m) => m.event === hex)) return null;
+    this.state.pending[hex] = { subject, candidate: c };
+    this.save();
+    let openTx: string | undefined;
+    try {
+      const r = await this.chain.writeOracle(`open ${subject}`, admin, (o) => o.open({ subject, not_before: BigInt(notBefore), dispute_window: 0n }));
+      openTx = r.hash;
+      if (Buffer.from(r.result).toString('hex') !== hex) throw new Error('oracle returned a different event id');
+    } catch (e) {
+      if (!(e instanceof ContractError && e.label === 'EventExists')) throw e;
+      log(`open: ${subject} already open on the oracle; listing it`);
+    }
+    this.state.pending[hex].openTx = openTx;
+    this.save();
+    return this.listMarket(c, subject, event, openTx);
+  }
+
+  private async listMarket(c: Candidate, subject: string, event: Buffer, openTx?: string): Promise<MarketRecord> {
+    const admin = keypair('admin');
+    const hex = event.toString('hex');
+    const route = routeOf(c);
+    const label = labelOf(c);
+    const closesAt = c.sta - OPEN_DEFAULTS.closeBeforeSeconds;
+    // The signed hash is saved before sending, so a keeper stopped mid-send finds this
+    // listing by hash on its next run instead of listing the train again.
+    const r = await this.chain.writeMarket(
+      `list ${route}`,
+      admin,
+      (m) => m.list({ event, route, label, closes_at: BigInt(closesAt), late_after: BigInt(OPEN_DEFAULTS.lateAfterSeconds) }),
+      undefined,
+      (hash) => {
+        if (this.state.pending[hex]) Object.assign(this.state.pending[hex], { listTx: hash, listSignedAt: Math.floor(Date.now() / 1000) });
+        this.save();
+      },
+    );
+    return this.recordListing(c, subject, hex, Number(r.result), openTx, r.hash);
+  }
+
+  private recordListing(c: Candidate, subject: string, hex: string, id: number, openTx: string | undefined, listTx: string | undefined): MarketRecord {
+    const route = routeOf(c);
+    const label = labelOf(c);
+    const closesAt = c.sta - OPEN_DEFAULTS.closeBeforeSeconds;
+    const rec: MarketRecord = {
+      market: id,
+      event: hex,
+      subject,
+      rid: c.rid,
+      trainid: c.trainid,
+      fromCrs: c.fromCrs,
+      destCrs: c.destCrs,
+      sta: c.sta,
+      staLocal: c.staLocal,
+      closesAt,
+      notBefore: c.sta - OPEN_DEFAULTS.notBeforeSeconds,
+      label,
+      route,
+      status: 'open',
+      tx: { open: openTx, list: listTx, reports: [] },
+    };
+    this.state.markets[String(id)] = rec;
+    delete this.state.pending[hex];
+    this.save();
+    log(`open: market ${id} "${label}" ${c.trainid} ${c.operator} rid ${c.rid} open ${openTx ?? '(existing)'} list ${listTx}`);
+    return rec;
+  }
+
+  /** Lists events that were opened on the oracle but whose listing never confirmed. */
+  private async finishPending() {
+    for (const [hex, p] of Object.entries(this.state.pending)) {
+      const c = p.candidate as Candidate;
+      if (Object.values(this.state.markets).some((m) => m.event === hex) || c.sta - OPEN_DEFAULTS.closeBeforeSeconds <= Date.now() / 1000 + 60) {
+        delete this.state.pending[hex];
+        continue;
+      }
+      // A listing that was signed: find out by hash what became of it.
+      if (p.listTx) {
+        const t = await this.chain.lookup(p.listTx);
+        if (t.status === 'success') {
+          this.recordListing(c, p.subject, hex, Number(t.returnValue ? (nativeOf(t.returnValue) as bigint) : -1), p.openTx, p.listTx);
+          continue;
+        }
+        // Not seen yet and still inside its validity window (five minutes): it may land.
+        if (t.status === 'not-found' && Date.now() / 1000 - (p.listSignedAt ?? 0) < 360) continue;
+        delete p.listTx;
+      }
+      // Was it listed some other way? Look at the newest markets on chain before listing again.
+      const reader = this.reader();
+      const n = await reader.marketCount();
+      let found = false;
+      for (let i = n - 1; i >= Math.max(0, n - 12); i--) {
+        const m = await reader.market(i);
+        if (Buffer.from(m.event).toString('hex') === hex) {
+          found = true;
+          break;
+        }
+      }
+      if (found) {
+        log(`open: ${p.subject} was listed already; run "keeper rebuild" to record it`);
+        delete this.state.pending[hex];
+        continue;
+      }
+      try {
+        await this.chain.readOracle('event', (o) => o.event({ event: Buffer.from(hex, 'hex') }));
+      } catch {
+        delete this.state.pending[hex];
+        continue;
+      }
+      await this.listMarket(c, p.subject, Buffer.from(hex, 'hex'), p.openTx).catch((e) => log(`open: listing ${p.subject} failed: ${short(e)}`));
+    }
+    this.save();
+  }
+
+  // ----- report -----
+
+  private async oracleMaxAge(): Promise<number> {
+    this.maxAge ??= Number((await this.chain.readOracle('config', (o) => o.config())).max_age);
+    return this.maxAge;
+  }
+
+  async report(who: Reporter) {
+    const kp = keypair(who);
+    const me = kp.publicKey();
+    const src = this.source(who);
+    const maxAge = await this.oracleMaxAge();
+    const now = Date.now() / 1000;
+    const due = Object.values(this.state.markets).filter((m) => m.status === 'open' && now >= m.sta && now < m.sta + OPEN_DEFAULTS.giveUpSeconds);
+    for (const rec of due) {
+      const event = Buffer.from(rec.event, 'hex');
+      try {
+        const ev = await this.chain.readOracle('event', (o) => o.event({ event }));
+        if (ev.status.tag !== 'Open') {
+          rec.status = 'decided';
+          this.save();
+          continue;
+        }
+        let read: ArrivalRead;
+        try {
+          read = await src.arrival(rec.rid, { destCrs: rec.destCrs, sta: rec.sta, fromCrs: rec.fromCrs });
+        } catch (e) {
+          log(`report ${who}: market ${rec.market} ${src.name} read failed: ${short(e)}`);
+          continue;
+        }
+        const value = valueOf(read);
+        if (value === null) {
+          log(`report ${who}: market ${rec.market} ${rec.trainid ?? rec.rid} at ${rec.destCrs}: ${describeRead(read)}`);
+          continue;
+        }
+        const ownRaw = readsOf(ev.reads).find(([k]) => k === me)?.[1];
+        const own: OwnRead | undefined = ownRaw ? { value: BigInt(ownRaw.value), observedAt: Number(ownRaw.observed_at) } : undefined;
+        if (!shouldReport(value, own, Date.now() / 1000, maxAge)) continue;
+        const check = (r: Tagged): Decision => (r.tag === 'RefusedFuture' ? 'wait' : r.tag === 'RefusedStale' || r.tag === 'RefusedEarly' ? 'skip' : 'send');
+        const res = await this.chain.writeOracle(`report ${who} market ${rec.market}`, kp, (o) =>
+          o.report({ reporter: me, event, value, observed_at: BigInt(read.readAt) }), check);
+        if (res.skipped) {
+          log(`report ${who}: market ${rec.market} not sent, simulation said ${res.result.tag}`);
+          continue;
+        }
+        rec.tx.reports.push({ by: who, hash: res.hash!, value: String(value), observedAt: read.readAt, result: res.result.tag, read: `${src.name}: ${describeRead(read)}` });
+        if (res.result.tag === 'Decided') rec.status = 'decided';
+        if (res.result.tag === 'RefusedDisagree') (rec.notes ??= []).push(`reads disagreed at ${new Date().toISOString()} (${who} sent ${fmtValue(value)})`);
+        this.save();
+        log(`report ${who}: market ${rec.market} ${rec.trainid ?? rec.rid} ${src.name} ${describeRead(read)} -> ${fmtValue(value)} ${res.result.tag} tx ${res.hash}`);
+      } catch (e) {
+        log(`report ${who}: market ${rec.market} failed: ${short(e)}`);
+      }
+    }
+  }
+
+  // ----- settle -----
+
+  async settle() {
+    const admin = keypair('admin');
+    for (const rec of openRecords(this.state)) {
+      if (Date.now() / 1000 < rec.sta) continue;
+      try {
+        const m = await this.chain.readMarket(`market ${rec.market}`, (c) => c.market({ market: BigInt(rec.market) }));
+        if (m.status.tag !== 'Open') {
+          rec.status = MARKET_STATUS[m.status.tag];
+          rec.outcome = m.outcome !== undefined && m.outcome !== null ? String(m.outcome) : rec.outcome;
+          this.save();
+          continue;
+        }
+        const out = await this.chain.readOracle('outcome', (o) => o.outcome({ event: Buffer.from(rec.event, 'hex') }));
+        if (!out) continue;
+        const res = await this.chain.writeMarket(`settle market ${rec.market}`, admin, (c) => c.settle({ market: BigInt(rec.market) }));
+        rec.status = MARKET_STATUS[res.result.tag];
+        rec.outcome = String(out.value);
+        rec.tx.settle = res.hash;
+        this.save();
+        log(`settle: market ${rec.market} "${rec.label}" outcome ${fmtValue(BigInt(out.value))} -> ${res.result.tag}, staked ${fmtUsdc(BigInt(m.staked))}, tx ${res.hash}`);
+      } catch (e) {
+        log(`settle: market ${rec.market} failed: ${short(e)}`);
+      }
+    }
+  }
+
+  // ----- back (for demos) -----
+
+  async back(market: number, side: 'late' | 'on-time', stake: bigint, identity = 'treasury') {
+    const kp = keypair('backer', process.env.BACKER_SECRET ? undefined : identity);
+    const who = kp.publicKey();
+    const res = await this.chain.writeMarket(`back market ${market}`, kp, (c) =>
+      c.back({ who, market: BigInt(market), side: side === 'late' ? { tag: 'Late', values: undefined } : { tag: 'OnTime', values: undefined }, stake }),
+    );
+    const rec = this.state.markets[String(market)];
+    if (rec) {
+      (rec.tx.backs ??= []).push({ hash: res.hash!, who, side, stake: String(stake) });
+      this.save();
+    }
+    log(`back: market ${market} ${side} ${fmtUsdc(stake)} USDC from ${who.slice(0, 8)}, pays ${fmtUsdc(BigInt(res.result))} if it wins, tx ${res.hash}`);
+    return res;
+  }
+
+  // ----- tick and loop -----
+
+  async tick(max = OPEN_DEFAULTS.max) {
+    for (const [name, step] of [
+      ['open', () => this.open(max)],
+      ['report a', () => this.report('a')],
+      ['report b', () => this.report('b')],
+      ['settle', () => this.settle()],
+    ] as const) {
+      try {
+        await step();
+      } catch (e) {
+        log(`${name}: ${short(e)}`);
+      }
+    }
+  }
+
+  async loop(max = OPEN_DEFAULTS.max, intervalSec = 60) {
+    log(`loop: every ${intervalSec}s, keeping up to ${max} markets taking stakes; pid ${process.pid}`);
+    // SIGTERM or SIGINT stops after the tick in progress, never in the middle of a send.
+    let stopping = false;
+    let ticking = false;
+    const stop = (sig: string) => {
+      log(`loop: ${sig}, ${ticking ? 'stopping after this tick' : 'stopping'}`);
+      stopping = true;
+      if (!ticking) process.exit(0);
+    };
+    process.on('SIGTERM', () => stop('SIGTERM'));
+    process.on('SIGINT', () => stop('SIGINT'));
+    while (!stopping) {
+      const t0 = Date.now();
+      ticking = true;
+      await this.tick(max);
+      ticking = false;
+      if (stopping) break;
+      await sleep(Math.max(1000, intervalSec * 1000 - (Date.now() - t0)));
+    }
+    log('loop: stopped');
+  }
+
+  status() {
+    const rows = Object.values(this.state.markets).sort((a, b) => a.market - b.market);
+    for (const m of rows) {
+      const reps = m.tx.reports.map((r) => `${r.by}:${r.result}`).join(' ');
+      process.stdout.write(`${String(m.market).padStart(3)} ${m.status.padEnd(15)} ${m.label.padEnd(52)} ${m.rid} ${m.outcome ? fmtValue(BigInt(m.outcome)) : ''} ${reps}\n`);
+    }
+    if (!rows.length) process.stdout.write('no train markets recorded\n');
+  }
+}
+
+function shuffle<T>(xs: T[]): T[] {
+  const a = xs.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}

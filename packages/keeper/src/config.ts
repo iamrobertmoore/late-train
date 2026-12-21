@@ -1,0 +1,51 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+
+export interface Deployment {
+  network: string;
+  rpcUrl: string;
+  networkPassphrase: string;
+  usdc: string;
+  eventOracle: string;
+  market: string;
+  reporters: string[];
+  admin: string;
+}
+
+export function loadDeployment(path = join(REPO_ROOT, 'deployments', 'testnet.json')): Deployment {
+  return JSON.parse(readFileSync(path, 'utf8')) as Deployment;
+}
+
+export const statePath = () => process.env.KEEPER_STATE ?? join(REPO_ROOT, '.keeper', 'testnet.json');
+
+/**
+ * Large stations where many trains call and go on. A station's departure board lists those
+ * trains with their arrival there, so both sources can read them.
+ */
+export const STATIONS = [
+  'BHM', 'MAN', 'LDS', 'YRK', 'NCL', 'RDG', 'CRE', 'BRI', 'SHF', 'PRE', 'DON', 'PBO', 'MKC',
+  'LEI', 'CLJ', 'LBG', 'ECR', 'GTW', 'STP', 'EDB', 'SOU', 'WFJ', 'DBY', 'CDF', 'SRA', 'WVH',
+];
+
+export const OPEN_DEFAULTS = {
+  max: 6,
+  minMinutes: 10,
+  maxMinutes: 40,
+  /** Oracle reads observed before scheduled arrival minus this are refused. */
+  notBeforeSeconds: 15 * 60,
+  /** Staking closes this long before scheduled arrival. */
+  closeBeforeSeconds: 2 * 60,
+  /** "Late" means at least this many seconds after the scheduled arrival. */
+  lateAfterSeconds: 300,
+  /** Stop reading a train this long after its scheduled arrival if no source has an outcome. */
+  giveUpSeconds: 6 * 3600,
+};
+
+/** i128::MIN, the oracle's "did not happen" value. */
+export const VOID = -(2n ** 127n);
+
+/** USDC on Stellar has 7 decimals. */
+export const USDC_UNIT = 10_000_000n;
