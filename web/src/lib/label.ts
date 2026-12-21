@@ -4,9 +4,10 @@
  * The market contract stores only free text, so the board accepts a few shapes and takes
  * what it can find. The preferred label, which carries everything the board shows, is:
  *
- *   "15:57 VIC-BTN 1W80 GX"          scheduled arrival (UK time), origin-destination CRS, headcode, operator
+ *   "16:06 Preston from Barrow-in-Furness"   scheduled arrival (UK time), destination, origin
  *
- * Also understood: "15:57 London Victoria to Brighton", "1W80 GX VIC-BTN" (no time: the
+ * with the route "BIF-PRE" (origin-destination CRS), which is what the market opener writes.
+ * Also understood: "15:57 VIC-BTN 1W80 GX", "15:57 London Victoria to Brighton", "1W80 GX VIC-BTN" (no time: the
  * board falls back to the market's closing time), and a route such as "gb-rail:VIC-BTN".
  * The oracle subject "gb-rail:arr:<RID>:<CRS>" gives the service date and the station.
  * A replay of a recorded train has a route starting "replay:" or a label starting "Replay";
@@ -37,6 +38,7 @@ const TIME = /\b([01]\d|2[0-3]):([0-5]\d)\b/;
 const CRS_PAIR = /\b([A-Z]{3})\s*(?:-|>|\/)\s*([A-Z]{3})\b/;
 const HEADCODE = /\b(\d[A-Z]\d{2})\b(?:\s+([A-Z]{2})\b)?/;
 const NAMED = /(?:^|\s)([A-Z][\w'&().\s-]*?)\s+to\s+([A-Z][\w'&().\s-]*?)(?:\s*,|\s+\d[A-Z]\d{2}\b|$)/;
+const NAMED_FROM = /^\s*(.+?)\s+from\s+(.+?)\s*$/;
 const SUBJECT = /^(?:replay:)?gb-rail:arr:(\d{8})\d*:([A-Z]{3})$/;
 
 export function isCheck(label: string, route: string): boolean {
@@ -64,13 +66,19 @@ export function parseTrain(label: string, route = "", subject = ""): Train {
 
   const rest = time ? text.replace(time[0], " ").trim() : text;
   const named = NAMED.exec(rest);
+  const namedFrom = NAMED_FROM.exec(rest);
   const pair = CRS_PAIR.exec(text) ?? CRS_PAIR.exec(route);
-  if (named?.[1] && named[2]) {
+  if (pair?.[1] && pair[2]) {
+    train.fromCrs = pair[1];
+    train.toCrs = pair[2];
+  }
+  if (namedFrom?.[1] && namedFrom[2]) {
+    train.to = namedFrom[1].trim();
+    train.from = namedFrom[2].trim();
+  } else if (named?.[1] && named[2]) {
     train.from = named[1].trim();
     train.to = named[2].trim();
   } else if (pair?.[1] && pair[2]) {
-    train.fromCrs = pair[1];
-    train.toCrs = pair[2];
     train.from = stationName(pair[1]);
     train.to = stationName(pair[2]);
   }

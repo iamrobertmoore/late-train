@@ -8,7 +8,24 @@ describe("parseTrain", () => {
     expect(isCheck("15:57 VIC-BTN 1W80 GX", "gb-rail:VIC-BTN")).toBe(false);
   });
 
-  it("reads the preferred label", () => {
+  it("reads the market opener's labels as listed on testnet", () => {
+    expect(parseTrain("16:06 Preston from Barrow-in-Furness", "BIF-PRE", "gb-rail:arr:202612218944818:PRE")).toMatchObject({
+      due: "16:06",
+      to: "Preston",
+      from: "Barrow-in-Furness",
+      fromCrs: "BIF",
+      toCrs: "PRE",
+      date: "2026-12-21",
+      check: false,
+      replay: false,
+    });
+    expect(parseTrain("16:15 Leicester from London St Pancras (Intl)", "STP-LEI")).toMatchObject({
+      to: "Leicester",
+      from: "London St Pancras (Intl)",
+    });
+  });
+
+  it("reads the compact label", () => {
     const t = parseTrain("15:57 VIC-BTN 1W80 GX", "gb-rail:VIC-BTN", "gb-rail:arr:202612218840589:BTN");
     expect(t).toMatchObject({
       due: "15:57",
