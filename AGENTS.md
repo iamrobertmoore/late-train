@@ -26,7 +26,18 @@ Run instructions for anyone, human or tool, working in this repository.
 
 ## Quality
 
-To confirm the on-chain evidence, a judge runs one command (Node 18 or newer, no install):
+For everything at once (Node 24 and pnpm; no keys, no rail licence, nothing sent):
+
+```sh
+pnpm judge
+```
+
+It checks every README transaction on Horizon, prints what the market and oracle contracts hold
+now (markets listed, settled late and on time, how closely the two reporters agreed), and runs
+every test. To run the site with keys of your own, `pnpm setup:local` makes a fee sponsor and a
+USDC drip account on testnet and writes them to `web/.env.local`; see `web/.env.example`.
+
+To confirm the on-chain evidence alone, a judge runs one command (Node 18 or newer, no install):
 
 ```sh
 node scripts/verify-evidence.mjs
@@ -44,7 +55,7 @@ missing or failed. Last run, 21 Dec 2026: 23 of 23 found and successful.
 | Property tests, more cases | `PROPTEST_CASES=2000 cargo test props` | passed |
 | Mutation testing | `cargo mutants -p event-oracle -p market` | 322 of 322 viable mutants caught (26 unviable), 16 min |
 | Deployed code matches source | `scripts/verify-deployed.sh` | 6 of 6 contracts match |
-| On-chain evidence | `node scripts/verify-evidence.mjs` | 23 of 23 transactions successful |
+| On-chain evidence | `node scripts/verify-evidence.mjs` | every README transaction successful |
 | TypeScript tests | `pnpm test` | 189 passed, 1 skipped (the live test) |
 
 Tests per crate and package:

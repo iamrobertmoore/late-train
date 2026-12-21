@@ -8,6 +8,8 @@
     "dev": "pnpm build:clients && pnpm --filter web dev",
     "build": "pnpm build:clients && pnpm --filter web build",
     "test": "pnpm build:clients && pnpm -r --if-present test",
-    "keeper": "node packages/keeper/src/cli.ts"
+    "keeper": "node packages/keeper/src/cli.ts",
+    "setup:local": "node web/scripts/setup-local.ts",
+    "judge": "bash scripts/judge.sh"
   }
 }
