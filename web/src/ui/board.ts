@@ -11,6 +11,8 @@ import type { State } from "../store";
 import { html, patch, patchKeyed, type Html } from "./dom";
 import { ATTRIBUTION, NOTICE, replayBar, syncLine, trainNames, txLink, type View } from "./parts";
 import { replayLink, syncPanel } from "./replaybar";
+import { cachedRecord, loadRecord } from "../chain/record";
+import { recordLine } from "./record";
 
 /** How many settled rows stay on the board above the open ones. */
 const SETTLED_ON_BOARD = 3;
@@ -94,6 +96,7 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
       </div>
     </div>
     <div data-region="replay"></div>
+    <div data-region="record"></div>
     <section class="board" aria-label="Arrivals board">
       <table>
         <thead>
@@ -282,6 +285,17 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
     renderLive(s, liveRows, open, settled);
   }
 
+  // The record line reads every contract once a minute at most; it never holds the board up.
+  let alive = true;
+  const record = () => {
+    patch(region("record"), recordLine(cachedRecord()));
+    loadRecord().then((d) => alive && patch(region("record"), recordLine(d)), () => undefined);
+  };
+  record();
+  const recordTimer = setInterval(() => {
+    if (document.visibilityState === "visible") record();
+  }, 60_000);
+
   const off = player.subscribe(() => {
     if (replaying) update(last);
   });
@@ -290,7 +304,9 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
   return {
     update,
     destroy() {
+      alive = false;
       clearInterval(tick);
+      clearInterval(recordTimer);
       off();
     },
   };

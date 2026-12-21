@@ -7,6 +7,7 @@ import { mountBoard } from "./ui/board";
 import { mountMarket } from "./ui/market";
 import type { View } from "./ui/parts";
 import { mountPool } from "./ui/pool";
+import { mountRecord } from "./ui/record";
 import { mountPay } from "./ui/pay";
 import { mountDeal } from "./ui/deal";
 import { mountReplayMarket } from "./ui/replaymarket";
@@ -28,14 +29,16 @@ function route(): void {
         ? mountReplayMarket(main, r.id)
         : r.name === "pool"
           ? mountPool(main)
-          : r.name === "pay"
-            ? mountPay(main, r.market)
-            : r.name === "deal"
-              ? mountDeal(main, r.id)
-              : mountBoard(main, { replay: r.name === "replay" });
+          : r.name === "record"
+            ? mountRecord(main)
+            : r.name === "pay"
+              ? mountPay(main, r.market)
+              : r.name === "deal"
+                ? mountDeal(main, r.id)
+                : mountBoard(main, { replay: r.name === "replay" });
   if (r.name === "pool") document.title = "The pool: Late Train";
   else if (r.name === "board") document.title = "Late Train: arrivals you can back";
-  const nav = r.name === "pool" ? "pool" : r.name === "pay" || r.name === "deal" ? "pay" : "board";
+  const nav = r.name === "pool" ? "pool" : r.name === "record" ? "record" : r.name === "pay" || r.name === "deal" ? "pay" : "board";
   for (const a of document.querySelectorAll<HTMLAnchorElement>("[data-nav]")) {
     if (a.dataset.nav === nav) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");

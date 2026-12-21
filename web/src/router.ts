@@ -3,6 +3,7 @@ import type { Side } from "./lib/model";
 type Route =
   | { name: "board" }
   | { name: "pool" }
+  | { name: "record" }
   | { name: "pay"; market?: number }
   | { name: "deal"; id: number }
   | { name: "market"; id: number; side?: Side }
@@ -19,7 +20,7 @@ function replayQuery(q: URLSearchParams): { at?: string; speed?: number } {
   return out;
 }
 
-/** Reads the hash: "#/", "#/pool", "#/market/3?side=late", "#/pay?market=3", "#/pay/0", "#/replay?at=16:05&speed=60", "#/replay/market/4". */
+/** Reads the hash: "#/", "#/pool", "#/record", "#/market/3?side=late", "#/pay?market=3", "#/pay/0", "#/replay?at=16:05&speed=60", "#/replay/market/4". */
 export function parseRoute(hash: string): Route {
   const [path = "", query = ""] = hash.replace(/^#/, "").split("?");
   const q = new URLSearchParams(query);
@@ -32,6 +33,7 @@ export function parseRoute(hash: string): Route {
   if (rm) return { name: "replay-market", id: Number(rm[1]), ...replayQuery(q) };
   if (path === "/replay") return { name: "replay", ...replayQuery(q) };
   if (path === "/pool") return { name: "pool" };
+  if (path === "/record") return { name: "record" };
   const deal = /^\/pay\/(\d+)$/.exec(path);
   if (deal) return { name: "deal", id: Number(deal[1]) };
   if (path === "/pay") {
