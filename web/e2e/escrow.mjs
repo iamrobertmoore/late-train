@@ -3,6 +3,7 @@
 // recipient, wait for the train to arrive and the oracle to decide, then press Release and read who was paid.
 // Reads each transaction's fee payer from RPC.
 // Usage: node e2e/escrow.mjs <recipient> [baseUrl] [outFile] [shotsDir]   (dev server running with the sponsor and drip keys)
+// DEAL=<id> skips the sign-in and lock and picks up an existing deal at the wait and release.
 import puppeteer from "puppeteer-core";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
@@ -21,7 +22,7 @@ const server = new rpc.Server("https://soroban-testnet.stellar.org");
 const log = (...a) => console.log(`[e2e ${new Date().toISOString().slice(11, 19)}]`, ...a);
 if (!RECIPIENT) throw new Error("usage: node e2e/escrow.mjs <recipient G or C> [baseUrl] [outFile] [shotsDir]");
 
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--no-first-run"] });
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--no-first-run"], protocolTimeout: 600_000 });
 const page = await browser.newPage();
 await page.setViewport({ width: 1440, height: 900 });
 page.on("pageerror", (e) => log("page error", e.message));
@@ -45,6 +46,21 @@ const shot = async (name, sizes = [[1440, 900], [390, 844]]) => {
 const out = { base: BASE, recipient: RECIPIENT, amount: AMOUNT, minutes: MINUTES, startedAt: new Date().toISOString(), steps: {} };
 const save = () => OUT && writeFileSync(OUT, JSON.stringify(out, null, 2));
 
+/** Polls `fn` in the page from Node until it returns something truthy; survives page reloads. */
+async function until(fn, timeoutMs, everyMs = 10_000, arg) {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    const v = await page.evaluate(fn, arg).catch(() => undefined);
+    if (v) return v;
+    if (Date.now() > end) throw new Error(`timed out after ${timeoutMs / 60_000} min`);
+    await new Promise((r) => setTimeout(r, everyMs));
+  }
+}
+
+if (process.env.DEAL) {
+  out.deal = Number(process.env.DEAL);
+  await page.goto(`${BASE}/#/pay/${out.deal}`, { waitUntil: "networkidle0" });
+} else {
 // 1. Sign in: one registration ceremony, the account deploy through the relay, then the drip.
 await page.goto(`${BASE}/#/pay`, { waitUntil: "networkidle0" });
 await page.waitForSelector("#account [data-act=signin]");
@@ -54,16 +70,16 @@ out.account = await page.$eval("#account [data-address]", (a) => a.dataset.addre
 log("account", out.account);
 
 // 2. Pick the soonest real train that stays open long enough to sign.
-const train = await page.waitForFunction(
+out.train = await until(
   (lead) => {
     const now = Date.now() / 1000;
     const label = [...document.querySelectorAll(".pick label[data-closes]")].find((l) => Number(l.dataset.closes) - now >= lead);
     return label ? { id: label.htmlFor.replace("train-", ""), text: label.textContent.replace(/\s+/g, " ").trim() } : false;
   },
-  { timeout: 60 * 60_000, polling: 5000 },
+  60 * 60_000,
+  5000,
   LEAD_S,
 );
-out.train = await train.jsonValue();
 out.market = Number(out.train.id);
 log("train", out.train);
 await page.click(`label[for=train-${out.market}]`);
@@ -90,13 +106,11 @@ save();
 await page.waitForSelector("[data-deal-state]", { timeout: 60_000 });
 await new Promise((r) => setTimeout(r, 3000));
 await shot("deal-waiting");
+}
 
 // 4. Wait for the train to arrive and the oracle to decide, then release.
 const start = Date.now();
-await page.waitForFunction(() => document.querySelector("[data-release]") || /paid|refunded/.test(document.querySelector("[data-deal-state]")?.dataset.dealState ?? ""), {
-  timeout: 90 * 60_000,
-  polling: 10_000,
-});
+await until(() => !!document.querySelector("[data-release]") || /paid|refunded/.test(document.querySelector("[data-deal-state]")?.dataset.dealState ?? ""), 90 * 60_000);
 out.waitedMinutes = Math.round((Date.now() - start) / 60_000);
 out.decided = await page.$eval("[data-deal-state]", (el) => ({ state: el.dataset.dealState, text: el.textContent.replace(/\s+/g, " ").trim() }));
 log("decided", out.decided);

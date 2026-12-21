@@ -125,7 +125,7 @@ function syncForm(root: HTMLElement, rows: Row[], touched: Set<string>): void {
     const n = trainNames(c.row.train);
     terms.textContent = termsLine({ recipient: c.recipient.value, amount: c.amount.value, due: hhmm(c.row.dueAt), to: n.to, maxDelay: c.minutes.value * 60 });
   } else {
-    terms.textContent = !c.row ? "Pick a train above." : !c.recipient.ok ? "Paste who to pay." : "Check the amount and the minutes.";
+    terms.textContent = !c.row ? "Pick a train above." : !c.recipient.ok ? (form.recipient.trim() === "" ? "Paste who to pay." : "Check the address to pay.") : "Check the amount and the minutes.";
   }
   if (go) {
     go.textContent = c.amount.ok && c.row ? `Lock ${usd(c.amount.value)} on the ${hhmm(c.row.dueAt)}` : "Lock it";
