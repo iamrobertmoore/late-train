@@ -3,6 +3,7 @@
  * axes: light/mono/cool · posture: committed · contrast: pass · data: live testnet reads · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H5 E4 S5 R4 V4 · weakest: P, a board alone could read as a timetable; the two price cells on every row and the paid row make the argument that a train is a market */
 /* Hallmark · finish-review: subagent · 8 findings · 8 resolved (live cue as cobalt read time, not a dot: floor 10) · sloplint --render clean on board, market, pool */
+/* Hallmark · edit (lane passkey, 21 Dec): passkey first in the account cell, test account second; board folds origin (to 82rem) and expected (to 60rem) under the destination so both price columns fit from 360 to 1600 · sloplint --render: 0 FAIL in app.css, 49b at 320px answered (station names wrap below the supported range) */
 /* Hallmark · waive 64 · Chivo Mono is the material of the whole Wayfind board page, labels included · the departure board face sets every glyph here */
 @import url("./tokens.css");
 @import url("./base.css");

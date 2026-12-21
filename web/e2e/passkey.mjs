@@ -84,6 +84,7 @@ const backText = await page.$eval("[data-result]", (el) => el.textContent);
 const backHash = await page.$eval("[data-result] a.tx", (a) => a.href.split("/").at(-1)).catch(() => undefined);
 out.steps.back = { market: out.market, stake: STAKE, text: backText, hash: backHash };
 log("back", out.steps.back);
+await new Promise((r) => setTimeout(r, 4000));
 await shot("backed");
 
 // 4. Pool: deposit 0.10, then withdraw 0.05.
@@ -105,7 +106,7 @@ for (const [act, amount] of [["deposit", "0.10"], ["withdraw", "0.05"]]) {
   const hash = await page.$eval("[data-lp-note] a.tx", (a) => a.href.split("/").at(-1)).catch(() => undefined);
   out.steps[act] = { amount, text, hash };
   log(act, out.steps[act]);
-  if (act === "deposit") await shot("pool");
+  if (act === "deposit") await new Promise((r) => setTimeout(r, 4000)).then(() => shot("pool"));
 }
 
 // 5. Return visit: the account restores without a prompt.
