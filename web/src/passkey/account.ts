@@ -10,6 +10,7 @@ import { ACCOUNT_WASM_HASH, WEBAUTHN_VERIFIER } from "../../api/_lib/chain";
 import { CONTRACTS, TESTNET } from "../config";
 import { readUsdc } from "../chain/reads";
 import { market as readClient } from "../chain/reads";
+import { escrow as escrowReadClient } from "../chain/escrow";
 import type { Side } from "../lib/model";
 import { passkeyHost } from "./host";
 
@@ -262,10 +263,30 @@ function market(): Promise<MarketCalls> {
   return marketPromise;
 }
 
-async function signed<T>(label: string, build: (m: MarketCalls, who: string) => Promise<Assembled<T>>, onStep: OnStep): Promise<{ result: T; hash: string }> {
+interface EscrowCalls {
+  lock(a: { sender: string; recipient: string; token: string; amount: bigint; oracle: string; event: unknown; max_delay: bigint }): Promise<Assembled<bigint>>;
+}
+
+let escrowPromise: Promise<EscrowCalls> | undefined;
+
+/** The arrival escrow client on the kit's SDK, from the read client's spec. */
+function escrow(): Promise<EscrowCalls> {
+  escrowPromise ??= import("sdk17").then(({ contract }) => {
+    const spec = new contract.Spec(escrowReadClient.spec.entries.map((e) => e.toXDR("base64")));
+    return new contract.Client(spec, { contractId: CONTRACTS.escrow, ...TESTNET }) as unknown as EscrowCalls;
+  });
+  return escrowPromise;
+}
+
+async function signed<T, C = MarketCalls>(
+  label: string,
+  build: (m: C, who: string) => Promise<Assembled<T>>,
+  onStep: OnStep,
+  client: () => Promise<C> = market as unknown as () => Promise<C>,
+): Promise<{ result: T; hash: string }> {
   const who = current.contractId;
   if (!who || current.status === "none") throw new Error("Sign in with a passkey first.");
-  const [kit, m] = await Promise.all([loadKit(), market()]);
+  const [kit, m] = await Promise.all([loadKit(), client()]);
   const tx = await withRetry(() => build(m, who));
   const r = await withSteps(onStep, () => kit.signAndSubmit(tx));
   if (!r.success) throw new Error(r.error.message);
@@ -288,6 +309,17 @@ export async function deposit(amount: bigint, onStep: OnStep): Promise<{ shares:
 export async function withdraw(shares: bigint, onStep: OnStep): Promise<{ amount: bigint; hash: string }> {
   const { result, hash } = await signed("Withdrawal", (m, who) => m.withdraw({ to: who, shares }), onStep);
   return { amount: result, hash };
+}
+
+/** Locks testnet USDC in the arrival escrow for one train, with one passkey prompt. Returns the deal id. */
+export async function lock(a: { recipient: string; amount: bigint; event: unknown; maxDelay: bigint }, onStep: OnStep): Promise<{ id: number; hash: string }> {
+  const { result, hash } = await signed(
+    "Paid into escrow",
+    (e: EscrowCalls, who) => e.lock({ sender: who, recipient: a.recipient, token: CONTRACTS.usdc, amount: a.amount, oracle: CONTRACTS.oracle, event: a.event, max_delay: a.maxDelay }),
+    onStep,
+    escrow,
+  );
+  return { id: Number(result), hash };
 }
 
 /** Passkey and sponsor failures in plain words, or undefined when the error is something else. */

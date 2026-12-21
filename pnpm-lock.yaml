@@ -175,6 +175,19 @@ importers:
 
   .: {}
 
+  packages/arrival-escrow-client:
+    dependencies:
+      '@stellar/stellar-sdk':
+        specifier: ^16.0.1
+        version: 16.4.1(debug@4.4.3)
+      buffer:
+        specifier: 6.0.3
+        version: 6.0.3
+    devDependencies:
+      typescript:
+        specifier: ^5.6.2
+        version: 5.9.3
+
   packages/event-oracle-client:
     dependencies:
       '@stellar/stellar-sdk':
@@ -324,6 +337,9 @@ importers:
       '@stellar/stellar-sdk':
         specifier: ^16.0.1
         version: 16.4.1(debug@4.4.3)
+      arrival-escrow-client:
+        specifier: workspace:*
+        version: link:../packages/arrival-escrow-client
       event-oracle-client:
         specifier: workspace:*
         version: link:../packages/event-oracle-client

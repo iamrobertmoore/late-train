@@ -4,13 +4,16 @@
  * The relay is the sponsor's only door, so it pays for three shapes and nothing else:
  *  - deploying a passkey smart account: the kit's v0.8.0 account WASM, from the kit's shared deployer;
  *  - a passkey account calling the market: `back`, `deposit` or `withdraw`;
- *  - a passkey account moving its own USDC: `transfer` on the USDC contract.
+ *  - a passkey account moving its own USDC: `transfer` on the USDC contract;
+ *  - the arrival escrow: a passkey account's `lock`, and `release`, which the contract lets anyone
+ *    call and which carries no signature at all (it can succeed once per deal, and only once the
+ *    oracle's outcome is final; simulation refuses it otherwise, before any fee is spent).
  * Every authorization must come from an address credential (a signature someone else made).
  * A source-account credential would be signed by the sponsor's own envelope signature, so it
  * is refused here and again after simulation.
  */
 import { Address, StrKey, xdr } from "sdk17";
-import { ACCOUNT_WASM_HASH, MARKET, SHARED_DEPLOYER, USDC_SAC } from "./chain";
+import { ACCOUNT_WASM_HASH, ARRIVAL_ESCROW, MARKET, SHARED_DEPLOYER, USDC_SAC } from "./chain";
 
 export class Refusal extends Error {
   constructor(
@@ -26,6 +29,12 @@ export class Refusal extends Error {
 export const ALLOWED_CALLS: Readonly<Record<string, readonly string[]>> = {
   [MARKET]: ["back", "deposit", "withdraw"],
   [USDC_SAC]: ["transfer"],
+  [ARRIVAL_ESCROW]: ["lock", "release"],
+};
+
+/** Calls the contract lets anyone make, with no authorization. Sponsored with no auth entries at all. */
+export const UNSIGNED_CALLS: Readonly<Record<string, readonly string[]>> = {
+  [ARRIVAL_ESCROW]: ["release"],
 };
 
 /**
@@ -107,8 +116,12 @@ export function checkRequest(body: unknown): Allowed {
     const target = Address.fromScAddress(f.invokeContract.contractAddress).toString();
     const fn = f.invokeContract.functionName.toString();
     const allowed = ALLOWED_CALLS[target];
-    if (!allowed) throw new Refusal("The sponsor only pays for calls to the market and USDC contracts.");
+    if (!allowed) throw new Refusal("The sponsor only pays for calls to the market and USDC contracts and the arrival escrow.");
     if (!allowed.includes(fn)) throw new Refusal(`The sponsor does not pay for ${fn} on that contract.`);
+    if (UNSIGNED_CALLS[target]?.includes(fn)) {
+      if (auth.length > 0) throw new Refusal(`${fn} needs no signature; send it with no authorization entries.`);
+      return { kind: "invoke", target, fn, func, auth };
+    }
     if (auth.length === 0) throw new Refusal("A sponsored call must carry the passkey account's signature.");
     for (const e of auth) {
       if (!StrKey.isValidContract(credentialAddress(e))) throw new Refusal("Only passkey smart accounts are sponsored.");

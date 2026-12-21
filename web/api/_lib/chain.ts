@@ -7,6 +7,8 @@ export const PASSPHRASE = "Test SDF Network ; September 2015";
 
 /** The market contract: `back`, `deposit` and `withdraw` are the calls a passkey account makes. */
 export const MARKET = "CAOBLTO4MM6K7JHHIICKJJMHM4FANJ74CHT4Y3IELR7W5B2NP4HCTWVF";
+/** The arrival escrow: a passkey account `lock`s USDC for one train; anyone may `release` a decided deal. */
+export const ARRIVAL_ESCROW = "CBZ3B2Z5XINTNRHCEZZF7KLV3PYPUXVQKTIVLFTIV6KFYJPD77UMPDXC";
 /** Circle's testnet USDC, as its Stellar Asset Contract. */
 export const USDC_SAC = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
 

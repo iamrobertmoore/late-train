@@ -1,0 +1,190 @@
+/**
+ * One arrival escrow deal (#/pay/:id): what it holds and for whom, the oracle's reads for its train,
+ * and a Release button anyone can press once the outcome is final.
+ */
+import { CONTRACTS, POLL_MS, expert } from "../config";
+import { RelayUnavailable, dealTxs, noteTx, readDeal, releaseViaRelay, type DealTxs } from "../chain/escrow";
+import { readOracleConfig, readOracleEvent } from "../chain/reads";
+import { dealStatus, type DealRecord } from "../lib/escrow";
+import { hhmm, hhmmss, shortId, usd } from "../lib/format";
+import { toRow, type OracleRecord } from "../lib/model";
+import type { OracleConfig } from "../lib/oracle";
+import * as wallet from "../wallet";
+import type { State } from "../store";
+import { html, patch, type Html } from "./dom";
+import { oracleChecks } from "./market";
+import { ATTRIBUTION, NOTICE, contractLink, trainNames, txLink, type View } from "./parts";
+import { StrKey } from "@stellar/stellar-sdk";
+
+function who(address: string): Html {
+  const href = StrKey.isValidContract(address) ? expert.contract(address) : expert.account(address);
+  return html`<a class="tx" href="${href}" target="_blank" rel="noopener">${shortId(address)}</a>`;
+}
+
+function minutesWords(seconds: number): string {
+  if (seconds <= 0) return "No later than the timetable";
+  return seconds % 60 === 0 ? `Within ${seconds / 60} min` : `Within ${seconds} s`;
+}
+
+interface Local {
+  deal?: DealRecord | null;
+  event?: OracleRecord;
+  cfg?: OracleConfig;
+  txs: DealTxs;
+  error?: string;
+  releasing?: string;
+  releaseError?: string;
+}
+
+export function mountDeal(main: HTMLElement, id: number): View {
+  main.innerHTML = html`
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Board</a> <span aria-hidden="true">/</span> <a href="#/pay">Pay on arrival</a> <span aria-hidden="true">/</span> <span aria-current="page">Deal ${id}</span></nav>
+    <div class="split">
+      <section class="panel" aria-labelledby="deal-title">
+        <header class="panel__head" data-region="head"><h1 id="deal-title" tabindex="-1">Deal ${id}</h1></header>
+        <div class="panel__body">
+          <div data-region="plates"></div>
+          <div data-region="status"></div>
+          <div data-region="oracle"></div>
+        </div>
+      </section>
+      <aside class="panel" aria-labelledby="deal-chain">
+        <header class="panel__head"><h2 id="deal-chain">On chain</h2><p>Stellar testnet</p></header>
+        <div class="panel__body"><div data-region="facts"></div></div>
+      </aside>
+    </div>
+    <div class="plain"><p>${ATTRIBUTION}</p><p><strong>${NOTICE}</strong></p></div>`.value;
+  document.title = `Deal ${id}: Late Train`;
+
+  const region = (name: string) => main.querySelector<HTMLElement>(`[data-region=${name}]`)!;
+  const local: Local = { txs: {} };
+  let store: State | undefined;
+  let alive = true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const render = () => {
+    if (!alive) return;
+    const d = local.deal;
+    if (d === undefined) {
+      patch(region("plates"), local.error ? html`<p class="sync__err">${local.error}</p>` : html`<p class="quiet">Reading the escrow contract on testnet…</p>`);
+      return;
+    }
+    if (d === null) {
+      patch(region("plates"), html`<div class="result"><b>No deal ${id}</b><p>The escrow contract has no deal with that number. <a href="#/pay">Make one</a>.</p></div>`);
+      return;
+    }
+    const now = Math.floor(Date.now() / 1000);
+    const m = store ? [...store.markets.values()].find((x) => x.event === d.event) : undefined;
+    const row = m ? toRow(m, now, local.event) : undefined;
+    const names = row ? trainNames(row.train) : undefined;
+    const st = dealStatus(d, local.event, now);
+
+    patch(
+      region("head"),
+      html`<div><h1 id="deal-title" tabindex="-1">${names ? names.to : `Deal ${id}`}${names?.from ? html`<br><span class="from-line">from ${names.from}</span>` : ""}</h1></div><p>Deal ${id}${m ? html`, <a href="#/market/${m.id}">market ${m.id}</a>` : ""}</p>`,
+    );
+    if (names && row) document.title = `Deal ${id}, ${hhmm(row.dueAt)} to ${names.to}: Late Train`;
+    patch(
+      region("plates"),
+      html`<div class="plates">
+        <div><small>Amount</small><b>${usd(d.amount)}</b></div>
+        <div><small>${row?.dueKnown ? "Due" : "Train"}</small><b>${row ? hhmm(row.dueAt) : store?.loaded ? "Not listed" : "…"}</b></div>
+        <div><small>Pays if late by at most</small><b>${d.maxDelay % 60 === 0 ? `${d.maxDelay / 60} min` : `${d.maxDelay} s`}</b></div>
+      </div>`,
+    );
+
+    const busy = local.releasing !== undefined;
+    const release = local.txs.release;
+    const paidTo = release?.to || (st.payee === "recipient" ? d.recipient : st.payee === "sender" ? d.sender : undefined);
+    patch(
+      region("status"),
+      html`<div class="result result--deal result--${st.state}" data-deal-state="${st.state}">
+        <b>${st.title}</b>
+        <p>${st.text}</p>
+        ${st.canRelease
+          ? html`<p><button class="btn btn--primary" type="button" data-release ${busy ? html`disabled aria-busy="true"` : ""}>${st.payee === "recipient" ? `Release: pay ${shortId(d.recipient)}` : `Release: refund ${shortId(d.sender)}`}</button></p>`
+          : ""}
+        ${release && paidTo ? html`<p data-release-tx="${release.hash}" data-paid-to="${paidTo}">Paid ${who(paidTo)} ${usd(d.amount)} in ${txLink(release.hash, `tx ${shortId(release.hash)}`)}${release.at ? `, ${hhmmss(release.at)}` : ""}.</p>` : ""}
+        ${st.canRelease || local.releasing || local.releaseError ? html`<p class="stake__note" role="status" data-release-note>${local.releasing ?? local.releaseError ?? "Anyone can press this: the escrow pays by its rule, not by who asks. Late Train pays the fee."}</p>` : ""}
+      </div>`,
+    );
+    patch(region("oracle"), oracleChecks(local.event, local.cfg));
+    patch(
+      region("facts"),
+      html`<dl class="facts">
+        <div><dt>Paying</dt><dd>${who(d.sender)}</dd></div>
+        <div><dt>Paid to, if in time</dt><dd>${who(d.recipient)}</dd></div>
+        <div><dt>Amount</dt><dd>${usd(d.amount)} testnet USDC</dd></div>
+        <div><dt>In time means</dt><dd>${d.maxDelay <= 0 ? "No later than the timetable" : `${minutesWords(d.maxDelay).replace("Within ", "")} or less after the timetable`}</dd></div>
+        <div><dt>Late or cancelled</dt><dd>Refunds the payer</dd></div>
+        <div><dt>Oracle event</dt><dd class="quiet">${local.event?.subject ?? shortId(d.event, 6, 6)}</dd></div>
+        <div><dt>Escrow contract</dt><dd>${contractLink(CONTRACTS.escrow)}</dd></div>
+        <div><dt>Oracle contract</dt><dd>${contractLink(d.oracle)}</dd></div>
+        <div><dt>Locked</dt><dd>${local.txs.lock ? txLink(local.txs.lock.hash, shortId(local.txs.lock.hash)) : html`<span class="quiet">Searching recent ledgers</span>`}</dd></div>
+        <div><dt>Released</dt><dd>${release ? txLink(release.hash, shortId(release.hash)) : d.released ? html`<span class="quiet">Searching recent ledgers</span>` : "Not yet"}</dd></div>
+      </dl>`,
+    );
+  };
+
+  const poll = async () => {
+    try {
+      const r = await readDeal(id);
+      local.deal = r ? r.record : null;
+      local.error = undefined;
+      if (r) {
+        const [ev, cfg] = await Promise.all([readOracleEvent(r.event), local.cfg ? Promise.resolve(local.cfg) : store?.oracleCfg ? Promise.resolve(store.oracleCfg) : readOracleConfig()]);
+        local.event = ev;
+        local.cfg = cfg;
+      }
+      render();
+      if (r) {
+        local.txs = await dealTxs(id);
+        render();
+      }
+    } catch (err) {
+      local.error = "Testnet did not answer. Trying again every 10 s.";
+      render();
+    }
+    if (alive && !(local.deal?.released && local.txs.release)) timer = setTimeout(poll, POLL_MS);
+  };
+  void poll();
+
+  main.addEventListener("click", async (e) => {
+    if (!(e.target as HTMLElement).closest("[data-release]") || local.releasing) return;
+    local.releaseError = undefined;
+    local.releasing = "Releasing on testnet. Late Train pays the fee…";
+    render();
+    try {
+      let hash: string;
+      try {
+        hash = await releaseViaRelay(id);
+      } catch (err) {
+        if (!(err instanceof RelayUnavailable) || wallet.get()?.kind !== "test") {
+          throw err instanceof RelayUnavailable ? new Error("The fee sponsor is not running here. Use a test account to release it; it pays the fee in test XLM.") : err;
+        }
+        hash = (await wallet.releaseWithTestAccount(id, (t) => ((local.releasing = t), render()))).hash;
+      }
+      noteTx(id, "release", hash);
+      local.txs = { ...local.txs, release: { hash, at: Math.floor(Date.now() / 1000), to: "" } };
+      local.releasing = undefined;
+      const r = await readDeal(id);
+      if (r) local.deal = r.record;
+    } catch (err) {
+      local.releasing = undefined;
+      const text = err instanceof Error ? err.message : String(err);
+      local.releaseError = /NotFinal|#3\b/.test(text) ? "The oracle has not made the outcome final yet." : /Released|#4\b/.test(text) ? "Someone has already released this deal." : wallet.explainEscrow(err);
+    }
+    render();
+  });
+
+  return {
+    update(s) {
+      store = s;
+      render();
+    },
+    destroy() {
+      alive = false;
+      if (timer) clearTimeout(timer);
+    },
+  };
+}
