@@ -136,8 +136,15 @@ function buildMarkets(input: BuildInput): { markets: ReplayMarket[]; left: Repla
 
   const markets: ReplayMarket[] = [];
   const left: ReplayData["left"] = [];
+  // One train listed twice (a restart mid-send on 21 Dec) shows once: the later listing wins.
+  const lastForEvent = new Map<string, number>();
+  for (const [key, m] of Object.entries(chain.markets)) { const k = `${m.event}|${m.label}`; lastForEvent.set(k, Math.max(lastForEvent.get(k) ?? -1, Number(key))); }
   for (const [key, m] of Object.entries(chain.markets)) {
     const id = Number(key);
+    if (lastForEvent.get(`${m.event}|${m.label}`) !== id) {
+      left.push({ id, why: "the same train listed again later" });
+      continue;
+    }
     const status = m.status[0];
     const ev = chain.oracleEvents[m.event];
     const list = listed.get(id);
