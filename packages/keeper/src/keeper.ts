@@ -14,6 +14,9 @@ export interface ChainReader {
   event(id: Buffer): Promise<{ subject: string; not_before: bigint; status: Tagged }>;
 }
 
+/** Matches the market contract's `EXPIRE_AFTER`: a market with no outcome this long after closing is refunded. */
+export const EXPIRE_AFTER_S = 6 * 60 * 60;
+
 const MARKET_STATUS: Record<string, MarketRecord['status']> = {
   Open: 'open',
   SettledLate: 'settled-late',
@@ -382,7 +385,17 @@ export class Keeper {
           continue;
         }
         const out = await this.chain.readOracle('outcome', (o) => o.outcome({ event: Buffer.from(rec.event, 'hex') }));
-        if (!out) continue;
+        if (!out) {
+          // No final outcome long after the train was due: refund every stake rather than lock it.
+          if (Date.now() / 1000 >= rec.closesAt + EXPIRE_AFTER_S) {
+            const res = await this.chain.writeMarket(`expire market ${rec.market}`, admin, (c) => c.expire({ market: BigInt(rec.market) }));
+            rec.status = 'void';
+            rec.tx.settle = res.hash;
+            this.save();
+            log(`expire: market ${rec.market} "${rec.label}" had no outcome ${EXPIRE_AFTER_S / 3600} h after closing; stakes refunded, tx ${res.hash}`);
+          }
+          continue;
+        }
         const res = await this.chain.writeMarket(`settle market ${rec.market}`, admin, (c) => c.settle({ market: BigInt(rec.market) }));
         rec.status = MARKET_STATUS[res.result.tag];
         rec.outcome = String(out.value);

@@ -34,6 +34,8 @@ const MAX_PRICE: i128 = 9_800;
 pub const MAX_POSITIONS: u32 = 50;
 const DAY_LEDGERS: u32 = 17_280;
 const KEEP_LEDGERS: u32 = 60 * DAY_LEDGERS;
+/// A market whose train never gets a final outcome can be refunded this long after it closes.
+pub const EXPIRE_AFTER: u64 = 6 * 60 * 60;
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -50,6 +52,7 @@ pub enum Error {
     InsufficientFree = 9,
     AlreadySettled = 10,
     OutcomeKnown = 11,
+    NotExpired = 12,
 }
 
 #[contracttype]
@@ -335,10 +338,7 @@ impl MarketPool {
         let me = env.current_contract_address();
         let mut paid_out: i128 = 0;
         if outcome == VOID {
-            for pos in m.positions.iter() {
-                tok.transfer(&me, &pos.who, &pos.stake);
-                paid_out += pos.stake;
-            }
+            paid_out = refund_all(&env, &m);
             m.status = MarketStatus::Void;
         } else {
             let winner = if outcome >= m.late_after { Side::Late } else { Side::OnTime };
@@ -363,6 +363,36 @@ impl MarketPool {
         let pool_result = m.staked - paid_out;
         Settled { market, outcome, status: m.status, pool_result }.publish(&env);
         m.status
+    }
+
+    /// Refunds every stake on a market whose event never got a final outcome (no arrival
+    /// time ever published, or a dispute never settled), once `EXPIRE_AFTER` has passed
+    /// since it closed. Anyone can call. Stakes are never locked for good.
+    pub fn expire(env: Env, market: u64) -> MarketStatus {
+        let mut m = load_market(&env, market);
+        if m.status != MarketStatus::Open {
+            panic_with_error!(&env, Error::AlreadySettled);
+        }
+        if oracle(&env).outcome(&m.event).is_some() {
+            panic_with_error!(&env, Error::OutcomeKnown);
+        }
+        if env.ledger().timestamp() < m.closes_at + EXPIRE_AFTER {
+            panic_with_error!(&env, Error::NotExpired);
+        }
+        let held_back = worst_case(&m);
+        let paid_out = refund_all(&env, &m);
+        let reserved = reserved(&env) - held_back;
+        env.storage().instance().set(&Key::Reserved, &reserved);
+        m.status = MarketStatus::Void;
+        save_market(&env, market, &m);
+        Settled { market, outcome: VOID, status: m.status, pool_result: m.staked - paid_out }.publish(&env);
+        m.status
+    }
+
+    /// Replaces this contract's code, keeping its address and storage. Admin only.
+    pub fn upgrade(env: Env, wasm_hash: BytesN<32>) {
+        admin(&env).require_auth();
+        env.deployer().update_current_contract(soroban_sdk::ContractExecutable::Wasm(wasm_hash));
     }
 
     // ----- reads -----
@@ -453,6 +483,17 @@ fn set_shares(env: &Env, who: &Address, n: i128) {
     let key = Key::Shares(who.clone());
     env.storage().persistent().set(&key, &n);
     env.storage().persistent().extend_ttl(&key, KEEP_LEDGERS / 2, KEEP_LEDGERS);
+}
+
+fn refund_all(env: &Env, m: &Market) -> i128 {
+    let tok = token(env);
+    let me = env.current_contract_address();
+    let mut paid = 0;
+    for pos in m.positions.iter() {
+        tok.transfer(&me, &pos.who, &pos.stake);
+        paid += pos.stake;
+    }
+    paid
 }
 
 fn admin(env: &Env) -> Address {

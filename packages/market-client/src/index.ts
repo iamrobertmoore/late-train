@@ -34,7 +34,7 @@ if (typeof window !== "undefined") {
 export const networks = {
   testnet: {
     networkPassphrase: "Test SDF Network ; September 2015",
-    contractId: "CB3UFFLOOYUNLLBOVWPAP6VEBDOKZDKBBM34BZPYMY75NX6B674N3OI3",
+    contractId: "CAOBLTO4MM6K7JHHIICKJJMHM4FANJ74CHT4Y3IELR7W5B2NP4HCTWVF",
   }
 } as const
 
@@ -51,7 +51,8 @@ export const Errors = {
   8: {message:"InsufficientShares"},
   9: {message:"InsufficientFree"},
   10: {message:"AlreadySettled"},
-  11: {message:"OutcomeKnown"}
+  11: {message:"OutcomeKnown"},
+  12: {message:"NotExpired"}
 }
 
 
@@ -152,6 +153,14 @@ export interface Client {
   route: ({route}: {route: string}, options?: MethodOptions) => Promise<AssembledTransaction<Stats>>
 
   /**
+   * Construct and simulate a expire transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   * Refunds every stake on a market whose event never got a final outcome (no arrival
+   * time ever published, or a dispute never settled), once `EXPIRE_AFTER` has passed
+   * since it closed. Anyone can call. Stakes are never locked for good.
+   */
+  expire: ({market}: {market: u64}, options?: MethodOptions) => Promise<AssembledTransaction<MarketStatus>>
+
+  /**
    * Construct and simulate a market transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
    */
   market: ({market}: {market: u64}, options?: MethodOptions) => Promise<AssembledTransaction<Market>>
@@ -177,6 +186,12 @@ export interface Client {
    * Adds `amount` to the pool for shares at the pool's current value.
    */
   deposit: ({from, amount}: {from: string, amount: i128}, options?: MethodOptions) => Promise<AssembledTransaction<i128>>
+
+  /**
+   * Construct and simulate a upgrade transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   * Replaces this contract's code, keeping its address and storage. Admin only.
+   */
+  upgrade: ({wasm_hash}: {wasm_hash: Buffer}, options?: MethodOptions) => Promise<AssembledTransaction<null>>
 
   /**
    * Construct and simulate a reserved transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
@@ -239,7 +254,7 @@ export class Client extends ContractClient {
   constructor(public readonly options: ContractClientOptions) {
     super(
       new ContractSpec([ "AAAAAgAAAAAAAAAAAAAABFNpZGUAAAACAAAAAAAAAAAAAAAETGF0ZQAAAAAAAAAAAAAABk9uVGltZQAA",
-        "AAAABAAAAAAAAAAAAAAABUVycm9yAAAAAAAACwAAAAAAAAAJQmFkUGFyYW1zAAAAAAAAAQAAAAAAAAANVW5rbm93bk1hcmtldAAAAAAAAAIAAAAAAAAADE1hcmtldENsb3NlZAAAAAMAAAAAAAAADU5vdFNldHRsZWFibGUAAAAAAAAEAAAAAAAAAAdPdmVyQ2FwAAAAAAUAAAAAAAAACFRvb1NtYWxsAAAABgAAAAAAAAAQVG9vTWFueVBvc2l0aW9ucwAAAAcAAAAAAAAAEkluc3VmZmljaWVudFNoYXJlcwAAAAAACAAAAAAAAAAQSW5zdWZmaWNpZW50RnJlZQAAAAkAAAAAAAAADkFscmVhZHlTZXR0bGVkAAAAAAAKAAAAAAAAAAxPdXRjb21lS25vd24AAAAL",
+        "AAAABAAAAAAAAAAAAAAABUVycm9yAAAAAAAADAAAAAAAAAAJQmFkUGFyYW1zAAAAAAAAAQAAAAAAAAANVW5rbm93bk1hcmtldAAAAAAAAAIAAAAAAAAADE1hcmtldENsb3NlZAAAAAMAAAAAAAAADU5vdFNldHRsZWFibGUAAAAAAAAEAAAAAAAAAAdPdmVyQ2FwAAAAAAUAAAAAAAAACFRvb1NtYWxsAAAABgAAAAAAAAAQVG9vTWFueVBvc2l0aW9ucwAAAAcAAAAAAAAAEkluc3VmZmljaWVudFNoYXJlcwAAAAAACAAAAAAAAAAQSW5zdWZmaWNpZW50RnJlZQAAAAkAAAAAAAAADkFscmVhZHlTZXR0bGVkAAAAAAAKAAAAAAAAAAxPdXRjb21lS25vd24AAAALAAAAAAAAAApOb3RFeHBpcmVkAAAAAAAM",
         "AAAAAQAAAAAAAAAAAAAABVN0YXRzAAAAAAAAAgAAAAAAAAAEbGF0ZQAAAAQAAAAAAAAABXRvdGFsAAAAAAAABA==",
         "AAAAAQAAAAAAAAAAAAAABk1hcmtldAAAAAAADQAAACBObyBzdGFrZXMgYXQgb3IgYWZ0ZXIgdGhpcyB0aW1lLgAAAAljbG9zZXNfYXQAAAAAAAAGAAAAAAAAAAVldmVudAAAAAAAA+4AAAAgAAAAAAAAAAVsYWJlbAAAAAAAABAAAAAzIkxhdGUiIG1lYW5zIGEgZGVsYXkgb2YgYXQgbGVhc3QgdGhpcyBtYW55IHNlY29uZHMuAAAAAApsYXRlX2FmdGVyAAAAAAALAAAAOVRoZSBvcmFjbGUncyB2YWx1ZSBhdCBzZXR0bGVtZW50IChzZWNvbmRzIGxhdGUsIG9yIFZPSUQpLgAAAAAAAAdvdXRjb21lAAAAA+gAAAALAAAAAAAAAAxwYXlzX2lmX2xhdGUAAAALAAAAAAAAAApwYXlzX2lmX29uAAAAAAALAAAAAAAAAAlwb3NpdGlvbnMAAAAAAAPqAAAH0AAAAAhQb3NpdGlvbgAAAE1QcmljZSBvZiAibGF0ZSIgcGVyIDEgcGFpZCBvdXQsIGluIGJhc2lzIHBvaW50czsgIm9uIHRpbWUiIGluIGBwcmljZV9vbl9icHNgLgAAAAAAAA5wcmljZV9sYXRlX2JwcwAAAAAACwAAAAAAAAAMcHJpY2Vfb25fYnBzAAAACwAAAAAAAAAFcm91dGUAAAAAAAAQAAAAAAAAAAZzdGFrZWQAAAAAAAsAAAAAAAAABnN0YXR1cwAAAAAH0AAAAAxNYXJrZXRTdGF0dXM=",
         "AAAAAQAAAAAAAAAAAAAABlBhcmFtcwAAAAAABAAAAENNb3N0IHRoZSBwb29sIG1heSBsb3NlIG9uIG9uZSBtYXJrZXQsIGluIGJhc2lzIHBvaW50cyBvZiBpdHMgdmFsdWUuAAAAAAdjYXBfYnBzAAAAAAsAAABDUG9vbCBtYXJnaW4gb24gdG9wIG9mIHRoZSBmYWlyIHByaWNlLCBpbiBiYXNpcyBwb2ludHMgb2YgdGhlIHByaWNlLgAAAAAKbWFyZ2luX2JwcwAAAAAACwAAAERNb3N0IHBvc2l0aW9ucyBpbiBvbmUgbWFya2V0IChzZXR0bGVtZW50IHBheXMgdGhlbSBhbGwgaW4gb25lIGNhbGwpLgAAAA1tYXhfcG9zaXRpb25zAAAAAAAABAAAAB9TbWFsbGVzdCBzdGFrZSwgaW4gdG9rZW4gdW5pdHMuAAAAAAltaW5fc3Rha2UAAAAAAAAL",
@@ -253,11 +268,13 @@ export class Client extends ContractClient {
         "AAAAAAAAAHFMaXN0cyBhIG1hcmtldCBvbiBhbiBvcmFjbGUgZXZlbnQuIFByaWNlcyBhcmUgZml4ZWQgbm93LCBmcm9tIHRoZSByb3V0ZSdzIHJlY29yZC4KQWRtaW4gb25seSAodGhlIG1hcmtldCBvcGVuZXIpLgAAAAAAAARsaXN0AAAABQAAAAAAAAAFZXZlbnQAAAAAAAPuAAAAIAAAAAAAAAAFcm91dGUAAAAAAAAQAAAAAAAAAAVsYWJlbAAAAAAAABAAAAAAAAAACWNsb3Nlc19hdAAAAAAAAAYAAAAAAAAACmxhdGVfYWZ0ZXIAAAAAAAsAAAABAAAABg==",
         "AAAAAAAAAE9QcmljZXMgYSBuZXcgbWFya2V0IG9uIGByb3V0ZWAgd291bGQgbGlzdCBhdCwgaW4gYmFzaXMgcG9pbnRzOiAobGF0ZSwgb24gdGltZSkuAAAAAAVxdW90ZQAAAAAAAAEAAAAAAAAABXJvdXRlAAAAAAAAEAAAAAEAAAPtAAAAAgAAAAsAAAAL",
         "AAAAAAAAAAAAAAAFcm91dGUAAAAAAAABAAAAAAAAAAVyb3V0ZQAAAAAAABAAAAABAAAH0AAAAAVTdGF0cwAAAA==",
+        "AAAAAAAAAOZSZWZ1bmRzIGV2ZXJ5IHN0YWtlIG9uIGEgbWFya2V0IHdob3NlIGV2ZW50IG5ldmVyIGdvdCBhIGZpbmFsIG91dGNvbWUgKG5vIGFycml2YWwKdGltZSBldmVyIHB1Ymxpc2hlZCwgb3IgYSBkaXNwdXRlIG5ldmVyIHNldHRsZWQpLCBvbmNlIGBFWFBJUkVfQUZURVJgIGhhcyBwYXNzZWQKc2luY2UgaXQgY2xvc2VkLiBBbnlvbmUgY2FuIGNhbGwuIFN0YWtlcyBhcmUgbmV2ZXIgbG9ja2VkIGZvciBnb29kLgAAAAAABmV4cGlyZQAAAAAAAQAAAAAAAAAGbWFya2V0AAAAAAAGAAAAAQAAB9AAAAAMTWFya2V0U3RhdHVz",
         "AAAAAAAAAAAAAAAGbWFya2V0AAAAAAABAAAAAAAAAAZtYXJrZXQAAAAAAAYAAAABAAAH0AAAAAZNYXJrZXQAAA==",
         "AAAAAAAAAAAAAAAGcGFyYW1zAAAAAAAAAAAAAQAAB9AAAAAGUGFyYW1zAAA=",
         "AAAAAAAAAFNTZXR0bGVzIGBtYXJrZXRgIGZyb20gdGhlIG9yYWNsZSdzIGZpbmFsIG91dGNvbWUgYW5kIHBheXMgd2lubmVycy4gQW55b25lIGNhbiBjYWxsLgAAAAAGc2V0dGxlAAAAAAABAAAAAAAAAAZtYXJrZXQAAAAAAAYAAAABAAAH0AAAAAxNYXJrZXRTdGF0dXM=",
         "AAAAAAAAAAAAAAAGc2hhcmVzAAAAAAABAAAAAAAAAAN3aG8AAAAAEwAAAAEAAAAL",
         "AAAAAAAAAEFBZGRzIGBhbW91bnRgIHRvIHRoZSBwb29sIGZvciBzaGFyZXMgYXQgdGhlIHBvb2wncyBjdXJyZW50IHZhbHVlLgAAAAAAAAdkZXBvc2l0AAAAAAIAAAAAAAAABGZyb20AAAATAAAAAAAAAAZhbW91bnQAAAAAAAsAAAABAAAACw==",
+        "AAAAAAAAAEtSZXBsYWNlcyB0aGlzIGNvbnRyYWN0J3MgY29kZSwga2VlcGluZyBpdHMgYWRkcmVzcyBhbmQgc3RvcmFnZS4gQWRtaW4gb25seS4AAAAAB3VwZ3JhZGUAAAAAAQAAAAAAAAAJd2FzbV9oYXNoAAAAAAAD7gAAACAAAAAA",
         "AAAAAAAAAAAAAAAIcmVzZXJ2ZWQAAAAAAAAAAQAAAAs=",
         "AAAAAAAAAGdCdXJucyBgc2hhcmVzYCBmb3IgdGhlaXIgcGFydCBvZiB0aGUgcG9vbCdzIHZhbHVlLiBNb25leSB0aGF0IG9wZW4gbWFya2V0cyBjb3VsZApvd2Ugc3RheXMgaW4gdGhlIHBvb2wuAAAAAAh3aXRoZHJhdwAAAAIAAAAAAAAAAnRvAAAAAAATAAAAAAAAAAZzaGFyZXMAAAAAAAsAAAABAAAACw==",
         "AAAAAAAAAEBQb29sIHZhbHVlOiB0b2tlbnMgaGVsZCwgbGVzcyBldmVyeXRoaW5nIG9wZW4gbWFya2V0cyBjb3VsZCBvd2UuAAAACnBvb2xfdmFsdWUAAAAAAAAAAAABAAAACw==",
@@ -274,11 +291,13 @@ export class Client extends ContractClient {
         list: this.txFromJSON<u64>,
         quote: this.txFromJSON<readonly [i128, i128]>,
         route: this.txFromJSON<Stats>,
+        expire: this.txFromJSON<MarketStatus>,
         market: this.txFromJSON<Market>,
         params: this.txFromJSON<Params>,
         settle: this.txFromJSON<MarketStatus>,
         shares: this.txFromJSON<i128>,
         deposit: this.txFromJSON<i128>,
+        upgrade: this.txFromJSON<null>,
         reserved: this.txFromJSON<i128>,
         withdraw: this.txFromJSON<i128>,
         pool_value: this.txFromJSON<i128>,

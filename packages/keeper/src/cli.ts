@@ -12,7 +12,7 @@ const USAGE = `usage: pnpm keeper <command> [options]
 
   open                 open markets on trains due 10 to 40 min from now (up to --max taking stakes)
   report --as a|b      report arrivals: a reads only the marketplace, b only the relay
-  settle               settle every market whose oracle outcome is final
+  settle               settle every market whose oracle outcome is final; refund any with no outcome 6 h after closing
   tick                 open, report a, report b, settle, once
   loop                 tick every --interval seconds until stopped
   scan                 show the trains open would pick now, without opening

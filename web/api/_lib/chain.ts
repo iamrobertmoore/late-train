@@ -6,7 +6,7 @@ export const RPC_URL = "https://soroban-testnet.stellar.org";
 export const PASSPHRASE = "Test SDF Network ; September 2015";
 
 /** The market contract: `back`, `deposit` and `withdraw` are the calls a passkey account makes. */
-export const MARKET = "CB3UFFLOOYUNLLBOVWPAP6VEBDOKZDKBBM34BZPYMY75NX6B674N3OI3";
+export const MARKET = "CAOBLTO4MM6K7JHHIICKJJMHM4FANJ74CHT4Y3IELR7W5B2NP4HCTWVF";
 /** Circle's testnet USDC, as its Stellar Asset Contract. */
 export const USDC_SAC = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
 

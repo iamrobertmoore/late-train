@@ -380,3 +380,62 @@ fn settling_a_full_market_fits_one_transaction() {
 fn max_positions_has_a_ceiling() {
     setup_with(Params { max_positions: MAX_POSITIONS + 1, ..params() });
 }
+
+#[test]
+fn a_train_that_never_reports_is_refunded_after_the_expiry() {
+    let s = setup();
+    s.pool.deposit(&s.lp, &(1_000 * USDC));
+    let (m, _ev) = listed(&s, "never");
+    let alice = user(&s, 10);
+    let bob = user(&s, 10);
+    s.pool.back(&alice, &m, &Side::Late, &(2 * USDC));
+    s.pool.back(&bob, &m, &Side::OnTime, &(3 * USDC));
+    at(&s, T0 + 600 + EXPIRE_AFTER);
+    assert_eq!(s.pool.expire(&m), MarketStatus::Void);
+    assert_eq!(s.usdc.balance(&alice), 10 * USDC);
+    assert_eq!(s.usdc.balance(&bob), 10 * USDC);
+    assert_eq!(s.pool.reserved(), 0);
+    assert_eq!(s.pool.pool_value(), 1_000 * USDC);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #12)")]
+fn no_expiry_before_its_time() {
+    let s = setup();
+    s.pool.deposit(&s.lp, &(1_000 * USDC));
+    let (m, _ev) = listed(&s, "early");
+    at(&s, T0 + 600 + EXPIRE_AFTER - 1);
+    s.pool.expire(&m);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #11)")]
+fn a_decided_market_settles_rather_than_expires() {
+    let s = setup();
+    s.pool.deposit(&s.lp, &(1_000 * USDC));
+    let (m, ev) = listed(&s, "decided");
+    at(&s, T0 + 900);
+    decide(&s, &ev, 400);
+    at(&s, T0 + 600 + EXPIRE_AFTER);
+    s.pool.expire(&m);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #10)")]
+fn an_expired_market_cannot_be_settled_later() {
+    let s = setup();
+    s.pool.deposit(&s.lp, &(1_000 * USDC));
+    let (m, ev) = listed(&s, "late-report");
+    at(&s, T0 + 600 + EXPIRE_AFTER);
+    s.pool.expire(&m);
+    decide(&s, &ev, 400);
+    s.pool.settle(&m);
+}
+
+#[test]
+fn only_the_admin_can_upgrade() {
+    let s = setup();
+    s.env.mock_auths(&[]);
+    let hash = BytesN::from_array(&s.env, &[0; 32]);
+    assert!(s.pool.try_upgrade(&hash).is_err());
+}
