@@ -7,6 +7,7 @@
     "build:clients": "pnpm --filter \"./packages/*\" build",
     "dev": "pnpm build:clients && pnpm --filter web dev",
     "build": "pnpm build:clients && pnpm --filter web build",
-    "test": "pnpm build:clients && pnpm --filter web --filter rail-feed test"
+    "test": "pnpm build:clients && pnpm --filter web --filter rail-feed --filter keeper test",
+    "keeper": "node packages/keeper/src/cli.ts"
   }
 }

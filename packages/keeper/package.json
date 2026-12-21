@@ -1,0 +1,24 @@
+{
+  "name": "keeper",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Opens Late Train markets on real trains, reports arrivals to the oracle from two independent sources, and settles.",
+  "bin": { "keeper": "./src/cli.ts" },
+  "scripts": {
+    "build": "tsc --noEmit",
+    "test": "vitest run",
+    "keeper": "node src/cli.ts"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "^16.0.1",
+    "event-oracle-client": "workspace:*",
+    "market-client": "workspace:*",
+    "rail-feed": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.2",
+    "vitest": "^3.2.0"
+  }
+}

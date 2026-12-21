@@ -59,3 +59,14 @@ describe('relay upcoming arrivals', () => {
     expect(cs[2]).toMatchObject({ fromCrs: 'LIV', fromName: 'Liverpool Lime Street', destCrs: 'BHM', terminusCrs: 'BHM', dividing: false });
   });
 });
+
+describe('relay service check', () => {
+  it('says whether the train is known and divides', async () => {
+    const { src } = make({ 'service/202612218701372': 'relay-service-1M46.json' });
+    const s = await src.service('202612218701372');
+    expect(s.found).toBe(true);
+    expect(s.dividing).toBe(false);
+    expect(s.callsAt).toContain('BHM');
+    expect((await src.service('1')).found).toBe(false);
+  });
+});

@@ -131,7 +131,7 @@ export class MarketplaceSource implements RailSource {
   }
 
   /** Whether the train joins or divides at this station or later (the details board shows only later stops). */
-  private async dividesAfter(c: Candidate): Promise<boolean> {
+  async dividesAfter(c: Candidate): Promise<boolean> {
     if (c.std === undefined) return true;
     const { board } = await this.board(`GetDepBoardWithDetails/${c.destCrs}/${boardTime(c.std - 60)}?numRows=10&timeOffset=0&timeWindow=10`);
     const svc = (board.trainServices ?? []).find((s) => s.rid === c.rid);

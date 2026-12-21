@@ -53,6 +53,14 @@ export class RelaySource implements RailSource {
     return { ...base, ...stopState(callAt(stops, hint.destCrs, hint.sta), false) };
   }
 
+  /** Whether the relay knows the train, and whether it joins or divides anywhere on its run. */
+  async service(rid: string): Promise<{ found: boolean; dividing: boolean; callsAt: string[] }> {
+    const { body } = await this.get<DarwinService>(`service/${encodeURIComponent(rid)}`);
+    const stops = body ? stopsOf(body) : [];
+    if (!body || !stops.length) return { found: false, dividing: false, callsAt: [] };
+    return { found: true, dividing: isDividing(body), callsAt: stops.filter((s) => s.crs && !s.isPass).map((s) => s.crs!) };
+  }
+
   async upcomingArrivals(q: UpcomingQuery): Promise<Candidate[]> {
     const now = q.now ?? this.opts.clock();
     const lo = now + q.minMinutes * 60;
