@@ -19,7 +19,7 @@ function figures(s: State, mine: bigint | undefined): Html {
     <div><small>Held for open markets</small><b>${usd(p.reserved)}</b></div>
     <div><small>Cap per market</small><b>${usd((p.value * p.capBps) / BPS)}</b></div>
     <div><small>Value per share</small><b>${usd(perShare)}</b></div>
-    <div><small>Your shares</small><b>${mine === undefined ? "None" : usdcExact(mine)}</b></div>
+    <div><small>Your shares</small><b>${mine === undefined || mine === 0n ? "None" : usdcExact(mine)}</b></div>
   </div>`;
 }
 
@@ -36,7 +36,7 @@ function results(s: State): Html {
       const tx = s.events.index.settled.get(r.id);
       return html`<tr>
         <td>${hhmm(r.dueAt)}</td>
-        <td><a href="#/market/${r.id}">${names.to}</a>${names.from ? html` <span class="quiet">from ${names.from}</span>` : ""}</td>
+        <td><a href="#/market/${r.id}">${names.to}</a>${names.from && !r.train.check ? html` <span class="quiet">from ${names.from}</span>` : ""}</td>
         <td>${r.result?.text.split(":")[0] ?? ""} ${txLink(tx?.hash, "tx")}</td>
         <td class="num">${usd(r.staked)}</td>
         <td class="num">${usd(r.result?.paid ?? 0n)}</td>
