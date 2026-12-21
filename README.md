@@ -2,22 +2,22 @@
 
 Back a real train to run late. When it arrives, the contract pays you in USDC, in the same minute, from a feed it double-checks.
 
-Late Train is an event market on Stellar testnet. Its oracle settles each market from National Rail's live feed, and only writes an outcome when two independent reads agree and the data is fresh. UK trains are the first feed.
+By the evening of 21 Dec 2026 it had settled 22 real UK trains on Stellar testnet by itself, with no one touching it. The 16:10 Wolverhampton from Birmingham New Street arrived 8 min 55 s late by both sources, and its market settled "late" in [one transaction](https://stellar.expert/explorer/testnet/tx/51cfdebcefc8fe351df0d40cd8f0fc4f3708c9721174c2c3471c03af43a0b185).
+
+Late Train is an event market on Stellar testnet. Its oracle settles each market from National Rail's live feed, and only writes an outcome when two independent reads agree and the data is fresh. Sign in with a passkey: no seed phrase, no XLM, fees sponsored.
 
 > Testnet demonstration. Not a regulated product or a financial service.
 
-## Status
-
-Day one of the build (21 Dec 2026). What runs today:
+## What runs
 
 - The guarded oracle: an `event-oracle` contract and an `event-oracle-interface` crate other contracts can build on (below), with `arrival-escrow` as a worked example.
 - The `market` contract, with a pool as the counterparty to every stake (below).
-- The keeper (`packages/keeper`) with a two-source rail feed (`packages/rail-feed`): it lists real trains due in the next 10 to 40 minutes, two reporters each read one source, and it settles each market when the oracle decides. On day one it settled 16 real trains on testnet with no one touching it.
-- The site (`web/`): a departure board of open markets read live from testnet, a market page with the oracle's reads, and a pool page. Sign in with a passkey (no seed phrase, no XLM; a sponsor pays the fees) or a throwaway test account, then back a train or add liquidity.
+- The keeper (`packages/keeper`) with a two-source rail feed (`packages/rail-feed`): it lists real trains due in the next 10 to 40 minutes, two reporters each read one source, and it settles each market when the oracle decides.
+- The site (`web/`): a departure board of open markets read live from testnet, a market page with the oracle's reads, and a pool page. Sign in with a passkey (a sponsor pays the fees) or a throwaway test account, then back a train or add liquidity. When no train is listed (at night, or on 25 Dec when none run), the board plays a replay of real trains recorded on 21 Dec, labelled as a replay, with no stake buttons.
 - Agent access (`packages/mcp`, `packages/oracle-api`): an MCP server for the market, and an oracle read API paid per call over x402 (below).
 - Tests and CI. Toolchain checks (`hello`, `escrow`) from the first hour are kept.
 
-Next: replay mode for days without trains (25 Dec) and a public deployment. This README says only what runs.
+Not yet: a public deployment. This README says only what runs.
 
 ## The oracle
 
