@@ -2,6 +2,7 @@
  * nav: top bar, wordmark, square cells, account cell · signature: the arrivals board as one ink plate, the paid row turned amber and written in · states: loading, empty, error, full, closed, settled, replay
  * axes: light/mono/cool · posture: committed · contrast: pass · data: live testnet reads · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H5 E4 S5 R4 V4 · weakest: P, a board alone could read as a timetable; the two price cells on every row and the paid row make the argument that a train is a market */
+/* Hallmark · finish-review: subagent · 8 findings · 8 resolved (live cue as cobalt read time, not a dot: floor 10) · sloplint --render clean on board, market, pool */
 /* Hallmark · waive 64 · Chivo Mono is the material of the whole Wayfind board page, labels included · the departure board face sets every glyph here */
 @import url("./tokens.css");
 @import url("./base.css");
@@ -57,7 +58,7 @@ h1[tabindex="-1"]:focus { outline: none; }
 /* page head */
 .head { display: flex; align-items: end; justify-content: space-between; gap: var(--space-xl); padding-block: var(--space-lg); }
 .head p { color: var(--color-ink-2); font-size: var(--text-sm); margin-top: var(--space-sm); }
-.head .sync { color: var(--color-muted); font-size: var(--text-xs); text-align: right; max-width: 34ch; }
+.head .sync { color: var(--color-accent); font-size: var(--text-xs); text-align: right; max-width: 34ch; }
 .sync__err { color: var(--color-bad); font-weight: 500; }
 .crumbs { display: flex; gap: var(--space-xs); padding-top: var(--space-lg); font-size: var(--text-sm); color: var(--color-muted); }
 .crumbs a { color: var(--color-ink); font-weight: 500; }
@@ -188,7 +189,7 @@ h1[tabindex="-1"]:focus { outline: none; }
 /* tables in panels */
 .data { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
 .data caption { text-align: left; font-weight: 800; padding-bottom: var(--space-xs); color: var(--color-ink); }
-.data caption .quiet { font-weight: 400; margin-left: var(--space-xs); font-size: var(--text-xs); }
+.data caption .subject { display: block; font-weight: 400; font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .data th { text-align: left; color: var(--color-muted); font-weight: 500; padding: var(--space-xs) var(--space-sm) var(--space-xs) 0; border-bottom: var(--rule-bar) solid var(--color-ink); }
 .data td { padding: var(--space-xs) var(--space-sm) var(--space-xs) 0; border-bottom: var(--rule-hair) solid var(--color-rule); vertical-align: top; }
 .data .num { text-align: right; white-space: nowrap; }
@@ -196,7 +197,6 @@ h1[tabindex="-1"]:focus { outline: none; }
 .oracle td:last-child, .oracle th:last-child { text-align: right; padding-right: 0; }
 .ok { font-weight: 800; color: var(--color-accent); }
 .bad { font-weight: 800; color: var(--color-bad); }
-.neg { color: var(--color-bad); }
 .tx, .data td > a { font-weight: 500; white-space: nowrap; }
 .tx:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .facts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0; font-size: var(--text-sm); }
@@ -205,6 +205,7 @@ h1[tabindex="-1"]:focus { outline: none; }
 .facts dd { margin: 0; font-weight: 800; text-align: right; overflow-wrap: anywhere; }
 .lp { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--space-sm); align-items: end; }
 .lp .stake__note { grid-column: 1 / -1; }
+.lp--none { grid-template-columns: minmax(0, 1fr); }
 [data-region="figures"] { padding-bottom: var(--space-md); }
 
 @media (max-width: 60rem) {
@@ -245,16 +246,35 @@ h1[tabindex="-1"]:focus { outline: none; }
   .board__foot small:last-child { text-align: left; }
   .board tfoot td { display: block; }
   .stake { grid-template-columns: minmax(0, 1fr); }
-  .plates, .plates--wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .plates > div:nth-child(odd) { border-left: 0; }
-  .plates > div:nth-child(n + 3) { border-top: var(--rule-bar) solid var(--color-ink-rule); }
+  .plates--wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .plates--wide > div:nth-child(n) { border-left: 0; border-top: 0; }
+  .plates--wide > div:nth-child(even) { border-left: var(--rule-bar) solid var(--color-ink-rule); }
+  .plates--wide > div:nth-child(n + 3) { border-top: var(--rule-bar) solid var(--color-ink-rule); }
   .plates b { font-size: var(--text-xl); }
   .lp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .lp .field { grid-column: 1 / -1; }
+  .lp.lp--none { grid-template-columns: minmax(0, 1fr); }
   .panel__body { padding: var(--space-md); }
   .panel__head { padding: var(--space-sm) var(--space-md); flex-wrap: wrap; }
   .panel__head p { text-align: left; }
   .data { display: block; overflow-x: auto; }
-  .account { width: 100%; justify-content: space-between; }
-  .cells a { padding: 0 var(--space-md); }
+  .bar .container { padding-block: 0; row-gap: 0; }
+  .nav-left { width: 100%; justify-content: space-between; }
+  .cells a { padding: 0 var(--space-md); min-height: 56px; }
+  .cells li:last-child a { border-right: 0; }
+  .account { width: calc(100% + 2 * var(--gutter)); margin-inline: calc(var(--gutter) * -1); padding: var(--space-xs) var(--gutter); border-top: var(--rule-bar) solid var(--color-ink); justify-content: space-between; }
+  .plates:not(.plates--wide) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .plates:not(.plates--wide) > div { padding: var(--space-xs) var(--space-sm); }
+  .plates:not(.plates--wide) > div:nth-child(n) { border-top: 0; border-left: var(--rule-bar) solid var(--color-ink-rule); }
+  .plates:not(.plates--wide) > div:first-child { border-left: 0; }
+  .plates:not(.plates--wide) b { font-size: var(--text-lg); }
+  .plates--wide > div:last-child { grid-column: 1 / -1; }
+  .results .opt { display: none; }
+  .results tfoot th { text-align: left; }
+  .oracle thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .oracle tbody { display: block; }
+  .oracle tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-sm); padding: var(--space-xs) 0; border-bottom: var(--rule-hair) solid var(--color-rule); }
+  .oracle tbody td { border: 0; padding: 0; }
+  .oracle tbody td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; color: var(--color-ink-2); }
+  .oracle tbody td:first-child { font-weight: 500; }
 }

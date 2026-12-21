@@ -17,6 +17,7 @@ export interface ReporterLine {
 export interface OraclePanel {
   lines: ReporterLine[];
   freshness: string;
+  freshState: "Fresh" | "Stale" | "Waiting" | "Counted";
   agreement: { text: string; state: "Agrees" | "Disagrees" | "Waiting" };
   refusals: number;
   decision: { text: string; state: string };
@@ -54,6 +55,8 @@ export function oraclePanel(ev: OracleRecord, reporters: readonly string[], cfg:
         ? `Reads were under ${cfg.maxAge} s old when counted`
         : `Newest read ${ago(now - newest)}, limit ${cfg.maxAge} s`;
 
+  const freshState: OraclePanel["freshState"] = decided ? "Counted" : reads.length === 0 ? "Waiting" : now - newest <= cfg.maxAge ? "Fresh" : "Stale";
+
   let agreement: OraclePanel["agreement"];
   if (decided) {
     agreement = { text: `Reads agreed within ${cfg.tolerance} s`, state: "Agrees" };
@@ -80,5 +83,5 @@ export function oraclePanel(ev: OracleRecord, reporters: readonly string[], cfg:
     }
   })();
 
-  return { lines, freshness, agreement, refusals: ev.refusals, decision };
+  return { lines, freshness, freshState, agreement, refusals: ev.refusals, decision };
 }

@@ -18,7 +18,7 @@ function route(): void {
   view = r.name === "market" ? mountMarket(main, r.id, r.side) : r.name === "pool" ? mountPool(main) : mountBoard(main);
   document.title = r.name === "pool" ? "The pool: Late Train" : r.name === "board" ? "Late Train: arrivals you can back" : document.title;
   for (const a of document.querySelectorAll<HTMLAnchorElement>("[data-nav]")) {
-    if (a.dataset.nav === r.name) a.setAttribute("aria-current", "page");
+    if (a.dataset.nav === (r.name === "market" ? "board" : r.name)) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   }
   view.update(state);

@@ -26,6 +26,7 @@ describe("oracle panel", () => {
     expect(p.lines[0]!.reading).toBe("6 min 12 s late, read 15:30:00");
     expect(p.agreement.state).toBe("Waiting");
     expect(p.freshness).toBe("Newest read 9 s ago, limit 180 s");
+    expect(p.freshState).toBe("Fresh");
     expect(p.decision.state).toBe("Waiting");
   });
   it("marks a stale read and a disagreement", () => {
@@ -38,6 +39,7 @@ describe("oracle panel", () => {
     expect(p.lines.map((l) => l.state)).toEqual(["Stale", "Fresh"]);
     expect(p.agreement).toEqual({ text: "Spread 128 s, tolerance 60 s", state: "Disagrees" });
     expect(p.refusals).toBe(2);
+    expect(oraclePanel(ev({}), [A, B], cfg, t0).freshState).toBe("Waiting");
   });
   it("shows the decision once final", () => {
     const p = oraclePanel(

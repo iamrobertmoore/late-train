@@ -1,6 +1,6 @@
 /** One market: the stake panel, the oracle's reads and decision, and links to every transaction. */
 import { CONTRACTS, REPORTERS } from "../config";
-import { delay, hhmm, hhmmss, parseUsdc, payout, price, priceExact, shortId, usd, usdcExact } from "../lib/format";
+import { delay, hhmm, hhmmss, parseUsdc, payout, priceExact, shortId, usd, usdcExact } from "../lib/format";
 import { toRow, type MarketRecord, type Row, type Side } from "../lib/model";
 import { oraclePanel } from "../lib/oracle";
 import * as account from "../account";
@@ -33,17 +33,21 @@ function stakeForm(r: Row, s: State): Html {
     <fieldset class="choice">
       <legend class="visually-hidden">Side</legend>
       <input type="radio" name="side" id="side-late" value="late">
-      <label for="side-late">Back late<b>${price(r.priceLate)}</b></label>
+      <label for="side-late">Back late<b>${priceExact(r.priceLate)}</b></label>
       <input type="radio" name="side" id="side-ontime" value="ontime">
-      <label for="side-ontime">Back on time<b>${price(r.priceOn)}</b></label>
+      <label for="side-ontime">Back on time<b>${priceExact(r.priceOn)}</b></label>
     </fieldset>
     <div class="field">
       <label for="amount">Stake, testnet USDC</label>
       <input id="amount" name="amount" inputmode="decimal" autocomplete="off" aria-describedby="pays">
       <small id="pays" data-pays aria-live="polite"></small>
     </div>
-    <button class="btn btn--primary stake__go" type="submit" data-go ${ready ? "" : "disabled"}></button>
-    <p class="stake__note" data-note>${ready ? `Signed by your test account ${shortId(acct!.publicKey)}. The pool takes the other side.` : "Backing needs a test account with testnet USDC. Make one with the button at the top of the page."}</p>
+    ${ready
+      ? html`<button class="btn btn--primary stake__go" type="submit" data-go></button>`
+      : acct?.status === "creating"
+        ? html`<button class="btn btn--primary stake__go" type="button" disabled aria-busy="true">Setting up…</button>`
+        : html`<button class="btn btn--primary stake__go" type="button" data-act="create">${acct ? "Finish account setup" : "Use a test account"}</button>`}
+    <p class="stake__note" data-note>${ready ? `Signed by your test account ${shortId(acct!.publicKey)}. The pool takes the other side.` : acct ? (acct.note ?? "The test account needs testnet USDC.") : "A throwaway testnet account, kept in this browser, funded with test XLM and 0.5 testnet USDC."}</p>
     <p class="stake__note" data-result role="status"></p>
     <input type="hidden" data-min value="${s.pool?.minStake ?? 0n}">
   </form>`;
@@ -55,7 +59,7 @@ function syncForm(root: HTMLElement, r: Row): void {
   if (!f) return;
   const amount = f.querySelector<HTMLInputElement>("#amount")!;
   const pays = f.querySelector<HTMLElement>("[data-pays]")!;
-  const go = f.querySelector<HTMLButtonElement>("[data-go]")!;
+  const go = f.querySelector<HTMLButtonElement>("[data-go]");
   const stake = parseUsdc(amount.value);
   const bps = form.side === "late" ? r.priceLate : r.priceOn;
   const min = BigInt(f.querySelector<HTMLInputElement>("[data-min]")!.value || "0");
@@ -69,14 +73,17 @@ function syncForm(root: HTMLElement, r: Row): void {
     const when = form.side === "late" ? `at ${hhmm(r.lateFrom)} or later` : `before ${hhmm(r.lateFrom)}`;
     pays.textContent = `Pays out ${usd(payout(stake, bps))} if it arrives ${r.dueKnown ? when : sideWords}.`;
   }
-  go.textContent = `Back ${sideWords} with ${stake === null ? "$0.00" : usd(stake)}`;
+  if (go) {
+    go.textContent = `Back ${sideWords} with ${stake === null ? "$0.00" : usd(stake)}`;
+    go.disabled = stake === null || stake < min;
+  }
 }
 
 function resultBlock(r: Row, s: State): Html {
   const settled = s.events.index.settled.get(r.id);
   return html`<div class="result result--${r.state}">
     <b>${r.result?.text ?? ""}</b>
-    <p>${r.state === "void" ? "The train did not run, so every stake went back to who placed it." : `Winners were paid in the settlement transaction itself.`} ${settled ? txLink(settled.hash, `Settlement tx ${shortId(settled.hash)}`) : ""}</p>
+    <p>${r.state === "void" ? "The train did not run, so every stake went back to who placed it." : `Everyone who backed ${r.state === "late" ? "late" : "on time"} was paid in the settlement transaction itself.`} ${settled ? txLink(settled.hash, `Settlement tx ${shortId(settled.hash)}`) : ""}</p>
   </div>`;
 }
 
@@ -105,11 +112,11 @@ function oracleTable(m: MarketRecord, s: State): Html {
   const p = oraclePanel(ev, REPORTERS, s.oracleCfg, now);
   const tone = (state: string) => (["Agrees", "Fresh", "Final", "Counted"].includes(state) ? "ok" : ["Disagrees", "Stale", "Disputed"].includes(state) ? "bad" : "");
   return html`<table class="data oracle">
-    <caption>Oracle check <span class="quiet">${ev.subject}</span></caption>
+    <caption>Oracle check <span class="quiet subject">${ev.subject}</span></caption>
     <thead><tr><th scope="col">Check</th><th scope="col">Reading</th><th scope="col">State</th></tr></thead>
     <tbody>
       ${p.lines.map((l, i) => html`<tr><td>Reporter ${i + 1} ${accountLink(l.reporter)}</td><td>${l.reading}</td><td class="${tone(l.state)}">${l.state}</td></tr>`)}
-      <tr><td>Freshness</td><td>${p.freshness}</td><td></td></tr>
+      <tr><td>Freshness</td><td>${p.freshness}</td><td class="${tone(p.freshState)}">${p.freshState}</td></tr>
       <tr><td>Agreement</td><td>${p.agreement.text}</td><td class="${tone(p.agreement.state)}">${p.agreement.state}</td></tr>
       <tr><td>Refusals on chain</td><td>${p.refusals === 0 ? "None" : `${p.refusals} refused ${p.refusals === 1 ? "read" : "reads"} (stale, early, from the future or disagreeing)`}</td><td class="${p.refusals ? "bad" : ""}">${p.refusals}</td></tr>
       <tr><td>Decision</td><td>${p.decision.text}</td><td class="${tone(p.decision.state)}">${p.decision.state}</td></tr>
@@ -185,11 +192,15 @@ export function mountMarket(main: HTMLElement, id: number, side?: Side): View {
       if (row) syncForm(main, row);
     }
   });
+  main.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).closest("[data-act=create]")) void account.create();
+  });
   main.addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target as HTMLFormElement;
     const out = f.querySelector<HTMLElement>("[data-result]")!;
-    const go = f.querySelector<HTMLButtonElement>("[data-go]")!;
+    const go = f.querySelector<HTMLButtonElement>("[data-go]");
+    if (!go) return;
     const stake = parseUsdc(form.amount);
     if (stake === null || stake <= 0n) {
       f.querySelector<HTMLInputElement>("#amount")!.focus();

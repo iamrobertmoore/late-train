@@ -1,5 +1,5 @@
 /** The home screen: one departure board, a price cell per row, settled rows written in. */
-import { hhmm, hhmmss, price, shortId } from "../lib/format";
+import { hhmm, hhmmss, priceExact, shortId } from "../lib/format";
 import { boardRows, nextListingHint, toRow, type Row } from "../lib/model";
 import type { State } from "../store";
 import { html, patch, patchKeyed, type Html } from "./dom";
@@ -18,7 +18,7 @@ function priceCell(r: Row, side: "late" | "ontime", names: { to: string }): Html
   const bps = side === "late" ? r.priceLate : r.priceOn;
   const words = side === "late" ? "late" : "on time";
   if (r.state !== "open") return html`<td class="price"><span class="price-off">Closed</span></td>`;
-  return html`<td class="price"><a class="price-btn${side === "late" ? " price-btn--late" : ""}" href="#/market/${r.id}?side=${side}" aria-label="Back the ${hhmm(r.dueAt)} to ${names.to} ${words} at ${price(bps)} per $1 paid out">${price(bps)}</a></td>`;
+  return html`<td class="price"><a class="price-btn${side === "late" ? " price-btn--late" : ""}" href="#/market/${r.id}?side=${side}" aria-label="Back the ${hhmm(r.dueAt)} to ${names.to} ${words} at ${priceExact(bps)} per $1 paid out">${priceExact(bps)}</a></td>`;
 }
 
 function tags(r: Row): Html {

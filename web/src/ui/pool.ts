@@ -28,22 +28,22 @@ function results(s: State): Html {
   const { settled } = boardRows([...s.markets.values()].map((m) => toRow(m, now, s.oracle.get(m.id))));
   if (settled.length === 0) return html`<p class="quiet">No market has settled yet.</p>`;
   const total = settled.reduce((a, r) => a + (r.poolResult ?? 0n), 0n);
-  return html`<table class="data">
+  return html`<table class="data results">
     <caption class="visually-hidden">The pool's result on each settled market</caption>
-    <thead><tr><th scope="col">Due</th><th scope="col">Train</th><th scope="col">Outcome</th><th scope="col" class="num">Staked</th><th scope="col" class="num">Paid</th><th scope="col" class="num">Pool result</th></tr></thead>
+    <thead><tr><th scope="col" class="opt">Due</th><th scope="col">Train</th><th scope="col">Outcome</th><th scope="col" class="num opt">Staked</th><th scope="col" class="num opt">Paid</th><th scope="col" class="num">Pool result</th></tr></thead>
     <tbody>${settled.map((r) => {
       const names = trainNames(r.train);
       const tx = s.events.index.settled.get(r.id);
       return html`<tr>
-        <td>${hhmm(r.dueAt)}</td>
+        <td class="opt">${hhmm(r.dueAt)}</td>
         <td><a href="#/market/${r.id}">${names.to}</a>${names.from && !r.train.check ? html` <span class="quiet">from ${names.from}</span>` : ""}</td>
         <td>${r.result?.text.split(":")[0] ?? ""} ${txLink(tx?.hash, "tx")}</td>
-        <td class="num">${usd(r.staked)}</td>
-        <td class="num">${usd(r.result?.paid ?? 0n)}</td>
-        <td class="num ${(r.poolResult ?? 0n) < 0n ? "neg" : ""}">${usd(r.poolResult ?? 0n, { sign: true })}</td>
+        <td class="num opt">${usd(r.staked)}</td>
+        <td class="num opt">${usd(r.result?.paid ?? 0n)}</td>
+        <td class="num">${usd(r.poolResult ?? 0n, { sign: true })}</td>
       </tr>`;
     })}</tbody>
-    <tfoot><tr><th scope="row" colspan="5">Across ${settled.length} settled ${settled.length === 1 ? "market" : "markets"}</th><td class="num ${total < 0n ? "neg" : ""}">${usd(total, { sign: true })}</td></tr></tfoot>
+    <tfoot><tr><td class="opt"></td><th scope="row" colspan="2">Across ${settled.length} settled ${settled.length === 1 ? "market" : "markets"}</th><td class="opt"></td><td class="opt"></td><td class="num">${usd(total, { sign: true })}</td></tr></tfoot>
   </table>`;
 }
 
@@ -62,6 +62,12 @@ function history(s: State): Html {
 function lpForm(): Html {
   const a = account.get();
   const ready = !!a && a.status !== "creating";
+  if (!a) {
+    return html`<div class="lp lp--none">
+      <button class="btn btn--primary" type="button" data-act="create">Use a test account</button>
+      <p class="stake__note">A throwaway testnet account, kept in this browser, funded with test XLM and 0.5 testnet USDC.</p>
+    </div>`;
+  }
   return html`<form class="lp" data-lp novalidate>
     <div class="field">
       <label for="lp-amount">Amount, testnet USDC</label>
@@ -69,7 +75,7 @@ function lpForm(): Html {
     </div>
     <button class="btn" type="submit" name="act" value="deposit" ${ready ? "" : "disabled"}>Deposit</button>
     <button class="btn" type="submit" name="act" value="withdraw" ${ready ? "" : "disabled"}>Withdraw</button>
-    <p class="stake__note" data-lp-note role="status">${ready ? "Deposits buy shares at the pool's value. Withdrawals pay out at it; money open markets could owe stays in." : "Providing liquidity needs a test account. Make one with the button at the top of the page."}</p>
+    <p class="stake__note" data-lp-note role="status">${ready ? "Deposits buy shares at the pool's value. Withdrawals pay out at it; money open markets could owe stays in." : "Setting up your test account…"}</p>
   </form>`;
 }
 
@@ -110,6 +116,9 @@ export function mountPool(main: HTMLElement): View {
   }
   void loadShares();
 
+  main.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).closest("[data-act=create]")) void account.create();
+  });
   main.addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target as HTMLFormElement;

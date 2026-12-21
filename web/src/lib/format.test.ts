@@ -13,7 +13,7 @@ describe("usd", () => {
     expect(usd(182_400_000_000n)).toBe("$18,240.00");
   });
   it("signs results when asked, and always marks a loss", () => {
-    expect(usd(-9_047_619n)).toBe("-$0.90");
+    expect(usd(-9_047_619n)).toBe("\u2212$0.90");
     expect(usd(9_047_619n, { sign: true })).toBe("+$0.90");
     expect(usd(0n, { sign: true })).toBe("$0.00");
   });
