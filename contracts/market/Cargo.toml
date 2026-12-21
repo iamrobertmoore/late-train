@@ -15,6 +15,7 @@ event-oracle-interface = { path = "../event-oracle-interface" }
 
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }
+proptest = { workspace = true }
 event-oracle = { path = "../event-oracle" }
 
 [lints]

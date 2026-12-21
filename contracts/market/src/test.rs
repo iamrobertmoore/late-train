@@ -3,11 +3,14 @@ extern crate std;
 
 use super::*;
 use event_oracle::{Config, EventOracle, EventOracleClient as OracleAdmin};
-use soroban_sdk::{testutils::Address as _, testutils::Ledger, vec, Address, Env, String};
+use soroban_sdk::{testutils::Address as _, testutils::EnvTestConfig, testutils::Ledger, vec, Address, Env, String};
 
 const T0: u64 = 1_766_300_000;
 const USDC: i128 = 10_000_000; // 7 decimals
 const LATE_AFTER: i128 = 300;
+
+mod auth;
+mod props;
 
 struct S {
     env: Env,
@@ -22,7 +25,15 @@ struct S {
 }
 
 fn setup_with(params: Params) -> S {
-    let env = Env::default();
+    setup_in(Env::default(), params)
+}
+
+/// The property tests build thousands of environments; they skip the snapshot file.
+fn setup_quiet(params: Params) -> S {
+    setup_in(Env::new_with_config(EnvTestConfig { capture_snapshot_at_drop: false }), params)
+}
+
+fn setup_in(env: Env, params: Params) -> S {
     env.mock_all_auths();
     // Tests make hundreds of calls on one Env; the per-transaction limit is checked where it
     // matters, in `settling_a_full_market_fits_one_transaction`.
@@ -438,4 +449,25 @@ fn only_the_admin_can_upgrade() {
     s.env.mock_auths(&[]);
     let hash = BytesN::from_array(&s.env, &[0; 32]);
     assert!(s.pool.try_upgrade(&hash).is_err());
+}
+
+/// With `cap_bps` at 100% (allowed by `check_params`), one stake can take the pool's value
+/// to exactly zero while shares are outstanding. A deposit then gets one share per unit
+/// (the empty-pool rule), so the old shares, worth nothing, take half of the new money.
+/// Shown at the limit: 100 USDC in, a late stake whose worst case uses the whole pool.
+#[test]
+#[ignore = "known issue: a deposit into a pool worth zero is diluted (cap_bps = 100% only); see AGENTS.md"]
+fn a_deposit_into_a_pool_worth_nothing_keeps_its_value() {
+    let s = setup_with(Params { cap_bps: BPS, ..params() });
+    s.pool.deposit(&s.lp, &(100 * USDC));
+    let (m, _) = listed(&s, "zero");
+    // payout 2_105_263_158 less stake 1_105_263_158 = exactly the pool's 1_000_000_000.
+    s.pool.back(&user(&s, 200), &m, &Side::Late, &1_105_263_158);
+    assert_eq!(s.pool.pool_value(), 0);
+    assert!(s.pool.total_shares() > 0);
+
+    let newcomer = user(&s, 100);
+    let shares = s.pool.deposit(&newcomer, &(100 * USDC));
+    let worth = shares * s.pool.pool_value() / s.pool.total_shares();
+    assert_eq!(worth, 100 * USDC, "the newcomer's 100 USDC is now worth {worth}");
 }

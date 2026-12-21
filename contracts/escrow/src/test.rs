@@ -57,3 +57,42 @@ fn only_admin_can_pay() {
     assert_eq!(auths.len(), 1);
     assert_eq!(auths[0].0, admin);
 }
+
+/// Signs exactly one call to `f` on the escrow, by `who` (not `mock_all_auths`).
+fn signed_by(env: &Env, escrow: &EscrowClient, who: &Address, f: &str, args: soroban_sdk::Vec<soroban_sdk::Val>) {
+    use soroban_sdk::testutils::{MockAuth, MockAuthInvoke};
+    env.mock_auths(&[MockAuth {
+        address: who,
+        invoke: &MockAuthInvoke { contract: &escrow.address, fn_name: f, args, sub_invokes: &[] },
+    }]);
+}
+
+#[test]
+fn a_stranger_signature_cannot_pay_out() {
+    use soroban_sdk::IntoVal;
+    let (env, escrow, mint, admin) = setup();
+    let alice = Address::generate(&env);
+    let stranger = Address::generate(&env);
+    mint.mint(&alice, &100);
+    escrow.deposit(&alice, &100);
+    signed_by(&env, &escrow, &stranger, "pay", (stranger.clone(), 100i128).into_val(&env));
+    // The host refuses the signature; with the right one the same call goes through.
+    assert!(escrow.try_pay(&stranger, &100).is_err());
+    assert_eq!(escrow.balance(), 100);
+    signed_by(&env, &escrow, &admin, "pay", (stranger.clone(), 100i128).into_val(&env));
+    assert_eq!(escrow.try_pay(&stranger, &100), Ok(Ok(())));
+    assert_eq!(escrow.balance(), 0);
+}
+
+#[test]
+fn a_stranger_signature_cannot_deposit_someone_elses_tokens() {
+    use soroban_sdk::IntoVal;
+    let (env, escrow, mint, _admin) = setup();
+    let alice = Address::generate(&env);
+    let stranger = Address::generate(&env);
+    mint.mint(&alice, &100);
+    signed_by(&env, &escrow, &stranger, "deposit", (alice.clone(), 100i128).into_val(&env));
+    assert!(escrow.try_deposit(&alice, &100).is_err());
+    assert_eq!(escrow.balance(), 0);
+    assert_eq!(token::Client::new(&env, &mint.address).balance(&alice), 100);
+}
