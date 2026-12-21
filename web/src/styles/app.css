@@ -3,6 +3,7 @@
  * axes: light/mono/cool · posture: committed · contrast: pass · data: live testnet reads · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H5 E4 S5 R4 V4 · weakest: P, a board alone could read as a timetable; the two price cells on every row and the paid row make the argument that a train is a market */
 /* Hallmark · finish-review: subagent · 8 findings · 8 resolved (live cue as cobalt read time, not a dot: floor 10) · sloplint --render clean on board, market, pool */
+/* Hallmark · edit (lane passkey, 21 Dec): passkey first in the account cell, test account second; board folds origin (to 82rem) and expected (to 60rem) under the destination so both price columns fit from 360 to 1600 · sloplint --render: 0 FAIL in app.css, 49b at 320px answered (station names wrap below the supported range) */
 /* Hallmark · waive 64 · Chivo Mono is the material of the whole Wayfind board page, labels included · the departure board face sets every glyph here */
 @import url("./tokens.css");
 @import url("./base.css");
@@ -207,6 +208,40 @@ h1[tabindex="-1"]:focus { outline: none; }
 .lp .stake__note { grid-column: 1 / -1; }
 .lp--none { grid-template-columns: minmax(0, 1fr); }
 [data-region="figures"] { padding-bottom: var(--space-md); }
+
+/* mid widths: the board keeps both price columns by folding origin, then the expected time, under the destination */
+.board .to__sub { display: none; }
+.to__sub > span { display: block; font-size: var(--text-sm); font-weight: 500; letter-spacing: 0; }
+.to__from { color: var(--color-ink-muted); }
+.board .to__sub .exp--late { color: var(--color-accent-2); font-weight: 800; }
+.board .to__sub .exp--muted { color: var(--color-ink-muted); }
+.board tr.paid .to__sub span { color: var(--color-ink); }
+@media (min-width: 40.0625rem) and (max-width: 82rem) {
+  .board th.from, .board td.from { display: none; }
+  .board td.to { height: auto; padding-block: var(--space-xs); line-height: 1.3; }
+  .board .to__sub { display: block; }
+  .board .to__exp { display: none; }
+  .board td.price[colspan] { white-space: normal; }
+  .paid__line { flex-wrap: wrap; column-gap: var(--space-sm); row-gap: 0; }
+}
+@media (min-width: 40.0625rem) and (max-width: 60rem) {
+  .board th.exp, .board td.exp { display: none; }
+  .board .to__exp { display: block; }
+  .board td, .board th { padding-inline: var(--space-sm); }
+  .price-btn { min-width: 96px; }
+  .board th.price, .board td.to { white-space: normal; }
+  .board { --text-paid: 1.4rem; }
+}
+
+/* the account cell: a passkey first, the test account second */
+.stake__signin { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.stake__signin .btn { flex: 1 1 auto; }
+.acct-help > div p { max-width: none; }
+.account .btn--primary:hover { background: var(--color-ink); border-color: var(--color-ink); }
+@media (max-width: 82rem) { .acct-last { display: none; } }
+/* two narrow panels side by side: each table drops its least needed column */
+@media (min-width: 60.0625rem) and (max-width: 70rem) { .results .opt, .positions .opt { display: none; } }
+@media (max-width: 70rem) and (min-width: 60.0625rem) { .acct-fees { display: none; } }
 
 @media (max-width: 60rem) {
   .split { grid-template-columns: minmax(0, 1fr); }

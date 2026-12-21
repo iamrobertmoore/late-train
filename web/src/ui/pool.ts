@@ -3,7 +3,8 @@ import { CONTRACTS } from "../config";
 import { hhmm, parseUsdc, shortId, usd, usdcExact } from "../lib/format";
 import { boardRows, toRow } from "../lib/model";
 import { readShares } from "../chain/reads";
-import * as account from "../account";
+import * as wallet from "../wallet";
+import { act } from "./accountbar";
 import { refresh, type State } from "../store";
 import { html, patch, type Html } from "./dom";
 import { accountLink, contractLink, NOTICE, ATTRIBUTION, syncLine, trainNames, txLink, type View } from "./parts";
@@ -60,11 +61,16 @@ function history(s: State): Html {
 }
 
 function lpForm(): Html {
-  const a = account.get();
-  const ready = !!a && a.status !== "creating";
+  const a = wallet.get();
+  const ready = !!a && a.status !== "working" && a.status !== "error";
   if (!a) {
-    return html`<div class="lp lp--none">
-      <button class="btn btn--primary" type="button" data-act="create">Use a test account</button>
+    return wallet.passkeysOffered()
+      ? html`<div class="lp lp--none">
+      <div class="stake__signin"><button class="btn btn--primary" type="button" data-act="signin">Sign in with a passkey</button><button class="btn" type="button" data-act="test">Use a test account</button></div>
+      <p class="stake__note">A passkey makes a testnet account with 0.5 testnet USDC. No seed phrase, no XLM, no fees to pay.</p>
+    </div>`
+      : html`<div class="lp lp--none">
+      <button class="btn btn--primary" type="button" data-act="test">Use a test account</button>
       <p class="stake__note">A throwaway testnet account, kept in this browser, funded with test XLM and 0.5 testnet USDC.</p>
     </div>`;
   }
@@ -75,7 +81,7 @@ function lpForm(): Html {
     </div>
     <button class="btn" type="submit" name="act" value="deposit" ${ready ? "" : "disabled"}>Deposit</button>
     <button class="btn" type="submit" name="act" value="withdraw" ${ready ? "" : "disabled"}>Withdraw</button>
-    <p class="stake__note" data-lp-note role="status">${ready ? "Deposits buy shares at the pool's value. Withdrawals pay out at it; money open markets could owe stays in." : "Setting up your test account…"}</p>
+    <p class="stake__note" data-lp-note role="status">${ready ? "Deposits buy shares at the pool's value. Withdrawals pay out at it; money open markets could owe stays in." : "Setting up your account…"}</p>
   </form>`;
 }
 
@@ -110,14 +116,23 @@ export function mountPool(main: HTMLElement): View {
   let last: State | undefined;
 
   async function loadShares() {
-    const a = account.get();
-    mine = a ? await readShares(a.publicKey).catch(() => undefined) : undefined;
+    const a = wallet.get();
+    mine = a?.address ? await readShares(a.address).catch(() => undefined) : undefined;
     if (last) patch(region("figures"), figures(last, mine));
   }
   void loadShares();
+  let shownFor = wallet.get()?.address;
+  const off = wallet.subscribe(() => {
+    const now = wallet.get()?.address;
+    if (now !== shownFor) {
+      shownFor = now;
+      void loadShares();
+    }
+  });
 
   main.addEventListener("click", (e) => {
-    if ((e.target as HTMLElement).closest("[data-act=create]")) void account.create();
+    const name = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
+    if (name) void act(name);
   });
   main.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -131,23 +146,23 @@ export function mountPool(main: HTMLElement): View {
     }
     const buttons = f.querySelectorAll("button");
     buttons.forEach((b) => (b.disabled = true));
-    note.textContent = "Signing with your test account and sending to testnet…";
+    const onStep = (text: string) => (note.textContent = text);
     try {
       if (act === "withdraw") {
         const p = last?.pool;
         if (!p || p.value <= 0n) throw new Error("The pool's value is not known yet.");
         let shares = (amount * p.totalShares) / p.value;
         if (mine !== undefined && shares > mine) shares = mine;
-        const r = await account.withdraw(shares);
-        note.innerHTML = html`Withdrew ${usd(r.amount)} for ${usdcExact(shares)} shares. ${txLink(r.hash)}`.value;
+        const r = await wallet.withdraw(shares, onStep);
+        note.innerHTML = html`Done. Withdrew ${usd(r.amount)} for ${usdcExact(shares)} shares. ${txLink(r.hash)}`.value;
       } else {
-        const r = await account.deposit(amount);
-        note.innerHTML = html`Deposited ${usd(amount)} for ${usdcExact(r.shares)} shares. ${txLink(r.hash)}`.value;
+        const r = await wallet.deposit(amount, onStep);
+        note.innerHTML = html`Done. Deposited ${usd(amount)} for ${usdcExact(r.shares)} shares. ${txLink(r.hash)}`.value;
       }
       await loadShares();
       await refresh();
     } catch (err) {
-      note.textContent = account.explain(err);
+      note.textContent = wallet.explain(err);
     } finally {
       buttons.forEach((b) => (b.disabled = false));
     }
@@ -161,6 +176,9 @@ export function mountPool(main: HTMLElement): View {
       patch(region("results"), s.loaded ? results(s) : html`<p class="quiet">Reading the market contract on testnet…</p>`);
       patch(region("lp"), lpForm());
       patch(region("history"), history(s));
+    },
+    destroy() {
+      off();
     },
   };
 }

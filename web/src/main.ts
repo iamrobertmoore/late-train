@@ -1,5 +1,5 @@
 import "./styles/app.css";
-import { subscribe as onAccount } from "./account";
+import { subscribe as onAccount } from "./wallet";
 import { parseRoute } from "./router";
 import { start, state, subscribe } from "./store";
 import { mountAccountBar } from "./ui/accountbar";
