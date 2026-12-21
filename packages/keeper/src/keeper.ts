@@ -1,5 +1,5 @@
 import { MarketplaceSource, RelaySource, type ArrivalRead, type Candidate, type RailSource } from 'rail-feed';
-import { ContractError, short, sleep, type Chain, type Decision } from './chain.ts';
+import { ContractError, nativeOf, short, sleep, type Chain, type Decision } from './chain.ts';
 import { OPEN_DEFAULTS, STATIONS } from './config.ts';
 import { log } from './log.ts';
 import { describeRead, fmtUsdc, fmtValue, labelOf, pickTrains, routeOf, shouldReport, valueOf, type OwnRead } from './pick.ts';
@@ -222,10 +222,25 @@ export class Keeper {
     const route = routeOf(c);
     const label = labelOf(c);
     const closesAt = c.sta - OPEN_DEFAULTS.closeBeforeSeconds;
-    const r = await this.chain.writeMarket(`list ${route}`, admin, (m) =>
-      m.list({ event, route, label, closes_at: BigInt(closesAt), late_after: BigInt(OPEN_DEFAULTS.lateAfterSeconds) }),
+    // The signed hash is saved before sending, so a keeper stopped mid-send finds this
+    // listing by hash on its next run instead of listing the train again.
+    const r = await this.chain.writeMarket(
+      `list ${route}`,
+      admin,
+      (m) => m.list({ event, route, label, closes_at: BigInt(closesAt), late_after: BigInt(OPEN_DEFAULTS.lateAfterSeconds) }),
+      undefined,
+      (hash) => {
+        if (this.state.pending[hex]) Object.assign(this.state.pending[hex], { listTx: hash, listSignedAt: Math.floor(Date.now() / 1000) });
+        this.save();
+      },
     );
-    const id = Number(r.result);
+    return this.recordListing(c, subject, hex, Number(r.result), openTx, r.hash);
+  }
+
+  private recordListing(c: Candidate, subject: string, hex: string, id: number, openTx: string | undefined, listTx: string | undefined): MarketRecord {
+    const route = routeOf(c);
+    const label = labelOf(c);
+    const closesAt = c.sta - OPEN_DEFAULTS.closeBeforeSeconds;
     const rec: MarketRecord = {
       market: id,
       event: hex,
@@ -241,12 +256,12 @@ export class Keeper {
       label,
       route,
       status: 'open',
-      tx: { open: openTx, list: r.hash, reports: [] },
+      tx: { open: openTx, list: listTx, reports: [] },
     };
     this.state.markets[String(id)] = rec;
     delete this.state.pending[hex];
     this.save();
-    log(`open: market ${id} "${label}" ${c.trainid} ${c.operator} rid ${c.rid} open ${openTx ?? '(existing)'} list ${r.hash}`);
+    log(`open: market ${id} "${label}" ${c.trainid} ${c.operator} rid ${c.rid} open ${openTx ?? '(existing)'} list ${listTx}`);
     return rec;
   }
 
@@ -258,7 +273,18 @@ export class Keeper {
         delete this.state.pending[hex];
         continue;
       }
-      // Was it listed after all? Look at the newest markets on chain before listing again.
+      // A listing that was signed: find out by hash what became of it.
+      if (p.listTx) {
+        const t = await this.chain.lookup(p.listTx);
+        if (t.status === 'success') {
+          this.recordListing(c, p.subject, hex, Number(t.returnValue ? (nativeOf(t.returnValue) as bigint) : -1), p.openTx, p.listTx);
+          continue;
+        }
+        // Not seen yet and still inside its validity window (five minutes): it may land.
+        if (t.status === 'not-found' && Date.now() / 1000 - (p.listSignedAt ?? 0) < 360) continue;
+        delete p.listTx;
+      }
+      // Was it listed some other way? Look at the newest markets on chain before listing again.
       const reader = this.reader();
       const n = await reader.marketCount();
       let found = false;
@@ -405,11 +431,25 @@ export class Keeper {
 
   async loop(max = OPEN_DEFAULTS.max, intervalSec = 60) {
     log(`loop: every ${intervalSec}s, keeping up to ${max} markets taking stakes; pid ${process.pid}`);
-    for (;;) {
+    // SIGTERM or SIGINT stops after the tick in progress, never in the middle of a send.
+    let stopping = false;
+    let ticking = false;
+    const stop = (sig: string) => {
+      log(`loop: ${sig}, ${ticking ? 'stopping after this tick' : 'stopping'}`);
+      stopping = true;
+      if (!ticking) process.exit(0);
+    };
+    process.on('SIGTERM', () => stop('SIGTERM'));
+    process.on('SIGINT', () => stop('SIGINT'));
+    while (!stopping) {
       const t0 = Date.now();
+      ticking = true;
       await this.tick(max);
+      ticking = false;
+      if (stopping) break;
       await sleep(Math.max(1000, intervalSec * 1000 - (Date.now() - t0)));
     }
+    log('loop: stopped');
   }
 
   status() {

@@ -29,8 +29,9 @@ pnpm keeper loop        # tick every 60 s until stopped
 ```
 
 To leave it running: `nohup node packages/keeper/src/cli.ts loop >> .keeper/loop.log 2>&1 &`.
-It prints its PID on the first line of the log. Stop it with `kill <pid>`. Stopping it is
-safe at any point: everything it needs is on chain or in the state file.
+It prints its PID on the first line of the log. Stop it with `kill <pid>`: it finishes the
+tick in progress first. Even a hard stop is safe: a listing it had signed is found again by
+its hash on the next run, and everything else is on chain or in the state file.
 
 ## Commands
 

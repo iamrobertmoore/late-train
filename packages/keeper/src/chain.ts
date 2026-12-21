@@ -3,7 +3,7 @@
 // A write is simulated, checked, signed once and then sent. If sending fails in a way that
 // may be temporary, the same signed envelope is sent again (it can only land once), so a
 // retry never doubles a market or a report. Only faults before signing rebuild the call.
-import { Keypair, contract, rpc, type xdr } from '@stellar/stellar-sdk';
+import { Keypair, contract, rpc, scValToNative, type xdr } from '@stellar/stellar-sdk';
 import { Client as OracleClient, Errors as OracleErrors } from 'event-oracle-client';
 import { Client as MarketClient, Errors as MarketErrors } from 'market-client';
 import type { Deployment } from './config.ts';
@@ -38,6 +38,8 @@ export function contractError(raw: string, errors: Record<number, { message: str
   }
   return new Error(`simulation failed: ${raw.split('\n')[0].slice(0, 300)}`);
 }
+
+export const nativeOf = (v: xdr.ScVal) => scValToNative(v) as unknown;
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -120,6 +122,7 @@ export class Chain {
     build: () => Promise<Assembled<T>>,
     errors: Record<number, { message: string }>,
     check: (simulated: T) => Decision = () => 'send',
+    onSigned?: (hash: string) => void,
   ): Promise<WriteResult<T>> {
     let tx: Assembled<T> | undefined;
     for (let waits = 0; ; waits++) {
@@ -138,6 +141,7 @@ export class Chain {
     await tx.sign();
     const signed = tx.signed!;
     const hash = signed.hash().toString('hex');
+    onSigned?.(hash);
     await withRetry(`${what} (send)`, async () => {
       const r = await this.server.sendTransaction(signed);
       if (r.status === 'PENDING' || r.status === 'DUPLICATE') return;
@@ -148,6 +152,14 @@ export class Chain {
     const resp = await this.waitFor(hash);
     const value = resp.returnValue ? tx.options.parseResultXdr(resp.returnValue as xdr.ScVal) : tx.result;
     return { hash, result: value };
+  }
+
+  /** Where a transaction stands, by hash: its return value once it has landed. */
+  async lookup(hash: string): Promise<{ status: 'success'; returnValue?: xdr.ScVal } | { status: 'failed' | 'not-found' }> {
+    const r = await withRetry(`lookup ${hash.slice(0, 8)}`, () => this.server.getTransaction(hash));
+    if (r.status === rpc.Api.GetTransactionStatus.SUCCESS) return { status: 'success', returnValue: r.returnValue };
+    if (r.status === rpc.Api.GetTransactionStatus.FAILED) return { status: 'failed' };
+    return { status: 'not-found' };
   }
 
   private async waitFor(hash: string): Promise<rpc.Api.GetSuccessfulTransactionResponse> {
@@ -173,8 +185,8 @@ export class Chain {
     return this.write(what, () => build(c), OracleErrors, check);
   }
 
-  writeMarket<T>(what: string, signer: Keypair, build: (c: MarketClient) => Promise<Assembled<T>>, check?: (s: T) => Decision) {
+  writeMarket<T>(what: string, signer: Keypair, build: (c: MarketClient) => Promise<Assembled<T>>, check?: (s: T) => Decision, onSigned?: (hash: string) => void) {
     const c = this.market(signer);
-    return this.write(what, () => build(c), MarketErrors, check);
+    return this.write(what, () => build(c), MarketErrors, check, onSigned);
   }
 }
