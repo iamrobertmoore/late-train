@@ -89,7 +89,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
       html`<div class="plates">
         <div><small>Amount</small><b>${usd(d.amount)}</b></div>
         <div><small>${row?.dueKnown ? "Due" : "Train"}</small><b>${row ? hhmm(row.dueAt) : store?.loaded ? "Not listed" : "…"}</b></div>
-        <div><small>Pays if late by at most</small><b>${d.maxDelay % 60 === 0 ? `${d.maxDelay / 60} min` : `${d.maxDelay} s`}</b></div>
+        <div><small>Pays within</small><b>${d.maxDelay % 60 === 0 ? `${d.maxDelay / 60} min` : `${d.maxDelay} s`}</b></div>
       </div>`,
     );
 
@@ -104,7 +104,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
         ${st.canRelease
           ? html`<p><button class="btn btn--primary" type="button" data-release ${busy ? html`disabled aria-busy="true"` : ""}>${st.payee === "recipient" ? `Release: pay ${shortId(d.recipient)}` : `Release: refund ${shortId(d.sender)}`}</button></p>`
           : ""}
-        ${release && paidTo ? html`<p data-release-tx="${release.hash}" data-paid-to="${paidTo}">Paid ${who(paidTo)} ${usd(d.amount)} in ${txLink(release.hash, `tx ${shortId(release.hash)}`)}${release.at ? `, ${hhmmss(release.at)}` : ""}.</p>` : ""}
+        ${release && paidTo ? html`<p data-release-tx="${release.hash}" data-paid-to="${paidTo}">${paidTo === d.sender ? "Refunded" : "Paid"} ${who(paidTo)} ${usd(d.amount)} in ${txLink(release.hash, `tx ${shortId(release.hash)}`)}${release.at ? `, ${hhmmss(release.at)}` : ""}.</p>` : ""}
         ${st.canRelease || local.releasing || local.releaseError ? html`<p class="stake__note" role="status" data-release-note>${local.releasing ?? local.releaseError ?? "Anyone can press this: the escrow pays by its rule, not by who asks. Late Train pays the fee."}</p>` : ""}
       </div>`,
     );

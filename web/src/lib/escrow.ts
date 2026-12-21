@@ -122,13 +122,13 @@ export function dealStatus(d: DealRecord, ev: OracleRecord | undefined, now: num
     // A released deal was paid from a final outcome; without the event read, say only that it is done.
     if (!payee) return { state: "paid", title: "Released", text: "The escrow has paid out.", canRelease: false };
     return payee === "recipient"
-      ? { state: "paid", title: `Paid ${shortId(d.recipient)}`, text: `${why} The recipient was paid ${usd(d.amount)}.`, canRelease: false, payee }
-      : { state: "refunded", title: `Refunded ${shortId(d.sender)}`, text: `${why} The sender got ${usd(d.amount)} back.`, canRelease: false, payee };
+      ? { state: "paid", title: "Paid the recipient", text: `${why} The recipient was paid ${usd(d.amount)}.`, canRelease: false, payee }
+      : { state: "refunded", title: "Refunded the payer", text: `${why} The payer got ${usd(d.amount)} back.`, canRelease: false, payee };
   }
   if (final) {
     return payee === "recipient"
-      ? { state: "pay", title: `Ready to pay ${shortId(d.recipient)}`, text: `${why} Anyone can release it now; it pays the recipient ${usd(d.amount)}.`, canRelease: true, payee }
-      : { state: "refund", title: `Ready to refund ${shortId(d.sender)}`, text: `${why} Anyone can release it now; it refunds the sender ${usd(d.amount)}.`, canRelease: true, payee };
+      ? { state: "pay", title: "Ready to pay the recipient", text: `${why} Anyone can release it now; it pays the recipient ${usd(d.amount)}.`, canRelease: true, payee }
+      : { state: "refund", title: "Ready to refund the payer", text: `${why} Anyone can release it now; it refunds the payer ${usd(d.amount)}.`, canRelease: true, payee };
   }
   if (status === "Proposed") {
     return { state: "proposed", title: "Outcome proposed", text: `The oracle has an outcome and it becomes final at the end of its dispute window.`, canRelease: false };
