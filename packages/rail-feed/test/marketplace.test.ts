@@ -108,3 +108,17 @@ describe('marketplace upcoming arrivals', () => {
     expect(cs.length).toBeGreaterThan(0);
   });
 });
+
+describe('recorded run: 1W80 Gatwick Express, London Victoria to Brighton, 21 Dec 2026', () => {
+  // Polled by both sources through the afternoon. Both first showed the arrival within
+  // two seconds of each other, about seven seconds after it happened.
+  const sta = utc('2026-12-21T15:57:00');
+  it('reads 42 s late from the origin board, with the same path the recorder used', async () => {
+    const { src, calls } = make({ 'GetDepBoardWithDetails/VIC/20261221T145800': 'marketplace-VIC-to-BTN-1458.json' });
+    const hint = { destCrs: 'BTN', sta, fromCrs: 'VIC', std: utc('2026-12-21T15:00:00') };
+    expect(src.originPaths('202612218840589', 'VIC', hint)).toEqual(['GetDepBoardWithDetails/VIC/20261221T145800?numRows=10&filterCRS=BTN&filterType=to&timeOffset=0&timeWindow=30']);
+    const r = await src.arrivalFromOrigin('202612218840589', 'VIC', hint);
+    expect(r?.state).toMatchObject({ state: 'arrived', delaySeconds: 42, ataLocal: '2026-12-21T15:57:42' });
+    expect(calls).toHaveLength(1);
+  });
+});

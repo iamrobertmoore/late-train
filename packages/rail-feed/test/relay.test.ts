@@ -70,3 +70,15 @@ describe('relay service check', () => {
     expect((await src.service('1')).found).toBe(false);
   });
 });
+
+describe('recorded run: 1W80 London Victoria to Brighton, 21 Dec 2026', () => {
+  const hint = { destCrs: 'BTN', sta: utc('2026-12-21T15:57:00') };
+  it('is pending twenty minutes out, with the expected time', async () => {
+    const { src } = make({ 'service/202612218840589': 'relay-service-1W80-1537.json' });
+    expect(await src.arrival('202612218840589', hint)).toMatchObject({ state: 'pending', eta: utc('2026-12-21T15:57:00') });
+  });
+  it('then arrived 42 s late, as the marketplace read it', async () => {
+    const { src } = make({ 'service/202612218840589': 'relay-service-1W80-1557.json' });
+    expect(await src.arrival('202612218840589', hint)).toMatchObject({ state: 'arrived', delaySeconds: 42 });
+  });
+});

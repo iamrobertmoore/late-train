@@ -73,7 +73,7 @@ export class MarketplaceSource implements RailSource {
     const st = stopState({ ...svc, isCancelled: false }, false);
     if (st.state === 'pending' && svc.isCancelled) {
       const from = hint.fromCrs ?? svc.origin?.[0]?.crs;
-      const found = from ? await this.fromOrigin(rid, from, hint) : null;
+      const found = from ? await this.arrivalFromOrigin(rid, from, hint) : null;
       if (found) return { ...base, readAt: found.readAt, ...found.state };
       return { ...base, state: 'pending', reason: 'departure cancelled; arrival not shown on this board' };
     }
@@ -93,7 +93,8 @@ export class MarketplaceSource implements RailSource {
     return paths;
   }
 
-  private async fromOrigin(rid: string, fromCrs: string, hint: ArrivalHint): Promise<{ state: ArrivalState; readAt: number } | null> {
+  /** Reads the call at `hint.destCrs` from the board at the train's origin. Null if the run is not found there. */
+  async arrivalFromOrigin(rid: string, fromCrs: string, hint: ArrivalHint): Promise<{ state: ArrivalState; readAt: number } | null> {
     for (const path of this.originPaths(rid, fromCrs, hint)) {
       const { board, readAt } = await this.board(path);
       const svc = (board.trainServices ?? []).find((s) => s.rid === rid);
