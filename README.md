@@ -23,7 +23,9 @@ Next: the rail feed client, the oracle writers and market opener on a schedule, 
 
 `contracts/event-oracle` writes an outcome only when every reporter has a fresh read in and the reads agree. Each reporter reads its own source. A read that is stale, from the future or from before the event is refused, and the refusal is recorded on chain. When reads disagree, all of them are cleared and the event stays open for the next round. An event can ask for a dispute window; until it passes, consumers see nothing.
 
-Other contracts depend only on `contracts/event-oracle-interface`, which follows the shape of SEP-40 (`outcome(event) -> Option<EventData>`, `decimals()`). A train's arrival is not a price, so the 2026 price oracles do not fit. The interface keeps the same read-and-check-staleness style instead.
+Other contracts depend only on `contracts/event-oracle-interface`. `contracts/arrival-escrow` is a worked example: a sender locks tokens for someone ("pay the courier if the 14:04 arrives within 10 minutes") and `release` pays them or refunds the sender from the oracle's final outcome. It is about 100 lines and imports nothing from the oracle itself.
+
+The interface follows the shape of SEP-40 (`outcome(event) -> Option<EventData>`, `decimals()`). A train's arrival is not a price, so the 2026 price oracles do not fit. The interface keeps the same read-and-check-staleness style instead.
 
 ## The market and its pool
 
@@ -65,6 +67,9 @@ Then open http://localhost:5173 and press "Call contract". Contract tests: `carg
 | Backed late: 1 USDC at 0.525, pays 1.9047619 | [`bf8dde37...2d96`](https://stellar.expert/explorer/testnet/tx/bf8dde375264991d11d5b74dbacff2f1efb8abc7cf5eb5feebe44f9001592d96) |
 | Reporters agree (372 s and 365 s late) | [`7e85e161...4533`](https://stellar.expert/explorer/testnet/tx/7e85e161791243dd2ad8337a1335547f45c8782b1a708bc6f16991436eb94533) |
 | Settled late, winner paid in the same call | [`16543492...740a`](https://stellar.expert/explorer/testnet/tx/16543492dda68e014f72b2a21ec3939e0180028b3488cb99a8e6e3c775dd740a) |
+| `arrival-escrow` (example oracle consumer) | `CBZ3B2Z5XINTNRHCEZZF7KLV3PYPUXVQKTIVLFTIV6KFYJPD77UMPDXC` |
+| Escrow: 0.1 USDC locked on a check event | [`69b82e6d...6beb0`](https://stellar.expert/explorer/testnet/tx/69b82e6d1314748215e9d265e724712610e2528ec373bd09ca4f28200cf6beb0) |
+| Escrow: released to the recipient (240 s and 250 s, within 600 s) | [`3a778c07...99e2`](https://stellar.expert/explorer/testnet/tx/3a778c0789aee4cf7c7e99bdfc2da31b23d85bf639515c1898f1b4a0544099e2) |
 | First `hello` invoke | [`f0f0effa...c364`](https://stellar.expert/explorer/testnet/tx/f0f0effa9fbec1c6a3759dd259ebb75c37f97fdc73566580885d9b6c1e26c364) |
 
 ## What was built during the hackathon

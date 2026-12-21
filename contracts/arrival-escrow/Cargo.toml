@@ -1,0 +1,18 @@
+[package]
+name = "arrival-escrow"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Example consumer of the event oracle: pay someone when a train arrives in time, refund if not."
+
+[lib]
+crate-type = ["lib", "cdylib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+event-oracle-interface = { path = "../event-oracle-interface" }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+event-oracle = { path = "../event-oracle" }
