@@ -1,0 +1,13 @@
+[package]
+name = "event-oracle-interface"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The read interface of a guarded real-world event oracle on Soroban, in the style of SEP-40."
+
+[lib]
+crate-type = ["lib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }

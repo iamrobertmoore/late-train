@@ -1,0 +1,17 @@
+[package]
+name = "event-oracle"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "A real-world event oracle that writes an outcome only when independent reporters agree on fresh data."
+
+[lib]
+crate-type = ["lib", "cdylib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+event-oracle-interface = { path = "../event-oracle-interface" }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
