@@ -175,7 +175,33 @@ importers:
 
   .: {}
 
+  packages/event-oracle-client:
+    dependencies:
+      '@stellar/stellar-sdk':
+        specifier: ^16.0.1
+        version: 16.4.1(debug@4.4.3)
+      buffer:
+        specifier: 6.0.3
+        version: 6.0.3
+    devDependencies:
+      typescript:
+        specifier: ^5.6.2
+        version: 5.9.3
+
   packages/hello-client:
+    dependencies:
+      '@stellar/stellar-sdk':
+        specifier: ^16.0.1
+        version: 16.4.1(debug@4.4.3)
+      buffer:
+        specifier: 6.0.3
+        version: 6.0.3
+    devDependencies:
+      typescript:
+        specifier: ^5.6.2
+        version: 5.9.3
+
+  packages/market-client:
     dependencies:
       '@stellar/stellar-sdk':
         specifier: ^16.0.1
