@@ -1,6 +1,7 @@
 /** Read-only calls to the market and oracle contracts. Each is a simulation: no wallet, no fee. */
 import { Client as MarketClient, type Market } from "market-client";
 import { Client as OracleClient, type Event as OracleEvent } from "event-oracle-client";
+import { Account, Address, BASE_FEE, Contract, TransactionBuilder, rpc, scValToNative } from "@stellar/stellar-sdk";
 import { CONTRACTS, TESTNET } from "../config";
 import type { MarketRecord, OracleRecord, OracleStatus, PositionRecord } from "../lib/model";
 import type { OracleConfig } from "../lib/oracle";
@@ -108,6 +109,21 @@ export async function readPool(): Promise<PoolState> {
 
 export async function readShares(who: string): Promise<bigint> {
   return (await market.shares({ who })).result;
+}
+
+const rpcServer = new rpc.Server(TESTNET.rpcUrl);
+/** The all-zero account: a simulation source that needs no ledger entry. */
+const NULL_ACCOUNT = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+
+/** Any address's testnet USDC, in token units, read from the USDC contract (works for G and C addresses). */
+export async function readUsdc(who: string): Promise<bigint> {
+  const tx = new TransactionBuilder(new Account(NULL_ACCOUNT, "0"), { fee: BASE_FEE, networkPassphrase: TESTNET.networkPassphrase })
+    .addOperation(new Contract(CONTRACTS.usdc).call("balance", new Address(who).toScVal()))
+    .setTimeout(30)
+    .build();
+  const sim = await rpcServer.simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(sim) || !sim.result) throw new Error("Could not read the USDC balance.");
+  return BigInt(scValToNative(sim.result.retval) as bigint);
 }
 
 /** Runs `fn` over `items` with at most `limit` calls in flight. */

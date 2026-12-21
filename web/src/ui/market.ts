@@ -3,7 +3,8 @@ import { CONTRACTS, REPORTERS } from "../config";
 import { delay, hhmm, hhmmss, parseUsdc, payout, priceExact, shortId, usd, usdcExact } from "../lib/format";
 import { toRow, type MarketRecord, type Row, type Side } from "../lib/model";
 import { oraclePanel } from "../lib/oracle";
-import * as account from "../account";
+import * as wallet from "../wallet";
+import { act } from "./accountbar";
 import { refresh, watch, type State } from "../store";
 import { html, patch, type Html } from "./dom";
 import { accountLink, contractLink, NOTICE, ATTRIBUTION, replayBar, trainNames, txLink, type View } from "./parts";
@@ -26,8 +27,29 @@ function plates(r: Row, m: MarketRecord): Html {
   </div>`;
 }
 
+function setupButton(acct: wallet.Wallet | undefined): Html {
+  if (acct?.status === "working") return html`<button class="btn btn--primary stake__go" type="button" disabled aria-busy="true">Setting up…</button>`;
+  if (acct) return html`<button class="btn btn--primary stake__go" type="button" data-act="finish">Finish account setup</button>`;
+  if (wallet.passkeysOffered()) {
+    return html`<div class="stake__go stake__signin"><button class="btn btn--primary" type="button" data-act="signin">Sign in with a passkey</button><button class="btn" type="button" data-act="test">Use a test account</button></div>`;
+  }
+  return html`<button class="btn btn--primary stake__go" type="button" data-act="test">Use a test account</button>`;
+}
+
+function signerNote(acct: wallet.Wallet | undefined): string {
+  if (acct?.status === "ready") {
+    return acct.kind === "passkey"
+      ? `Signed with your passkey for account ${shortId(acct.address)}. Late Train pays the network fee; the pool takes the other side.`
+      : `Signed by your test account ${shortId(acct.address)}. The pool takes the other side.`;
+  }
+  if (acct) return acct.note ?? "The account needs testnet USDC.";
+  return wallet.passkeysOffered()
+    ? "A passkey makes a testnet account with 0.5 testnet USDC. No seed phrase, no XLM, no fees to pay."
+    : "A throwaway testnet account, kept in this browser, funded with test XLM and 0.5 testnet USDC.";
+}
+
 function stakeForm(r: Row, s: State): Html {
-  const acct = account.get();
+  const acct = wallet.get();
   const ready = acct?.status === "ready";
   return html`<form class="stake" data-stake novalidate>
     <fieldset class="choice">
@@ -42,12 +64,8 @@ function stakeForm(r: Row, s: State): Html {
       <input id="amount" name="amount" inputmode="decimal" autocomplete="off" aria-describedby="pays">
       <small id="pays" data-pays aria-live="polite"></small>
     </div>
-    ${ready
-      ? html`<button class="btn btn--primary stake__go" type="submit" data-go></button>`
-      : acct?.status === "creating"
-        ? html`<button class="btn btn--primary stake__go" type="button" disabled aria-busy="true">Setting up…</button>`
-        : html`<button class="btn btn--primary stake__go" type="button" data-act="create">${acct ? "Finish account setup" : "Use a test account"}</button>`}
-    <p class="stake__note" data-note>${ready ? `Signed by your test account ${shortId(acct!.publicKey)}. The pool takes the other side.` : acct ? (acct.note ?? "The test account needs testnet USDC.") : "A throwaway testnet account, kept in this browser, funded with test XLM and 0.5 testnet USDC."}</p>
+    ${ready ? html`<button class="btn btn--primary stake__go" type="submit" data-go></button>` : setupButton(acct)}
+    <p class="stake__note" data-note>${signerNote(acct)}</p>
     <p class="stake__note" data-result role="status"></p>
     <input type="hidden" data-min value="${s.pool?.minStake ?? 0n}">
   </form>`;
@@ -94,13 +112,13 @@ function closedBlock(r: Row): Html {
 function positionsTable(m: MarketRecord, s: State): Html {
   if (m.positions.length === 0) return html`<p class="quiet">No one has backed this train yet.</p>`;
   const txs = [...(s.events.index.backed.get(m.id) ?? [])];
-  return html`<table class="data">
+  return html`<table class="data positions">
     <caption class="visually-hidden">Positions</caption>
-    <thead><tr><th scope="col">Account</th><th scope="col">Side</th><th scope="col" class="num">Stake</th><th scope="col" class="num">Pays out</th><th scope="col">Tx</th></tr></thead>
+    <thead><tr><th scope="col">Account</th><th scope="col">Side</th><th scope="col" class="num">Stake</th><th scope="col" class="num opt">Pays out</th><th scope="col">Tx</th></tr></thead>
     <tbody>${m.positions.map((p) => {
       const i = txs.findIndex((t) => t.who === p.who && t.stake === p.stake && t.side === p.side);
       const tx = i >= 0 ? txs.splice(i, 1)[0] : undefined;
-      return html`<tr><td>${accountLink(p.who)}</td><td>${p.side === "late" ? "Late" : "On time"}</td><td class="num">${usd(p.stake)}</td><td class="num">${usd(p.payout)}</td><td>${tx ? txLink(tx.hash, shortId(tx.hash)) : ""}</td></tr>`;
+      return html`<tr><td>${accountLink(p.who)}</td><td>${p.side === "late" ? "Late" : "On time"}</td><td class="num">${usd(p.stake)}</td><td class="num opt">${usd(p.payout)}</td><td>${tx ? txLink(tx.hash, shortId(tx.hash)) : ""}</td></tr>`;
     })}</tbody>
   </table>`;
 }
@@ -193,7 +211,8 @@ export function mountMarket(main: HTMLElement, id: number, side?: Side): View {
     }
   });
   main.addEventListener("click", (e) => {
-    if ((e.target as HTMLElement).closest("[data-act=create]")) void account.create();
+    const name = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
+    if (name) void act(name);
   });
   main.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -208,15 +227,14 @@ export function mountMarket(main: HTMLElement, id: number, side?: Side): View {
     }
     go.disabled = true;
     go.setAttribute("aria-busy", "true");
-    out.textContent = "Signing with your test account and sending to testnet…";
     try {
-      const r = await account.back(id, form.side, stake);
-      out.innerHTML = html`Backed. It pays out ${usd(r.payout)} (${usdcExact(r.payout)} USDC) if you are right. ${txLink(r.hash, `tx ${shortId(r.hash)}`)}`.value;
+      const r = await wallet.back(id, form.side, stake, (text) => (out.textContent = text));
+      out.innerHTML = html`Done. Backed: it pays out ${usd(r.payout)} (${usdcExact(r.payout)} USDC) if you are right. ${txLink(r.hash, `tx ${shortId(r.hash)}`)}`.value;
       await refresh();
     } catch (err) {
-      out.textContent = account.explain(err);
+      out.textContent = wallet.explain(err);
     } finally {
-      go.disabled = account.get()?.status !== "ready";
+      go.disabled = wallet.get()?.status !== "ready";
       go.removeAttribute("aria-busy");
     }
   });

@@ -29,7 +29,7 @@ function rowMarkup(r: Row, writeIn: boolean): Html {
   const names = trainNames(r.train);
   const head = html`
     <td class="due">${hhmm(r.dueAt)}</td>
-    <td class="to"><a href="#/market/${r.id}">${names.to}</a>${tags(r)}</td>
+    <td class="to"><a href="#/market/${r.id}">${names.to}</a>${tags(r)}<span class="to__sub" aria-hidden="true"><span class="to__from">${names.from}</span><span class="to__exp exp--${r.expected.tone}">${r.expected.text}</span></span></td>
     <td class="from">${names.from}${r.train.headcode ? html` <span class="hc">${r.train.headcode}</span>` : ""}</td>
     <td class="exp exp--${r.expected.tone}">${r.expected.text}</td>`;
   if (r.result) {
@@ -42,7 +42,7 @@ function rowMarkup(r: Row, writeIn: boolean): Html {
 function skeletonRows(): { key: string; markup: Html }[] {
   return [0, 1, 2, 3].map((i) => ({
     key: `sk${i}`,
-    markup: html`<tr class="row row--skeleton" aria-hidden="true"><td class="due"><span class="sk sk--s"></span></td><td><span class="sk"></span></td><td><span class="sk"></span></td><td><span class="sk sk--s"></span></td><td class="price"><span class="sk sk--btn"></span></td><td class="price"><span class="sk sk--btn"></span></td></tr>`,
+    markup: html`<tr class="row row--skeleton" aria-hidden="true"><td class="due"><span class="sk sk--s"></span></td><td class="to"><span class="sk"></span></td><td class="from"><span class="sk"></span></td><td class="exp"><span class="sk sk--s"></span></td><td class="price"><span class="sk sk--btn"></span></td><td class="price"><span class="sk sk--btn"></span></td></tr>`,
   }));
 }
 
@@ -62,8 +62,8 @@ export function mountBoard(main: HTMLElement): View {
           <tr>
             <th scope="col">Due</th>
             <th scope="col">Arriving at</th>
-            <th scope="col">From</th>
-            <th scope="col">Expected</th>
+            <th scope="col" class="from">From</th>
+            <th scope="col" class="exp">Expected</th>
             <th scope="col" class="price">Back late</th>
             <th scope="col" class="price">Back on time</th>
           </tr>

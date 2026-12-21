@@ -6,7 +6,7 @@
  */
 import { Asset, BASE_FEE, Horizon, Keypair, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { basicNodeSigner } from "@stellar/stellar-sdk/contract";
-import { Client as MarketClient, Errors as MarketErrors } from "market-client";
+import { Client as MarketClient } from "market-client";
 import { CONTRACTS, FRIENDBOT_URL, HORIZON_URL, TESTNET, USDC_ISSUER } from "./config";
 import type { Side } from "./lib/model";
 
@@ -171,29 +171,4 @@ export async function withdraw(shares: bigint): Promise<{ amount: bigint; hash: 
   const { kp, client } = signer();
   const { result, hash } = await send(await client.withdraw({ to: kp.publicKey(), shares }));
   return { amount: result, hash };
-}
-
-const WORDS: Record<string, string> = {
-  BadParams: "The contract refused those parameters.",
-  UnknownMarket: "There is no such market.",
-  MarketClosed: "Stakes on this train are closed.",
-  NotSettleable: "The oracle has not written this train's arrival yet.",
-  OverCap: "The pool cannot take that much on one train. Try a smaller stake.",
-  TooSmall: "That is below the smallest amount the contract takes.",
-  TooManyPositions: "This market is full: it has 50 positions.",
-  InsufficientShares: "You do not hold that many pool shares.",
-  InsufficientFree: "That much is held back for open markets. Try a smaller amount.",
-  AlreadySettled: "This market has already settled.",
-  OutcomeKnown: "The oracle already knows the outcome, so stakes are closed.",
-};
-
-/** A contract or network error in words a person can act on. */
-export function explain(err: unknown): string {
-  const text = err instanceof Error ? err.message : String(err);
-  const code = /Error\(Contract, #(\d+)\)/.exec(text)?.[1];
-  const name = code ? (MarketErrors as Record<string, { message: string }>)[code]?.message : undefined;
-  if (name && WORDS[name]) return WORDS[name];
-  if (/balance|insufficient|resulting balance/i.test(text)) return "The test account does not hold enough testnet USDC.";
-  if (/trustline/i.test(text)) return "The test account has no USDC trustline yet.";
-  return `Testnet refused the transaction: ${text.slice(0, 160)}`;
 }

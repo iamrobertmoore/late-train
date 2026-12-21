@@ -1,0 +1,123 @@
+/**
+ * The account the page signs with: a passkey smart account when there is one, else the
+ * throwaway test account. Screens talk to this, not to either kind directly.
+ */
+import { Errors as MarketErrors } from "market-client";
+import * as test from "./account";
+import type { Side } from "./lib/model";
+import * as passkey from "./passkey/account";
+
+export type Kind = "passkey" | "test";
+export type Status = "working" | "needs-usdc" | "ready" | "error";
+
+export interface Wallet {
+  kind: Kind;
+  /** G... for the test account, C... for a passkey account; empty while a passkey account is still being made. */
+  address: string;
+  status: Status;
+  usdc?: bigint;
+  note?: string;
+  lastTx?: { hash: string; label: string };
+}
+
+/** Plain words for each stage of a signed action. */
+export type OnStep = (text: string) => void;
+
+export const passkeysOffered = passkey.available;
+
+export function get(): Wallet | undefined {
+  const p = passkey.get();
+  if (p.status !== "none") {
+    return { kind: "passkey", address: p.contractId ?? "", status: p.status, usdc: p.usdc, note: p.note, lastTx: p.lastTx };
+  }
+  const a = test.get();
+  if (!a || a.status === "none") return undefined;
+  return { kind: "test", address: a.publicKey, status: a.status === "creating" ? "working" : a.status, usdc: a.usdc, note: a.note };
+}
+
+export function subscribe(fn: () => void): () => void {
+  const a = test.subscribe(fn);
+  const b = passkey.subscribe(fn);
+  return () => {
+    a();
+    b();
+  };
+}
+
+/** On page load: the passkey account this browser used last, else the stored test account. */
+export async function restore(): Promise<void> {
+  await Promise.all([passkey.restore(), test.reload()]);
+}
+
+/** The main sign-in: reconnect if this browser has used a passkey here, else make one. */
+export function signIn(): Promise<void> {
+  return passkey.known() ? passkey.find() : passkey.create();
+}
+export const createPasskey = passkey.create;
+export const findPasskey = passkey.find;
+export const useTestAccount = test.create;
+
+/** Retries whatever setup the current account still needs. */
+export function finishSetup(): Promise<void> {
+  return get()?.kind === "passkey" ? passkey.finish() : test.create();
+}
+
+/** Signs out of a passkey account, or forgets the test account's key. */
+export async function signOut(): Promise<void> {
+  if (get()?.kind === "passkey") await passkey.signOut();
+  else test.forget();
+}
+
+export const dismiss = passkey.dismiss;
+
+function passkeySteps(onStep: OnStep): passkey.OnStep {
+  return (s) => onStep(s === "passkey" ? "Waiting for your passkey…" : "Submitting to testnet. Late Train pays the fee…");
+}
+
+const TEST_STEP = "Signing with your test account and sending to testnet…";
+
+export async function back(market: number, side: Side, stake: bigint, onStep: OnStep): Promise<{ payout: bigint; hash: string }> {
+  if (get()?.kind === "passkey") return passkey.back(market, side, stake, passkeySteps(onStep));
+  onStep(TEST_STEP);
+  return test.back(market, side, stake);
+}
+
+export async function deposit(amount: bigint, onStep: OnStep): Promise<{ shares: bigint; hash: string }> {
+  if (get()?.kind === "passkey") return passkey.deposit(amount, passkeySteps(onStep));
+  onStep(TEST_STEP);
+  return test.deposit(amount);
+}
+
+export async function withdraw(shares: bigint, onStep: OnStep): Promise<{ amount: bigint; hash: string }> {
+  if (get()?.kind === "passkey") return passkey.withdraw(shares, passkeySteps(onStep));
+  onStep(TEST_STEP);
+  return test.withdraw(shares);
+}
+
+const WORDS: Record<string, string> = {
+  BadParams: "The contract refused those parameters.",
+  UnknownMarket: "There is no such market.",
+  MarketClosed: "Stakes on this train are closed.",
+  NotSettleable: "The oracle has not written this train's arrival yet.",
+  OverCap: "The pool cannot take that much on one train. Try a smaller stake.",
+  TooSmall: "That is below the smallest amount the contract takes.",
+  TooManyPositions: "This market is full: it has 50 positions.",
+  InsufficientShares: "You do not hold that many pool shares.",
+  InsufficientFree: "That much is held back for open markets. Try a smaller amount.",
+  AlreadySettled: "This market has already settled.",
+  OutcomeKnown: "The oracle already knows the outcome, so stakes are closed.",
+};
+
+/** A passkey, contract or network error in words a person can act on. */
+export function explain(err: unknown): string {
+  const text = err instanceof Error ? err.message : String(err);
+  const code = /Error\(Contract, #(\d+)\)/.exec(text)?.[1];
+  const name = code ? (MarketErrors as Record<string, { message: string }>)[code]?.message : undefined;
+  if (name && WORDS[name]) return WORDS[name];
+  const pk = passkey.explainPasskey(err);
+  if (pk) return pk;
+  if (/balance|insufficient|resulting balance/i.test(text)) return "This account does not hold enough testnet USDC.";
+  if (/trustline/i.test(text)) return "The test account has no USDC trustline yet.";
+  if (/queue full|-32004|try again/i.test(text)) return "Testnet is busy. Try again in a moment.";
+  return `Testnet refused the transaction: ${text.slice(0, 160)}`;
+}
