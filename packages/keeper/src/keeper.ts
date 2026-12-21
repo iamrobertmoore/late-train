@@ -3,7 +3,9 @@ import { ContractError, nativeOf, short, sleep, type Chain, type Decision } from
 import { OPEN_DEFAULTS, STATIONS } from './config.ts';
 import { log } from './log.ts';
 import { describeRead, fmtUsdc, fmtValue, labelOf, pickTrains, routeOf, shouldReport, valueOf, type OwnRead } from './pick.ts';
+import { fmtPrice, loadPunctuality, operatorFor, pricesBps, seedPlan, type PunctualityTable, type RouteStats, type SeedPlan } from './prior.ts';
 import { keypair } from './secrets.ts';
+import { aggregateStats, type Stats, type StatsEvent } from './stats.ts';
 import { eventIdOf, openRecords, parseSubject, saveState, subjectFor, type MarketRecord, type Reporter, type State } from './state.ts';
 
 type Tagged = { tag: string };
@@ -71,12 +73,29 @@ export interface KeeperOptions {
   stations?: string[];
   minMinutes?: number;
   maxMinutes?: number;
+  /** `open` prints what it would seed and list, sends nothing and writes no state. */
+  dryRun?: boolean;
+}
+
+/** What listing one train would do: the route's record, any seed, and the prices it would list at. */
+export interface ListingPlan {
+  route: string;
+  trainid: string;
+  operator: string;
+  label: string;
+  record: RouteStats;
+  prior: { operator: string; by: 'code' | 'name' | 'national'; late: number; total: number; lateShare: number };
+  seed: SeedPlan;
+  priceLateBps: number;
+  priceOnTimeBps: number;
 }
 
 export class Keeper {
   private marketplaceSource?: MarketplaceSource;
   private relaySource?: RelaySource;
   private maxAge?: number;
+  private marginBps?: number;
+  private punctuality?: PunctualityTable;
   readonly chain: Chain;
   readonly state: State;
   readonly path: string;
@@ -104,6 +123,7 @@ export class Keeper {
   }
 
   save() {
+    if (this.o.dryRun) return;
     saveState(this.path, this.state);
   }
 
@@ -125,9 +145,11 @@ export class Keeper {
 
   async open(max = OPEN_DEFAULTS.max) {
     const now = Date.now() / 1000;
-    await this.finishPending();
+    const dry = !!this.o.dryRun;
+    if (!dry) await this.finishPending();
     const backable = openRecords(this.state).filter((m) => m.closesAt > now);
-    const need = max - backable.length;
+    // A dry run plans up to `max` trains whatever is already open.
+    const need = dry ? max : max - backable.length;
     if (need <= 0) {
       log(`open: ${backable.length} markets still taking stakes, none needed`);
       return [];
@@ -138,20 +160,34 @@ export class Keeper {
     const minMinutes = this.o.minMinutes ?? OPEN_DEFAULTS.minMinutes;
     const maxMinutes = this.o.maxMinutes ?? OPEN_DEFAULTS.maxMinutes;
     const opened: MarketRecord[] = [];
+    const plans: ListingPlan[] = [];
+    const done = () => opened.length + plans.length;
     // Look a few stations at a time, so a quiet hour still fills while a busy one is cheap.
-    for (let i = 0; i < stations.length && opened.length < need; i += 4) {
+    for (let i = 0; i < stations.length && done() < need; i += 4) {
       const batch = stations.slice(i, i + 4);
       const cands = await this.marketplace.upcomingArrivals({ stations: batch, minMinutes, maxMinutes, now: Date.now() / 1000 }).catch((e) => {
         log(`open: marketplace boards ${batch.join(',')} failed: ${short(e)}`);
         return [] as Candidate[];
       });
-      const picks = pickTrains(cands, { max: need - opened.length + 2, now: Date.now() / 1000, minMinutes, maxMinutes, takenRoutes, takenRids });
+      const picks = pickTrains(cands, { max: need - done() + 2, now: Date.now() / 1000, minMinutes, maxMinutes, takenRoutes, takenRids });
       for (const c of picks) {
-        if (opened.length >= need) break;
+        if (done() >= need) break;
         takenRids.add(c.rid);
         const why = await this.vet(c);
         if (why) {
           log(`open: skip ${c.trainid} ${routeOf(c)}: ${why}`);
+          continue;
+        }
+        if (dry) {
+          const plan = await this.planListing(c, true).catch((e) => {
+            log(`open (dry run): ${c.trainid} ${routeOf(c)} failed: ${short(e)}`);
+            return null;
+          });
+          if (plan) {
+            plans.push(plan);
+            takenRoutes.add(plan.route);
+            log(`open (dry run): would ${describePlan(plan)}`);
+          }
           continue;
         }
         const rec = await this.openMarket(c).catch((e) => {
@@ -164,8 +200,61 @@ export class Keeper {
         }
       }
     }
+    if (dry) {
+      log(`open (dry run): planned ${plans.length} of ${need}; nothing sent, no state written`);
+      return plans;
+    }
     log(`open: opened ${opened.length} of ${need} wanted`);
     return opened;
+  }
+
+  private async margin(): Promise<number> {
+    this.marginBps ??= Number((await this.chain.readMarket('params', (c) => c.params())).margin_bps);
+    return this.marginBps;
+  }
+
+  private table(): PunctualityTable {
+    this.punctuality ??= loadPunctuality();
+    return this.punctuality;
+  }
+
+  /**
+   * The route's record on the contract, the operator's prior, whether to seed, and the prices
+   * the listing would fix. With `simulate`, a seed is simulated (signed as the admin) but not sent.
+   */
+  async planListing(c: Candidate, simulate = false): Promise<ListingPlan> {
+    const route = routeOf(c);
+    const record = await this.chain.readMarket(`route ${route}`, (m) => m.route({ route }));
+    const match = operatorFor(this.table(), c);
+    const seed = seedPlan(record, match.entry.prior);
+    if (simulate && seed.seed) {
+      await this.chain.readMarket(`seed_route ${route} (simulate)`, (m) => m.seed_route({ route, late: seed.late, total: seed.total }));
+    }
+    const p = pricesBps(seed.seed ? seed : record, await this.margin());
+    return {
+      route,
+      trainid: c.trainid,
+      operator: c.operator,
+      label: labelOf(c),
+      record: { late: record.late, total: record.total },
+      prior: { operator: match.entry.name, by: match.by, late: match.entry.prior.late, total: match.entry.prior.total, lateShare: match.entry.lateShare },
+      seed,
+      priceLateBps: p.late,
+      priceOnTimeBps: p.onTime,
+    };
+  }
+
+  /** Seeds a route with no record from its operator's punctuality, before its first listing. Never blocks the listing. */
+  private async seedRoute(c: Candidate) {
+    try {
+      const plan = await this.planListing(c);
+      if (!plan.seed.seed) return;
+      const { late, total } = plan.seed;
+      const r = await this.chain.writeMarket(`seed_route ${plan.route}`, keypair('admin'), (m) => m.seed_route({ route: plan.route, late, total }));
+      log(`open: seeded ${plan.route} with ${late} late of ${total} from ORR ${plan.prior.operator} (${(plan.prior.lateShare * 100).toFixed(1)}% 5+ min late, matched by ${plan.prior.by}); lists at late ${fmtPrice(plan.priceLateBps)}, on time ${fmtPrice(plan.priceOnTimeBps)}; tx ${r.hash}`);
+    } catch (e) {
+      log(`open: seeding ${routeOf(c)} failed, listing on its record as it is: ${short(e)}`);
+    }
   }
 
   /** Lists what `open` would pick now, without opening anything. */
@@ -225,6 +314,7 @@ export class Keeper {
     const route = routeOf(c);
     const label = labelOf(c);
     const closesAt = c.sta - OPEN_DEFAULTS.closeBeforeSeconds;
+    await this.seedRoute(c);
     // The signed hash is saved before sending, so a keeper stopped mid-send finds this
     // listing by hash on its next run instead of listing the train again.
     const r = await this.chain.writeMarket(
@@ -465,6 +555,25 @@ export class Keeper {
     log('loop: stopped');
   }
 
+  // ----- stats -----
+
+  /** Totals for the current market contract, from chain only. */
+  async stats(): Promise<Stats> {
+    const n = Number(await this.chain.readMarket('market_count', (c) => c.market_count()));
+    const tolerance = BigInt((await this.chain.readOracle('config', (o) => o.config())).tolerance);
+    const markets = [];
+    const events = new Map<string, StatsEvent>();
+    for (let i = 0; i < n; i++) {
+      const m = await this.chain.readMarket(`market ${i}`, (c) => c.market({ market: BigInt(i) }));
+      markets.push({ event: m.event, status: m.status, staked: BigInt(m.staked), outcome: m.outcome });
+      const hex = Buffer.from(m.event).toString('hex');
+      if (events.has(hex)) continue;
+      const ev = await this.chain.readOracle('event', (o) => o.event({ event: Buffer.from(m.event) }));
+      events.set(hex, { status: ev.status, refusals: Number(ev.refusals), reads: readsOf(ev.reads).map(([k, r]) => [k, { value: BigInt(r.value), observed_at: BigInt(r.observed_at) }]) });
+    }
+    return aggregateStats({ market: this.chain.dep.market, oracle: this.chain.dep.eventOracle, tolerance, markets, events });
+  }
+
   status() {
     const rows = Object.values(this.state.markets).sort((a, b) => a.market - b.market);
     for (const m of rows) {
@@ -473,6 +582,13 @@ export class Keeper {
     }
     if (!rows.length) process.stdout.write('no train markets recorded\n');
   }
+}
+
+export function describePlan(p: ListingPlan): string {
+  const seed = p.seed.seed
+    ? `seed ${p.route} with ${p.seed.late} late of ${p.seed.total} from ORR ${p.prior.operator} (${(p.prior.lateShare * 100).toFixed(1)}% 5+ min late, matched by ${p.prior.by})`
+    : `not seed ${p.route}: ${p.seed.reason}`;
+  return `${seed}, then list "${p.label}" ${p.trainid} ${p.operator} at late ${fmtPrice(p.priceLateBps)}, on time ${fmtPrice(p.priceOnTimeBps)}`;
 }
 
 function shuffle<T>(xs: T[]): T[] {

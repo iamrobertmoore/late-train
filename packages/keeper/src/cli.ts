@@ -4,13 +4,16 @@ import { parseArgs } from 'node:util';
 import { Chain, short } from './chain.ts';
 import { OPEN_DEFAULTS, loadDeployment, statePath } from './config.ts';
 import { Keeper } from './keeper.ts';
-import { log } from './log.ts';
+import { log, logOut } from './log.ts';
 import { parseUsdc } from './pick.ts';
 import { emptyState, loadState } from './state.ts';
+import { formatStats } from './stats.ts';
 
 const USAGE = `usage: pnpm keeper <command> [options]
 
-  open                 open markets on trains due 10 to 40 min from now (up to --max taking stakes)
+  open                 open markets on trains due 10 to 40 min from now (up to --max taking stakes);
+                       a route with no record is first seeded from its operator's ORR punctuality
+  open --dry-run       print what open would seed and list, and at what prices; sends nothing
   report --as a|b      report arrivals: a reads only the marketplace, b only the relay
   settle               settle every market whose oracle outcome is final; refund any with no outcome 6 h after closing
   tick                 open, report a, report b, settle, once
@@ -18,6 +21,7 @@ const USAGE = `usage: pnpm keeper <command> [options]
   scan                 show the trains open would pick now, without opening
   rebuild              rebuild the local state file from chain
   status               list the markets in the state file
+  stats [--json]       totals for the market contract, from chain
   back <market> <late|on-time> <usdc> [--identity treasury]
                        stake on a market (testnet USDC)
 
@@ -35,6 +39,8 @@ async function main() {
       min: { type: 'string' },
       'max-minutes': { type: 'string' },
       identity: { type: 'string' },
+      'dry-run': { type: 'boolean' },
+      json: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -44,6 +50,16 @@ async function main() {
     return;
   }
   const dep = loadDeployment();
+  if (cmd === 'stats') {
+    // From chain only: no state file is read or written.
+    if (values.json) logOut.stream = process.stderr;
+    const k = new Keeper(new Chain(dep), emptyState(dep.eventOracle, dep.market), '', { dryRun: true });
+    const s = await k.stats();
+    process.stdout.write(`${values.json ? JSON.stringify(s, null, 2) : formatStats(s)}\n`);
+    return;
+  }
+  const dryRun = !!values['dry-run'];
+  if (dryRun && cmd !== 'open') throw new Error('--dry-run is for open only');
   const path = statePath();
   const existing = loadState(path, dep.eventOracle, dep.market);
   const state = existing ?? emptyState(dep.eventOracle, dep.market);
@@ -51,9 +67,10 @@ async function main() {
     stations: values.stations?.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean),
     minMinutes: values.min ? Number(values.min) : undefined,
     maxMinutes: values['max-minutes'] ? Number(values['max-minutes']) : undefined,
+    dryRun,
   });
   if (!existing && cmd !== 'rebuild') {
-    log(`no state file at ${path}; rebuilding from chain first`);
+    log(`no state file at ${path}; rebuilding from chain first${dryRun ? ' (in memory only)' : ''}`);
     await keeper.rebuild();
   }
   const max = values.max ? Number(values.max) : OPEN_DEFAULTS.max;
