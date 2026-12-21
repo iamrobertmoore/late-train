@@ -8,16 +8,15 @@ Late Train is an event market on Stellar testnet. Its oracle settles each market
 
 ## Status
 
-Day one of the build (21 Dec 2026). What exists today:
+Day one of the build (21 Dec 2026). What runs today:
 
-- A Soroban workspace with a `hello` contract, deployed to testnet as a toolchain check.
-- A web page that calls it through generated TypeScript bindings.
-- An `escrow` contract that holds testnet USDC and pays it out, as a check before the market contracts.
-- The guarded oracle: an `event-oracle` contract and an `event-oracle-interface` crate other contracts can build on (below).
-- The `market` contract, with a pool as the counterparty to every stake (below). One check market has gone from stake to payout on testnet.
-- Tests and CI.
+- The guarded oracle: an `event-oracle` contract and an `event-oracle-interface` crate other contracts can build on (below), with `arrival-escrow` as a worked example.
+- The `market` contract, with a pool as the counterparty to every stake (below). A check market has gone from stake to payout on testnet.
+- The site (`web/`): a departure board of open markets read live from testnet, a market page with the oracle's reads, and a pool page. A throwaway test account can back a train and add liquidity.
+- Agent access (`packages/mcp`, `packages/oracle-api`): an MCP server for the market, and an oracle read API paid per call over x402 (below).
+- Tests and CI. Toolchain checks (`hello`, `escrow`) from the first hour are kept.
 
-Next: the rail feed client, the oracle writers and market opener on a schedule, and the site. This README says only what runs.
+Next: the oracle writers and market opener on a schedule, and passkey sign-in. This README says only what runs.
 
 ## The oracle
 
@@ -36,16 +35,22 @@ The interface follows the shape of SEP-40 (`outcome(event) -> Option<EventData>`
 - **Liquidity.** Providers deposit for shares and withdraw at the pool's value. Anything an open market could still owe stays in the pool.
 - **Settlement.** `settle` reads the oracle through the interface crate only, and pays every winner in the same call. A cancelled train refunds every stake. A full market (50 positions) settles in one transaction; a test measures it against testnet's limits.
 
+## For agents
+
+`packages/mcp` is an MCP server (stdio). An agent can list markets, read one market with each reporter's read and the refusals logged on chain, read the pool, get the prices a route would list at, and back a market. `back` runs on testnet only, signs with a key the operator supplies, and caps a stake at 1 USDC.
+
+`packages/oracle-api` answers "did this train run late?" from the oracle contract, for 0.01 testnet USDC a call, paid over x402. A bad request or an unknown event is never charged. Each package README shows how to run it.
+
 ## How to run
 
-Needs Node 22+, pnpm, and Rust with the `wasm32v1-none` target. No environment variables yet.
+Needs Node 22+, pnpm, and Rust with the `wasm32v1-none` target. The site needs no environment variables to read the board.
 
 ```sh
 pnpm install
 pnpm dev
 ```
 
-Then open http://localhost:5173 and press "Call contract". Contract tests: `cargo test`.
+Then open http://localhost:5173. Contract tests: `cargo test`. Everything else: `pnpm test`.
 
 ## On-chain evidence (testnet)
 
@@ -70,6 +75,7 @@ Then open http://localhost:5173 and press "Call contract". Contract tests: `carg
 | `arrival-escrow` (example oracle consumer) | `CBZ3B2Z5XINTNRHCEZZF7KLV3PYPUXVQKTIVLFTIV6KFYJPD77UMPDXC` |
 | Escrow: 0.1 USDC locked on a check event | [`69b82e6d...6beb0`](https://stellar.expert/explorer/testnet/tx/69b82e6d1314748215e9d265e724712610e2528ec373bd09ca4f28200cf6beb0) |
 | Escrow: released to the recipient (240 s and 250 s, within 600 s) | [`3a778c07...99e2`](https://stellar.expert/explorer/testnet/tx/3a778c0789aee4cf7c7e99bdfc2da31b23d85bf639515c1898f1b4a0544099e2) |
+| x402: an agent pays 0.01 USDC for one oracle read | [`f6963461...9909`](https://stellar.expert/explorer/testnet/tx/f696346135d63542453e559c4c13e734b2017573383196d8de84a6622f209909) |
 | First `hello` invoke | [`f0f0effa...c364`](https://stellar.expert/explorer/testnet/tx/f0f0effa9fbec1c6a3759dd259ebb75c37f97fdc73566580885d9b6c1e26c364) |
 
 ## What was built during the hackathon
