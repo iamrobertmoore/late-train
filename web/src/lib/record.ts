@@ -18,7 +18,8 @@ export interface RecordMarket {
 
 export interface SettleTx {
   hash: string;
-  at: number;
+  /** Ledger close time, when read from an event; absent for rows from the archive. */
+  at?: number;
 }
 
 export interface RecordInput {

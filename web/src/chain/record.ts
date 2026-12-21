@@ -14,6 +14,7 @@ import type { DealRecord } from "../lib/escrow";
 import type { MarketRecord, OracleRecord } from "../lib/model";
 import { aggregateRecord, type ContractTag, type RecordMarket, type RecordSummary, type SettleTx } from "../lib/record";
 import { escrow, eventBytes, toDealRecord } from "./escrow";
+import archive from "./settle-archive.json";
 import { oracle, readOracleConfig, toMarketRecord, toOracleRecord } from "./reads";
 
 const server = new rpc.Server(TESTNET.rpcUrl);
@@ -63,7 +64,8 @@ export interface RecordData {
 const markets = new Map<string, RecordMarket>();
 const events = new Map<string, OracleRecord>();
 const deals = new Map<number, DealRecord>();
-const settleTx = new Map<string, SettleTx>();
+// Settle transactions the keeper recorded, for rows older than the RPC's event window. Live events override them.
+const settleTx = new Map<string, SettleTx>(Object.entries(archive as Record<string, string>).map(([k, hash]) => [k, { hash }]));
 let tolerance: number | undefined;
 let cursor: string | undefined;
 let eventsFrom: number | undefined;
