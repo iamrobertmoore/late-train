@@ -1,6 +1,35 @@
+import deployment from "../../deployments/testnet.json";
+
 export const TESTNET = {
-  rpcUrl: "https://soroban-testnet.stellar.org",
-  networkPassphrase: "Test SDF Network ; September 2015",
+  rpcUrl: deployment.rpcUrl,
+  networkPassphrase: deployment.networkPassphrase,
+};
+
+export const HORIZON_URL = "https://horizon-testnet.stellar.org";
+export const FRIENDBOT_URL = "https://friendbot.stellar.org";
+
+export const CONTRACTS = {
+  market: deployment.market,
+  oracle: deployment.eventOracle,
+  usdc: deployment.usdc,
+};
+
+/** Circle's testnet USDC, the classic asset behind the `usdc` contract. */
+export const USDC_ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
+
+export const REPORTERS: readonly string[] = deployment.reporters;
+
+/** How often the board reads the chain again. */
+export const POLL_MS = 10_000;
+
+/** Testnet USDC has 7 decimals. */
+export const USDC_DECIMALS = 7;
+
+const EXPERT = "https://stellar.expert/explorer/testnet";
+export const expert = {
+  contract: (id: string) => `${EXPERT}/contract/${id}`,
+  tx: (hash: string) => `${EXPERT}/tx/${hash}`,
+  account: (id: string) => `${EXPERT}/account/${id}`,
 };
 
 /** Deployed 21 Dec 2026, tx f0f0effa9fbec1c6a3759dd259ebb75c37f97fdc73566580885d9b6c1e26c364 (first invoke). */
