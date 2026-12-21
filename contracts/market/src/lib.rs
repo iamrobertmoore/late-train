@@ -22,8 +22,8 @@
 //! event bytes per transaction.
 use event_oracle_interface::{EventOracleClient, VOID};
 use soroban_sdk::{
-    contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, token,
-    Address, BytesN, Env, String, Vec,
+    contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, token, Address, BytesN, Env,
+    String, Vec,
 };
 
 const BPS: i128 = 10_000;
@@ -458,7 +458,14 @@ fn worst_case(m: &Market) -> i128 {
 }
 
 fn check_params(env: &Env, p: &Params) {
-    if p.margin_bps < 0 || p.margin_bps > 5_000 || p.cap_bps <= 0 || p.cap_bps > BPS || p.min_stake <= 0 || p.max_positions == 0 || p.max_positions > MAX_POSITIONS {
+    if p.margin_bps < 0
+        || p.margin_bps > 5_000
+        || p.cap_bps <= 0
+        || p.cap_bps > BPS
+        || p.min_stake <= 0
+        || p.max_positions == 0
+        || p.max_positions > MAX_POSITIONS
+    {
         panic_with_error!(env, Error::BadParams);
     }
 }

@@ -46,7 +46,16 @@ pub struct ArrivalEscrow;
 #[contractimpl]
 impl ArrivalEscrow {
     /// Locks `amount` from `sender` until `event` is decided. Returns the deal id.
-    pub fn lock(env: Env, sender: Address, recipient: Address, token: Address, amount: i128, oracle: Address, event: BytesN<32>, max_delay: i128) -> u64 {
+    pub fn lock(
+        env: Env,
+        sender: Address,
+        recipient: Address,
+        token: Address,
+        amount: i128,
+        oracle: Address,
+        event: BytesN<32>,
+        max_delay: i128,
+    ) -> u64 {
         sender.require_auth();
         if amount <= 0 {
             panic_with_error!(&env, Error::BadAmount);
@@ -62,7 +71,8 @@ impl ArrivalEscrow {
     /// Pays the recipient or refunds the sender, from the oracle's final outcome.
     /// Returns the address that was paid.
     pub fn release(env: Env, id: u64) -> Address {
-        let mut deal: Deal = env.storage().persistent().get(&Key::Deal(id)).unwrap_or_else(|| panic_with_error!(&env, Error::Unknown));
+        let mut deal: Deal =
+            env.storage().persistent().get(&Key::Deal(id)).unwrap_or_else(|| panic_with_error!(&env, Error::Unknown));
         if deal.released {
             panic_with_error!(&env, Error::Released);
         }

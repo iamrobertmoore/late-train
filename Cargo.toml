@@ -21,3 +21,10 @@ lto = true
 [profile.release-with-logs]
 inherits = "release"
 debug-assertions = true
+
+[workspace.lints.clippy]
+# Clippy would pass `env.current_contract_address()` by value instead of by reference.
+# That changes the compiled wasm, and the deployed contracts were built from the code as
+# written, so `scripts/verify-deployed.sh` could no longer show they match. Allowed until
+# the next redeploy.
+needless_borrows_for_generic_args = "allow"

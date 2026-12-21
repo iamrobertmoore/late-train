@@ -23,7 +23,8 @@ fn setup() -> S {
     let admin = Address::generate(&env);
     let a = Address::generate(&env);
     let b = Address::generate(&env);
-    let oracle_id = env.register(EventOracle, (admin, vec![&env, a.clone(), b.clone()], Config { max_age: 120, tolerance: 60 }));
+    let oracle_id =
+        env.register(EventOracle, (admin, vec![&env, a.clone(), b.clone()], Config { max_age: 120, tolerance: 60 }));
     let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
     let sender = Address::generate(&env);
     token::StellarAssetClient::new(&env, &sac.address()).mint(&sender, &1_000);

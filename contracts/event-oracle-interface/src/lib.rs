@@ -36,9 +36,7 @@ pub fn event_id(env: &Env, subject: &String) -> BytesN<32> {
     let n = subject.len() as usize;
     assert!(n <= buf.len(), "subject too long");
     subject.copy_into_slice(&mut buf[..n]);
-    env.crypto()
-        .sha256(&soroban_sdk::Bytes::from_slice(env, &buf[..n]))
-        .into()
+    env.crypto().sha256(&soroban_sdk::Bytes::from_slice(env, &buf[..n])).into()
 }
 
 #[contractclient(name = "EventOracleClient")]
