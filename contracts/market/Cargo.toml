@@ -1,0 +1,18 @@
+[package]
+name = "market"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Event markets backed by a liquidity pool, settled from a guarded event oracle."
+
+[lib]
+crate-type = ["lib", "cdylib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+event-oracle-interface = { path = "../event-oracle-interface" }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+event-oracle = { path = "../event-oracle" }
