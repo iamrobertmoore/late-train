@@ -1,0 +1,28 @@
+{
+  "name": "late-train-oracle-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Paid HTTP API over the Late Train oracle: x402 on Stellar testnet",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "test": "vitest run",
+    "pay": "node dist/pay.js"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "^16.0.1",
+    "@x402/core": "~2.34.0",
+    "@x402/express": "~2.34.0",
+    "@x402/fetch": "~2.34.0",
+    "@x402/stellar": "~2.34.0",
+    "event-oracle-client": "workspace:*",
+    "express": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.2",
+    "vitest": "^3.2.0"
+  }
+}
