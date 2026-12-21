@@ -23,6 +23,8 @@ Not yet: a public deployment. This README says only what runs.
 
 `contracts/event-oracle` writes an outcome only when every reporter has a fresh read in and the reads agree. Each reporter reads its own source. A read that is stale, from the future or from before the event is refused, and the refusal is recorded on chain. When reads disagree, all of them are cleared and the event stays open for the next round. An event can ask for a dispute window; until it passes, consumers see nothing.
 
+Who reports today: two reporters, each with its own key, run by the keeper on one machine operated by the builder. Reporter A reads the Rail Data Marketplace (National Rail's Darwin feed, under the builder's own licence); reporter B reads a public relay of the same Darwin data. So the two reads come from separate services, not separate operators, and on 21 Dec they agreed to the second on every train. The contract takes 2 to 8 reporters, and `set_reporters` lets independent operators join without a redeploy.
+
 Other contracts depend only on `contracts/event-oracle-interface`. `contracts/arrival-escrow` is a worked example: a sender locks tokens for someone ("pay the courier if the 14:04 arrives within 10 minutes") and `release` pays them or refunds the sender from the oracle's final outcome. It is about 100 lines and imports nothing from the oracle itself.
 
 The interface follows the shape of SEP-40 (`outcome(event) -> Option<EventData>`, `decimals()`). A train's arrival is not a price, so the 2026 price oracles do not fit. The interface keeps the same read-and-check-staleness style instead.
