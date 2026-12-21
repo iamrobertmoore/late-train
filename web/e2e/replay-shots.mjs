@@ -36,17 +36,17 @@ async function shot(name, hash, { settle = 1800, pause = true } = {}) {
 for (const [w, h] of [[1440, 900], [390, 844]]) {
   await page.setViewport({ width: w, height: h });
   const size = `${w}x${h}`;
-  await shot(`board-1612-${size}`, "#/replay?at=16:12&speed=20");
-  await shot(`board-late-${size}`, "#/replay?at=16:20:15&speed=1", { settle: 4000 });
-  await shot(`market-${size}`, "#/replay/market/2?at=16:20:30&speed=1", { settle: 800 });
-  await shot(`end-${size}`, "#/replay?at=16:37&speed=20", { settle: 800, pause: false });
+  await shot(`board-1825-${size}`, "#/replay?at=18:25&speed=20");
+  await shot(`board-late-${size}`, "#/replay?at=18:02:50&speed=1", { settle: 4000 });
+  await shot(`market-${size}`, "#/replay/market/37?at=18:03:10&speed=1", { settle: 800 });
+  await shot(`end-${size}`, "#/replay?at=18:57&speed=20", { settle: 800, pause: false });
 }
 
 // Reduced motion: rows change state with no write-in.
 await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
 await page.setViewport({ width: 1440, height: 900 });
 await page.goto("about:blank");
-await page.goto(`${BASE}/#/replay?at=16:20:15&speed=1`, { waitUntil: "domcontentloaded" });
+await page.goto(`${BASE}/#/replay?at=18:02:50&speed=1`, { waitUntil: "domcontentloaded" });
 await page.waitForSelector(".replay__ctl");
 await wait(3500);
 const anim = await page.$$eval(".paid__line", (els) => els.map((e) => getComputedStyle(e).animationName));

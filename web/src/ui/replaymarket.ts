@@ -25,6 +25,19 @@ function statusBlock(r: Row, rm: ReplayMarket, t: number): Html {
   return html`<div class="result result--closed"><b>Stakes closed at ${hhmm(rm.closesAt)}</b><p>${waiting}</p></div>`;
 }
 
+/** A pay-on-arrival deal on this train: waiting while it runs, then paid or refunded at its recorded release. */
+function dealBlock(rm: ReplayMarket, t: number): Html {
+  const deals = (REPLAY.deals ?? []).filter((d) => d.market === rm.id);
+  return html`${deals.map((d) => {
+    const limit = d.maxDelay % 60 === 0 ? `${d.maxDelay / 60} minutes` : `${d.maxDelay} seconds`;
+    if (t < d.releasedAt) {
+      return html`<div class="result result--closed"><b>Pay on arrival: ${usd(BigInt(d.amount))} held</b><p>Deal ${d.id} pays the recipient if this train arrives within ${limit} of its timetable, and refunds the payer if not.</p></div>`;
+    }
+    const paid = d.payee === "recipient";
+    return html`<div class="result${paid ? " result--paid" : ""}"><b>${paid ? "Paid" : "Refunded"} on arrival: ${usd(BigInt(d.amount))}</b><p>Deal ${d.id} ${paid ? "paid the recipient" : "refunded the payer"} at ${hhmmss(d.releasedAt)}: the train ${paid ? "arrived" : "did not arrive"} within ${limit} of its timetable. ${txLink(d.releaseTx, `Release tx ${shortId(d.releaseTx)}`)}</p></div>`;
+  })}`;
+}
+
 function oracleTable(rm: ReplayMarket, t: number): Html {
   const ev = oracleAt(rm, t);
   const p = oraclePanel(ev, REPLAY.reporters, REPLAY.cfg, t);
@@ -56,7 +69,7 @@ function chainPanel(rm: ReplayMarket, m: MarketRecord, t: number): Html {
     <div><dt>Price, on time</dt><dd>${priceExact(m.priceOn)}</dd></div>
     <div><dt>Late means</dt><dd>${m.lateAfter / 60} minutes or more after the timetable</dd></div>
     <div><dt>Route record</dt><dd>${rm.route}</dd></div>
-    <div><dt>Market contract, day one</dt><dd>${contractLink(REPLAY.market)}</dd></div>
+    <div><dt>Market contract</dt><dd>${contractLink(REPLAY.market)}</dd></div>
     <div><dt>Oracle contract</dt><dd>${contractLink(REPLAY.oracle)}</dd></div>
     ${rm.openTx ? html`<div><dt>Oracle event opened</dt><dd>${txLink(rm.openTx, shortId(rm.openTx))}</dd></div>` : ""}
     <div><dt>Listed</dt><dd>${txLink(rm.listTx, `${shortId(rm.listTx)}, ${hhmmss(rm.listedAt)}`)}</dd></div>
@@ -75,6 +88,7 @@ export function mountReplayMarket(main: HTMLElement, id: number): View {
         <div class="panel__body">
           <div data-region="plates"></div>
           <div data-region="stake"></div>
+          <div data-region="deal"></div>
           <div data-region="oracle"></div>
         </div>
       </section>
@@ -122,6 +136,7 @@ export function mountReplayMarket(main: HTMLElement, id: number): View {
     );
     patch(region("plates"), plates(row, m));
     patch(region("stake"), statusBlock(row, rm, t));
+    patch(region("deal"), dealBlock(rm, t));
     patch(region("oracle"), oracleTable(rm, t));
     patch(region("chain"), chainPanel(rm, m, t));
     patch(region("positions"), positionsTable(m, indexAt(REPLAY, t), t >= rm.closesAt ? "No one backed this train." : "No one has backed this train yet."));

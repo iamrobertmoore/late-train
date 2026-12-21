@@ -6,6 +6,7 @@
 /* Hallmark · edit (lane passkey, 21 Dec): passkey first in the account cell, test account second; board folds origin (to 82rem) and expected (to 60rem) under the destination so both price columns fit from 360 to 1600 · sloplint --render: 0 FAIL in app.css, 49b at 320px answered (station names wrap below the supported range) */
 /* Hallmark · edit (lane replay, 21 Dec): the replay bar grows controls (play, 1x 20x 60x, recorded time) in the same ink tab and paper strip; replayed prices are plain amber text, never a button; watched-only rows reuse the on-time row · no new colour, face or motion · sloplint --render on #/replay: 0 FAIL; 49b at 320px answered as before; F4 dismissed (the pressed speed is a toggle state in the board's ink, like the current nav cell, not a second primary) */
 /* Hallmark · edit (lane escrow, 21 Dec): Pay on arrival (#/pay, #/pay/:id) in the market page's split panels; the train picker is a column of board rows (amber time on ink when picked), fields and buttons are the stake form's, deal states reuse .result (amber when it pays) · no new colour, face or motion */
+/* Hallmark · edit (lane record, 21 Dec): the record (#/record) is the pool's plates twice over, then the board plate as a table of every settled train beside two paper panels; the board carries one paper strip that links it, the pay-link strip's look; a fourth nav cell, so phone cells pad 12px (8px under 360) · no new colour, face or motion · sloplint --render on #/record: 0 FAIL; 49b at 320px answered as before (station names wrap below the supported range) */
 /* Hallmark · waive 64 · Chivo Mono is the material of the whole Wayfind board page, labels included · the departure board face sets every glyph here */
 @import url("./tokens.css");
 @import url("./base.css");
@@ -325,7 +326,7 @@ h1[tabindex="-1"]:focus { outline: none; }
   .data { display: block; overflow-x: auto; }
   .bar .container { padding-block: 0; row-gap: 0; }
   .nav-left { width: 100%; justify-content: space-between; }
-  .cells a { padding: 0 var(--space-md); min-height: 56px; }
+  .cells a { padding: 0 var(--space-sm); min-height: 56px; }
   .cells li:last-child a { border-right: 0; }
   .account { width: calc(100% + 2 * var(--gutter)); margin-inline: calc(var(--gutter) * -1); padding: var(--space-xs) var(--gutter); border-top: var(--rule-bar) solid var(--color-ink); justify-content: space-between; }
   .plates:not(.plates--wide) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -382,3 +383,34 @@ h1[tabindex="-1"]:focus { outline: none; }
   .mark__word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .mark { padding-right: var(--space-sm); }
 }
+
+/* the record: plates, the settled trains on the board plate, the checks beside it */
+[data-region="plates"] { display: grid; gap: 0; padding-bottom: var(--space-md); }
+.plates--second { border-top: 0; }
+.plates--second b { font-size: var(--text-xl); }
+.split--even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+@media (max-width: 60rem) { .split--even { grid-template-columns: minmax(0, 1fr); } }
+.board--record { --row-h: 48px; --text-board: 1.3rem; }
+.board--record td.to { white-space: normal; }
+.btn--board { border-color: var(--color-ink-muted); color: var(--color-paper); margin-right: var(--space-sm); }
+.btn--board:hover { background: var(--color-ink-3); }
+.btn--board:focus-visible { outline-color: var(--color-accent-2); }
+.board--record a { color: var(--color-paper); }
+.board--record a:focus-visible { outline: 2px solid var(--color-accent-2); outline-offset: 2px; }
+.board .rec__out { font-weight: 500; }
+.board .rec__result { font-size: var(--text-sm); }
+.board .rec__tx { text-align: right; font-size: var(--text-sm); }
+.board .rec__tx .tag { color: var(--color-ink-muted); }
+.record-strip { margin-bottom: var(--space-md); font-size: var(--text-sm); color: var(--color-ink-2); padding: var(--space-sm) var(--space-md); border: var(--rule-hair) solid var(--color-rule); }
+.record-strip a { font-weight: 800; color: var(--color-accent); }
+.record-strip a:hover { color: var(--color-ink); }
+.record-strip a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+@media (max-width: 40rem) {
+  .board--record tbody tr { grid-template-columns: 4.6rem minmax(0, 1fr); grid-template-areas: "due to" "due out" "due res" "due tx"; }
+  .board--record tbody .from { display: none; }
+  .board--record tbody .rec__out { grid-area: out; }
+  .board--record tbody .rec__result { grid-area: res; }
+  .board--record tbody .rec__tx { grid-area: tx; text-align: left; }
+}
+.panel__body > [data-region="deal"]:empty { display: none; }
+@media (max-width: 22.5rem) { .cells a { padding: 0 var(--space-xs); font-size: var(--text-xs); } }

@@ -10,6 +10,8 @@ export const FRIENDBOT_URL = "https://friendbot.stellar.org";
 
 export const CONTRACTS = {
   market: deployment.market,
+  /** The day-one market contract, which settled the trains of 21 Dec before v2 took over. */
+  marketV1: deployment.marketV1,
   oracle: deployment.eventOracle,
   usdc: deployment.usdc,
   escrow: deployment.arrivalEscrow,

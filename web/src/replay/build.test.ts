@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildReplay, darwinTime, replayTitle, watchPoints, type ChainSnapshot, type Poll } from "./build";
+import { buildReplay, darwinTime, replayTitle, watchPoints, type ChainSnapshot, type Poll, type Recording } from "./build";
 
 const H = (n: number) => n.toString(16).padStart(64, "0");
 const EV = "ab".repeat(32);
@@ -75,6 +75,61 @@ describe("building the replay", () => {
     const text = JSON.stringify(buildReplay({ recordedOn: "2026-12-21", chain: chain() }));
     expect(text).not.toMatch(/\bS[A-Z2-7]{55}\b/);
     expect(text).not.toMatch(/secret|apikey|x-apikey/i);
+  });
+
+  it("keeps one stretch of the evening when given a window, and says why the rest are left out", () => {
+    const inside = buildReplay({ recordedOn: "2026-12-21", chain: chain(), window: { from: T0, to: T0 + 1300 } });
+    expect(inside.markets.map((m) => m.id)).toEqual([1]);
+    const c = chain();
+    c.markets["3"] = { ...c.markets["1"]!, label: "16:12 Wolverhampton from Birmingham New Street" };
+    c.marketLog.push(
+      { at: iso(T0 + 50), ledger: 6, tx: H(5), topic: ["listed", "3"], value: {} },
+      { at: iso(T0 + 1250), ledger: 7, tx: H(6), topic: ["settled", "3"], value: { outcome: "535", pool_result: "0", status: ["SettledLate"] } },
+    );
+    const later = buildReplay({ recordedOn: "2026-12-21", chain: c, window: { from: T0 + 10, to: T0 + 9999 } });
+    expect(later.markets.map((m) => m.id)).toEqual([3]);
+    expect(later.left).toContainEqual({ id: 1, why: "outside the replayed stretch of the evening" });
+    expect(() => buildReplay({ recordedOn: "2026-12-21", chain: chain(), window: { from: T0, to: T0 + 1000 } })).toThrow(/no settled markets/);
+  });
+
+  it("opens on the first listing with no lead-in, so the board is never empty", () => {
+    const r = buildReplay({ recordedOn: "2026-12-21", chain: chain(), leadIn: 0 });
+    expect(r.start).toBe(T0 + 5);
+  });
+
+  it("carries a deal on a replayed train once released, with who the outcome paid", () => {
+    const c = chain();
+    c.deals = {
+      "3": { amount: "1000000", event: EV, max_delay: "600", released: true },
+      "4": { amount: "2000000", event: EV, max_delay: "300", released: true },
+      "5": { amount: "2000000", event: "cd".repeat(32), max_delay: "600", released: true },
+    };
+    const releases = [
+      { deal: 3, at: T0 + 1300, tx: H(20) },
+      { deal: 4, at: T0 + 1310, tx: H(21) },
+      { deal: 5, at: T0 + 1320, tx: H(22) },
+    ];
+    const r = buildReplay({ recordedOn: "2026-12-21", chain: c, releases });
+    // 535 s late: inside 600 s pays the recipient, past 300 s refunds the payer; deal 5 is on no replayed train.
+    expect(r.deals).toEqual([
+      { id: 3, market: 1, amount: 1000000, maxDelay: 600, payee: "recipient", releasedAt: T0 + 1300, releaseTx: H(20) },
+      { id: 4, market: 1, amount: 2000000, maxDelay: 300, payee: "sender", releasedAt: T0 + 1310, releaseTx: H(21) },
+    ]);
+    expect(r.end).toBeGreaterThanOrEqual(T0 + 1310 + 90);
+    expect(buildReplay({ recordedOn: "2026-12-21", chain: c }).deals).toBeUndefined();
+  });
+
+  it("leaves out a recorded train that arrived before the replay starts", () => {
+    const rec = (rid: string, ata: string, polled: string): Recording => ({
+      meta: { rid, headcode: "2U40", operator: "SE", origin: "VIC", destination: "GRV", std: "2026-12-21T15:03:00", sta: ata },
+      polls: [{ ts: polled, source: "rdm-board", parsed: { found: true, ata } }],
+    });
+    const r = buildReplay({
+      recordedOn: "2026-12-21",
+      chain: chain(),
+      recordings: [rec("1", "2026-12-21T15:30:00", "2026-12-21T15:31:00Z"), rec("2", "2026-12-21T16:10:00", "2026-12-21T16:11:00Z")],
+    });
+    expect(r.watched.map((w) => w.rid)).toEqual(["2"]);
   });
 
   it("refuses an evening with nothing settled", () => {

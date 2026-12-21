@@ -1,18 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { boardRows, toRow } from "../lib/model";
 import { replayPanel } from "../ui/replaybar";
+import deployment from "../../../deployments/testnet.json";
 import data from "./2026-12-21.json";
 import { advance, DEFAULT_SPEED, moments, parseAt, runtime, snapshotAt, SPEEDS, watchedAt } from "./timeline";
-import type { ReplayData } from "./types";
+import type { ReplayData, ReplayWatched } from "./types";
 
 const REPLAY = data as ReplayData;
 const at = (hhmmss: string) => parseAt(REPLAY, hhmmss)!;
 
 describe("the recorded evening", () => {
-  it("holds real settled trains from the day-one contract and the three recorded journeys", () => {
-    expect(REPLAY.market).toBe("CB3UFFLOOYUNLLBOVWPAP6VEBDOKZDKBBM34BZPYMY75NX6B674N3OI3");
-    expect(REPLAY.markets.length).toBeGreaterThanOrEqual(16);
-    expect(REPLAY.watched.map((w) => w.headcode).sort()).toEqual(["1R79", "1W80", "2U40"]);
+  it("holds real settled trains from market v2, priced from each route's record, with real stakes and a paid deal", () => {
+    expect(REPLAY.market).toBe(deployment.market);
+    expect(REPLAY.markets.length).toBeGreaterThanOrEqual(30);
+    // Prices come from each route's seeded record, so they differ from row to row.
+    expect(new Set(REPLAY.markets.map((m) => m.priceLate)).size).toBeGreaterThanOrEqual(8);
+    expect(REPLAY.markets.some((m) => m.priceLate !== 5250)).toBe(true);
+    expect(REPLAY.markets.flatMap((m) => m.backs).length).toBeGreaterThanOrEqual(4);
+    expect(REPLAY.markets.some((m) => m.status === "SettledLate")).toBe(true);
+    expect(REPLAY.markets.some((m) => m.status === "SettledOnTime")).toBe(true);
+    const deal = REPLAY.deals?.[0];
+    expect(deal).toMatchObject({ payee: "recipient", releaseTx: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    const dm = REPLAY.markets.find((m) => m.id === deal!.market)!;
+    expect(deal!.releasedAt).toBeGreaterThanOrEqual(dm.settledAt);
+    expect(deal!.releasedAt).toBeLessThanOrEqual(REPLAY.end);
+    // About an hour and a quarter of one evening, not the whole of it.
+    expect((REPLAY.end - REPLAY.start) / 60).toBeGreaterThanOrEqual(60);
+    expect((REPLAY.end - REPLAY.start) / 60).toBeLessThanOrEqual(90);
     for (const m of REPLAY.markets) {
       expect(m.listTx).toMatch(/^[0-9a-f]{64}$/);
       expect(m.settleTx).toMatch(/^[0-9a-f]{64}$/);
@@ -49,14 +63,16 @@ describe("the clock", () => {
     const end = advance(c, 10 * 60 * 1000, REPLAY.end);
     expect(end).toEqual({ t: REPLAY.end, speed: 20, paused: true });
     expect(SPEEDS).toEqual([1, 20, 60]);
-    // About two and a half minutes at the default speed: short enough to watch whole.
+    // About four minutes at the default speed: short enough to watch whole.
     expect(runtime(REPLAY, DEFAULT_SPEED)).toBeGreaterThan(90);
-    expect(runtime(REPLAY, DEFAULT_SPEED)).toBeLessThan(240);
+    expect(runtime(REPLAY, DEFAULT_SPEED)).toBeLessThanOrEqual(270);
   });
 
   it("reads a start time from the URL, clamped to the replay", () => {
-    expect(at("16:05")).toBe(REPLAY.start + 15 * 60);
-    expect(at("1610")).toBe(REPLAY.start + 20 * 60);
+    const day = Math.floor(REPLAY.start / 86400) * 86400;
+    expect(at("18:05")).toBe(day + 18 * 3600 + 5 * 60);
+    expect(at("1810")).toBe(day + 18 * 3600 + 10 * 60);
+    expect(at("18:10:30")).toBe(day + 18 * 3600 + 10 * 60 + 30);
     expect(at("09:00")).toBe(REPLAY.start);
     expect(at("23:59")).toBe(REPLAY.end);
     expect(parseAt(REPLAY, "soon")).toBeUndefined();
@@ -68,7 +84,7 @@ describe("what the board shows at a moment", () => {
     const first = REPLAY.markets[0]!;
     expect(snapshotAt(REPLAY, first.listedAt - 1).markets.has(first.id)).toBe(false);
     expect(snapshotAt(REPLAY, first.listedAt).markets.has(first.id)).toBe(true);
-    expect(snapshotAt(REPLAY, REPLAY.start).markets.size).toBe(0);
+    expect(snapshotAt(REPLAY, REPLAY.start - 1).markets.size).toBe(0);
     expect(snapshotAt(REPLAY, REPLAY.end).markets.size).toBe(REPLAY.markets.length);
   });
 
@@ -110,16 +126,25 @@ describe("what the board shows at a moment", () => {
   });
 
   it("moves the expected time of a recorded train with each read", () => {
-    const w = REPLAY.watched.find((x) => x.headcode === "2U40")!;
-    expect(w.points.length).toBeGreaterThan(5);
+    const sta = REPLAY.start + 600;
+    const w: ReplayWatched = {
+      rid: "202612217427469", headcode: "2U40", operator: "Southeastern", fromCrs: "VIC", toCrs: "GRV", from: "London Victoria", to: "Gravesend",
+      std: sta - 3900, sta, agree: true, reads: 9,
+      points: [
+        { at: REPLAY.start - 60, eta: sta + 120 },
+        { at: REPLAY.start + 120, eta: sta + 300 },
+        { at: REPLAY.start + 300, eta: sta + 480 },
+        { at: sta + 600, ata: sta + 559 },
+      ],
+    };
     const texts = new Set(w.points.map((p) => watchedAt(w, p.at)!.expected.text));
     expect(texts.size).toBeGreaterThan(2);
-    const last = w.points[w.points.length - 1]!;
-    const arrived = watchedAt(w, last.at)!;
+    const arrived = watchedAt(w, sta + 600)!;
     expect(arrived.arrived).toBe(true);
     expect(arrived.lateBy).toBe(9 * 60 + 19);
-    expect(arrived.expected).toEqual({ text: "Arr 16:17", tone: "late" });
+    expect(arrived.expected.tone).toBe("late");
     expect(watchedAt(w, REPLAY.start)).toBeDefined();
+    expect(watchedAt(w, REPLAY.start - 61)).toBeUndefined();
   });
 
   it("always has something on the board while the replay runs", () => {

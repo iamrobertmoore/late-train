@@ -33,7 +33,7 @@ export function runtime(data: Pick<ReplayData, "start" | "end">, speed: number):
   return (data.end - data.start) / speed;
 }
 
-/** "16:05" or "16:05:30" UK time on the recorded day, clamped to the replay. */
+/** "18:05" or "18:05:30" UK time on the recorded day, clamped to the replay. */
 export function parseAt(data: Pick<ReplayData, "start" | "end">, text: string | null | undefined): number | undefined {
   const m = /^([01]\d|2[0-3]):?([0-5]\d)(?::?([0-5]\d))?$/.exec(text ?? "");
   if (!m) return undefined;
