@@ -1,42 +1,69 @@
-/** The home screen: one departure board, a price cell per row, settled rows written in. */
-import { hhmm, hhmmss, priceExact, shortId } from "../lib/format";
+/**
+ * The home screen: one departure board, a price cell per row, settled rows written in.
+ * With no live train listed (or on Christmas Day, or at #/replay) the same board plays back a recorded
+ * evening, labelled as a replay on every frame, with the clock on the recorded time and no price to press.
+ */
+import { delay, hhmm, hhmmss, londonDate, priceExact, shortId } from "../lib/format";
 import { boardRows, nextListingHint, toRow, type Row } from "../lib/model";
+import * as player from "../replay/player";
+import { snapshotAt, type WatchedRow } from "../replay/timeline";
 import type { State } from "../store";
 import { html, patch, patchKeyed, type Html } from "./dom";
 import { ATTRIBUTION, NOTICE, replayBar, syncLine, trainNames, txLink, type View } from "./parts";
+import { replayLink, syncPanel } from "./replaybar";
 
 /** How many settled rows stay on the board above the open ones. */
 const SETTLED_ON_BOARD = 3;
 const COLS = 6;
+const REPLAY = player.REPLAY;
 
 function lateWords(rows: Row[]): string {
   const secs = rows[0] ? rows[0].lateFrom - rows[0].dueAt : 300;
   return secs % 60 === 0 ? `${secs / 60} minutes` : `${secs} seconds`;
 }
 
-function priceCell(r: Row, side: "late" | "ontime", names: { to: string }): Html {
+function priceCell(r: Row, side: "late" | "ontime", names: { to: string }, replay: boolean): Html {
   const bps = side === "late" ? r.priceLate : r.priceOn;
   const words = side === "late" ? "late" : "on time";
   if (r.state !== "open") return html`<td class="price"><span class="price-off">Closed</span></td>`;
+  if (replay) {
+    return html`<td class="price"><span class="price-rec${side === "late" ? " price-rec--late" : ""}" aria-label="Backing ${words} was priced ${priceExact(bps)} per $1 paid out. Replay: it cannot be backed.">${priceExact(bps)}</span></td>`;
+  }
   return html`<td class="price"><a class="price-btn${side === "late" ? " price-btn--late" : ""}" href="#/market/${r.id}?side=${side}" aria-label="Back the ${hhmm(r.dueAt)} to ${names.to} ${words} at ${priceExact(bps)} per $1 paid out">${priceExact(bps)}</a></td>`;
 }
 
-function tags(r: Row): Html {
-  return html`${r.train.replay ? html` <span class="tag">Replay</span>` : ""}`;
+function tags(r: Row, replay: boolean): Html {
+  return html`${r.train.replay && !replay ? html` <span class="tag">Replay</span>` : ""}`;
 }
 
-function rowMarkup(r: Row, writeIn: boolean): Html {
+function rowMarkup(r: Row, writeIn: boolean, replay = false): Html {
   const names = trainNames(r.train);
+  const href = replay ? `#/replay/market/${r.id}` : `#/market/${r.id}`;
   const head = html`
     <td class="due">${hhmm(r.dueAt)}</td>
-    <td class="to"><a href="#/market/${r.id}">${names.to}</a>${tags(r)}<span class="to__sub" aria-hidden="true"><span class="to__from">${names.from}</span><span class="to__exp exp--${r.expected.tone}">${r.expected.text}</span></span></td>
+    <td class="to"><a href="${href}">${names.to}</a>${tags(r, replay)}<span class="to__sub" aria-hidden="true"><span class="to__from">${names.from}</span><span class="to__exp exp--${r.expected.tone}">${r.expected.text}</span></span></td>
     <td class="from">${names.from}${r.train.headcode ? html` <span class="hc">${r.train.headcode}</span>` : ""}</td>
     <td class="exp exp--${r.expected.tone}">${r.expected.text}</td>`;
   if (r.result) {
     const cls = r.state === "late" ? "paid" : r.state === "void" ? "void" : "ontime";
-    return html`<tr class="row ${cls}" data-id="${r.id}">${head}<td class="price" colspan="2"><div class="paid__line${writeIn ? " write-in" : ""}"><b>${r.result.text}</b><span data-tx></span></div></td></tr>`;
+    return html`<tr class="row ${cls}" data-id="${r.id}" data-href="${href}">${head}<td class="price" colspan="2"><div class="paid__line${writeIn ? " write-in" : ""}"><b>${r.result.text}</b><span data-tx></span></div></td></tr>`;
   }
-  return html`<tr class="row" data-id="${r.id}" data-state="${r.state}">${head}${priceCell(r, "late", names)}${priceCell(r, "ontime", names)}</tr>`;
+  return html`<tr class="row" data-id="${r.id}" data-href="${href}" data-state="${r.state}">${head}${priceCell(r, "late", names, replay)}${priceCell(r, "ontime", names, replay)}</tr>`;
+}
+
+/** A train read minute by minute from two sources on the recorded day. Nothing was listed for it. */
+function watchedMarkup(w: WatchedRow): Html {
+  const t = w.watched;
+  const cell = w.arrived
+    ? html`<div class="paid__line"><b>${w.lateBy !== undefined ? delay(w.lateBy).replace(/^./, (c) => c.toUpperCase()) : "Arrived"}</b><small>Watched, not listed</small></div>`
+    : html`<span class="price-off">Watched, not listed</span>`;
+  return html`<tr class="row row--watched${w.arrived ? " ontime" : ""}">
+    <td class="due">${hhmm(t.sta)}</td>
+    <td class="to">${t.to}<span class="to__sub" aria-hidden="true"><span class="to__from">${t.from}</span><span class="to__exp exp--${w.expected.tone}">${w.expected.text}</span></span></td>
+    <td class="from">${t.from} <span class="hc">${t.headcode}</span></td>
+    <td class="exp exp--${w.expected.tone}">${w.expected.text}</td>
+    <td class="price" colspan="2">${cell}</td>
+  </tr>`;
 }
 
 function skeletonRows(): { key: string; markup: Html }[] {
@@ -46,14 +73,25 @@ function skeletonRows(): { key: string; markup: Html }[] {
   }));
 }
 
-export function mountBoard(main: HTMLElement): View {
+/** The board falls back to the replay when nothing live can be shown, and always on Christmas Day. Live markets win. */
+export function wantsReplay(s: Pick<State, "loaded" | "error">, liveOpen: number, now: number): boolean {
+  if (liveOpen > 0) return false;
+  const d = londonDate(now);
+  const christmas = d.m === 12 && d.d === 25;
+  return s.loaded || christmas || s.error !== undefined;
+}
+
+export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): View {
   main.innerHTML = html`
     <div class="head">
       <div>
         <h1 tabindex="-1">Arrivals you can back</h1>
         <p>Back a train late or on time. It pays out the minute it arrives.</p>
       </div>
-      <p class="sync" data-region="sync" aria-live="polite"></p>
+      <div class="head__side">
+        <p class="sync" data-region="sync" aria-live="polite"></p>
+        <p class="head__replay" data-region="replay-link"></p>
+      </div>
     </div>
     <div data-region="replay"></div>
     <section class="board" aria-label="Arrivals board">
@@ -79,72 +117,181 @@ export function mountBoard(main: HTMLElement): View {
       </table>
     </section>
     <div class="plain">
-      <p>Settled by an oracle that writes only when two reads of the feed agree and are fresh. <a href="#/pool">See the pool</a></p>
+      <p data-region="plain">Settled by an oracle that writes only when two reads of the feed agree and are fresh. <a href="#/pool">See the pool</a></p>
       <p><strong>${NOTICE}</strong></p>
     </div>`.value;
 
   const body = main.querySelector<HTMLElement>("[data-rows]")!;
   const clock = main.querySelector<HTMLElement>("[data-clock]")!;
-  const tick = setInterval(() => (clock.textContent = hhmmss(Date.now() / 1000)), 1000);
+  const region = (name: string) => main.querySelector<HTMLElement>(`[data-region=${name}]`)!;
+  let replaying = false;
+  let last: State | undefined;
+  const tick = setInterval(() => {
+    if (!replaying) clock.textContent = hhmmss(Date.now() / 1000);
+  }, 1000);
 
   // A row writes in once: the newest result when the board first loads, and any row that settles while it is on screen.
   // The class stays on for a few seconds so a re-render (a tx link arriving) never cuts the line short.
-  const seen = new Map<number, boolean>();
-  const writing = new Map<number, number>();
-  let first = true;
+  // The live board and the replay keep their own memory, so switching between them never replays a write-in.
+  const memory = () => ({ seen: new Map<number, boolean>(), writing: new Map<number, number>(), first: true });
+  const live = memory();
+  const recorded = memory();
 
   // The whole row opens the market, not only its name.
   body.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     if (t.closest("a, button")) return;
-    const tr = t.closest<HTMLElement>("tr[data-id]");
-    if (tr) location.hash = `#/market/${tr.dataset.id}`;
+    const tr = t.closest<HTMLElement>("tr[data-href]");
+    if (tr) location.hash = tr.dataset.href!;
   });
 
-  return {
-    update(s) {
-      patch(main.querySelector("[data-region=sync]")!, syncLine(s));
-      if (!s.loaded) {
-        if (s.error) {
-          patchKeyed(body, [{ key: "err", markup: html`<tr class="row row--note"><td colspan="${COLS}"><b>Testnet did not answer.</b> The board tries again every 10 seconds. If it keeps failing, the RPC at soroban-testnet.stellar.org may be down.</td></tr>` }]);
-        } else {
-          patchKeyed(body, skeletonRows());
-        }
-        return;
-      }
-      const now = Math.floor(Date.now() / 1000);
-      const rows = [...s.markets.values()].map((m) => toRow(m, now, s.oracle.get(m.id)));
-      const { open, settled } = boardRows(rows);
-      const recent = settled.slice(0, SETTLED_ON_BOARD).reverse();
-      const newest = settled[0]?.id;
+  main.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-replay]");
+    if (!b) return;
+    if (b.dataset.replay === "toggle") (player.now().paused || player.ended() ? player.play : player.pause)();
+    else if (b.dataset.replay === "speed") player.setSpeed(Number(b.dataset.speed));
+  });
 
-      const items = recent.map((r) => {
-        if (seen.get(r.id) === false || (first && r.id === newest)) writing.set(r.id, Date.now() + 4000);
-        const writeIn = (writing.get(r.id) ?? 0) > Date.now();
-        return { key: `m${r.id}`, markup: rowMarkup(r, writeIn) };
+  function settledRows(mem: ReturnType<typeof memory>, rows: Row[], recent: Row[], newest: number | undefined, replay: boolean) {
+    return recent.map((r) => {
+      if (mem.seen.get(r.id) === false || (mem.first && r.id === newest)) mem.writing.set(r.id, Date.now() + 4000);
+      const writeIn = (mem.writing.get(r.id) ?? 0) > Date.now();
+      return { key: `${replay ? "r" : "m"}${r.id}`, markup: rowMarkup(r, writeIn, replay) };
+    });
+  }
+
+  function remember(mem: ReturnType<typeof memory>, rows: Row[]) {
+    for (const r of rows) mem.seen.set(r.id, r.result !== undefined);
+    mem.first = false;
+  }
+
+  function renderLive(s: State, rows: Row[], open: Row[], settled: Row[]) {
+    const now = Math.floor(Date.now() / 1000);
+    const recent = settled.slice(0, SETTLED_ON_BOARD).reverse();
+    const items = settledRows(live, rows, recent, settled[0]?.id, false);
+    if (open.length === 0) {
+      items.push({
+        key: "empty",
+        markup: html`<tr class="row row--note"><td colspan="${COLS}"><b>No trains are listed right now.</b> ${nextListingHint(now)}</td></tr>`,
       });
-      if (open.length === 0) {
-        items.push({
-          key: "empty",
-          markup: html`<tr class="row row--note"><td colspan="${COLS}"><b>No trains are listed right now.</b> ${nextListingHint(now)}</td></tr>`,
-        });
-      }
-      for (const r of open) items.push({ key: `m${r.id}`, markup: rowMarkup(r, false) });
-      patchKeyed(body, items);
-      // Settlement links arrive from the event feed after the rows; filling them in place keeps the write-in running.
-      for (const r of recent) {
-        const hash = s.events.index.settled.get(r.id)?.hash;
-        const slot = body.querySelector(`tr[data-id="${r.id}"] [data-tx]`);
-        if (slot && hash) patch(slot, txLink(hash, `tx ${shortId(hash)}`));
-      }
-      for (const r of rows) seen.set(r.id, r.result !== undefined);
-      first = false;
+    }
+    for (const r of open) items.push({ key: `m${r.id}`, markup: rowMarkup(r, false) });
+    patchKeyed(body, items);
+    // Settlement links arrive from the event feed after the rows; filling them in place keeps the write-in running.
+    for (const r of recent) {
+      const hash = s.events.index.settled.get(r.id)?.hash;
+      const slot = body.querySelector(`tr[data-key="m${r.id}"] [data-tx]`);
+      if (slot && hash) patch(slot, txLink(hash, `tx ${shortId(hash)}`));
+    }
+    remember(live, rows);
+    patch(region("rule"), html`Prices are per $1 paid out. Late means ${lateWords(open.length ? open : rows)} or more after the timetable.`);
+    patch(region("replay"), replayBar(open.find((r) => r.train.replay)?.train));
+    patch(region("plain"), html`Settled by an oracle that writes only when two reads of the feed agree and are fresh. <a href="#/pool">See the pool</a>`);
+  }
 
-      patch(main.querySelector("[data-region=rule]")!, html`Prices are per $1 paid out. Late means ${lateWords(open.length ? open : rows)} or more after the timetable.`);
-      patch(main.querySelector("[data-region=replay]")!, replayBar(open.find((r) => r.train.replay)?.train));
-    },
+  function renderReplay(s: State | undefined, liveOpen: number, auto: "empty" | "down" | undefined) {
+    const c = player.now();
+    const t = Math.floor(c.t);
+    const snap = snapshotAt(REPLAY, t);
+    const rows = [...snap.markets.values()].map((m) => toRow(m, t, snap.oracle.get(m.id)));
+    const { open, settled } = boardRows(rows);
+    const watchedOpen = snap.watched.filter((w) => !w.arrived);
+    const watchedDone = snap.watched.filter((w) => w.arrived);
+
+    // Settled markets and arrived recordings share the top of the board, the latest to finish nearest the open rows,
+    // so the settlement that just happened is always in view.
+    type Item = { at: number; dueAt: number; key: string; markup: () => Html };
+    const settledAt = (r: Row) => snap.index.settled.get(r.id)?.at ?? r.dueAt;
+    const bySettle = [...settled].sort((a, b) => settledAt(b) - settledAt(a));
+    const recentMarkets = bySettle.slice(0, SETTLED_ON_BOARD);
+    const marketItems = settledRows(recorded, rows, recentMarkets, bySettle[0]?.id, true);
+    const done: Item[] = [
+      ...recentMarkets.map((r, i) => ({ at: settledAt(r), dueAt: r.dueAt, key: marketItems[i]!.key, markup: () => marketItems[i]!.markup })),
+      ...watchedDone.map((w) => ({ at: w.arrivedAt ?? w.dueAt, dueAt: w.dueAt, key: w.key, markup: () => watchedMarkup(w) })),
+    ]
+      .sort((a, b) => b.at - a.at)
+      .slice(0, SETTLED_ON_BOARD)
+      .reverse();
+    const upcoming: Item[] = [
+      ...open.map((r) => ({ at: r.dueAt, dueAt: r.dueAt, key: `r${r.id}`, markup: () => rowMarkup(r, false, true) })),
+      ...watchedOpen.map((w) => ({ at: w.dueAt, dueAt: w.dueAt, key: w.key, markup: () => watchedMarkup(w) })),
+    ].sort((a, b) => a.dueAt - b.dueAt);
+
+    const items = done.map((i) => ({ key: i.key, markup: i.markup() }));
+    if (upcoming.length === 0) {
+      items.push({
+        key: "replay-end",
+        markup: html`<tr class="row row--note"><td colspan="${COLS}"><b>Every train in this replay has arrived and settled.</b> Press Play again to watch the evening from ${hhmm(REPLAY.start)}.</td></tr>`,
+      });
+    }
+    for (const i of upcoming) items.push({ key: i.key, markup: i.markup() });
+    patchKeyed(body, items);
+    for (const r of recentMarkets) {
+      const hash = snap.index.settled.get(r.id)?.hash;
+      const slot = body.querySelector(`tr[data-key="r${r.id}"] [data-tx]`);
+      if (slot && hash) patch(slot, txLink(hash, `tx ${shortId(hash)}`));
+    }
+    remember(recorded, rows);
+
+    clock.textContent = hhmmss(t);
+    clock.setAttribute("aria-label", `Recorded UK time on ${REPLAY.title.replace(/^.* on /, "")}`);
+    syncPanel(region("replay"), REPLAY, c, { auto, liveOpen });
+    patch(region("rule"), html`Prices were per $1 paid out. Late means 5 minutes or more after the timetable. Watched rows were read minute by minute from two sources and never listed.`);
+    patch(region("plain"), html`Settled by an oracle that wrote only when two reads of the feed agreed and were fresh. <span class="quiet">${s?.error && !s.loaded ? "Testnet did not answer, so the live board is unavailable." : ""}</span>`);
+  }
+
+  function update(s: State | undefined) {
+    if (s) last = s;
+    const now = Math.floor(Date.now() / 1000);
+    const liveRows = s?.loaded ? [...s.markets.values()].map((m) => toRow(m, now, s.oracle.get(m.id))) : [];
+    const { open, settled } = boardRows(liveRows);
+    // A closed market waiting on its arrival still counts as live for an hour; after that the replay may take the board.
+    const liveOpen = open.filter((r) => r.state === "open" || (r.state === "closed" && now - r.closesAt < 3600)).length;
+    const auto = !opts.replay && s !== undefined && wantsReplay(s, liveOpen, now);
+    const replay = opts.replay === true || auto;
+
+    if (replay !== replaying) {
+      replaying = replay;
+      main.classList.toggle("is-replay", replay);
+      if (replay) player.begin();
+      else {
+        delete region("replay").dataset.panel;
+        patch(region("replay"), html``);
+        clock.setAttribute("aria-label", "UK time");
+        clock.textContent = hhmmss(now);
+      }
+      document.title = replay ? `${REPLAY.title}: Late Train` : "Late Train: arrivals you can back";
+    }
+    patch(region("replay-link"), replay ? html`` : replayLink(REPLAY));
+
+    if (replay) {
+      patch(region("sync"), opts.replay || !s ? html`` : syncLine(s));
+      renderReplay(s, liveOpen, auto ? (s?.loaded ? "empty" : s?.error ? "down" : "empty") : undefined);
+      return;
+    }
+    if (!s) return;
+    patch(region("sync"), syncLine(s));
+    if (!s.loaded) {
+      if (s.error) {
+        patchKeyed(body, [{ key: "err", markup: html`<tr class="row row--note"><td colspan="${COLS}"><b>Testnet did not answer.</b> The board tries again every 10 seconds. If it keeps failing, the RPC at soroban-testnet.stellar.org may be down.</td></tr>` }]);
+      } else {
+        patchKeyed(body, skeletonRows());
+      }
+      return;
+    }
+    renderLive(s, liveRows, open, settled);
+  }
+
+  const off = player.subscribe(() => {
+    if (replaying) update(last);
+  });
+  if (opts.replay) update(undefined);
+
+  return {
+    update,
     destroy() {
       clearInterval(tick);
+      off();
     },
   };
 }

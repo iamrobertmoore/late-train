@@ -7,6 +7,9 @@ import { mountBoard } from "./ui/board";
 import { mountMarket } from "./ui/market";
 import type { View } from "./ui/parts";
 import { mountPool } from "./ui/pool";
+import { mountReplayMarket } from "./ui/replaymarket";
+import * as player from "./replay/player";
+import { parseAt } from "./replay/timeline";
 
 const main = document.querySelector<HTMLElement>("#main")!;
 let view: View | undefined;
@@ -15,10 +18,20 @@ let firstRoute = true;
 function route(): void {
   view?.destroy?.();
   const r = parseRoute(location.hash);
-  view = r.name === "market" ? mountMarket(main, r.id, r.side) : r.name === "pool" ? mountPool(main) : mountBoard(main);
-  document.title = r.name === "pool" ? "The pool: Late Train" : r.name === "board" ? "Late Train: arrivals you can back" : document.title;
+  if ((r.name === "replay" || r.name === "replay-market") && (r.at || r.speed)) player.begin({ at: parseAt(player.REPLAY, r.at), speed: r.speed });
+  view =
+    r.name === "market"
+      ? mountMarket(main, r.id, r.side)
+      : r.name === "replay-market"
+        ? mountReplayMarket(main, r.id)
+        : r.name === "pool"
+          ? mountPool(main)
+          : mountBoard(main, { replay: r.name === "replay" });
+  if (r.name === "pool") document.title = "The pool: Late Train";
+  else if (r.name === "board") document.title = "Late Train: arrivals you can back";
+  const nav = r.name === "pool" ? "pool" : "board";
   for (const a of document.querySelectorAll<HTMLAnchorElement>("[data-nav]")) {
-    if (a.dataset.nav === (r.name === "market" ? "board" : r.name)) a.setAttribute("aria-current", "page");
+    if (a.dataset.nav === nav) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   }
   view.update(state);

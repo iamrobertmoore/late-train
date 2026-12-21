@@ -6,12 +6,13 @@ import { oraclePanel } from "../lib/oracle";
 import * as wallet from "../wallet";
 import { act } from "./accountbar";
 import { refresh, watch, type State } from "../store";
+import type { TxIndex } from "../chain/events";
 import { html, patch, type Html } from "./dom";
 import { accountLink, contractLink, NOTICE, ATTRIBUTION, replayBar, trainNames, txLink, type View } from "./parts";
 
 const form = { side: "late" as Side, amount: "1.00" };
 
-function plates(r: Row, m: MarketRecord): Html {
+export function plates(r: Row, m: MarketRecord): Html {
   const settled = m.outcome !== undefined && r.state !== "open" && r.state !== "closed";
   const second = !settled
     ? { label: "Late from", value: hhmm(r.lateFrom) }
@@ -109,9 +110,9 @@ function closedBlock(r: Row): Html {
   return html`<div class="result result--closed"><b>Stakes are closed</b><p>The market settles once the oracle writes the arrival. ${r.expected.text === "Reading feed" ? "The reporters are reading the feed now." : ""}</p></div>`;
 }
 
-function positionsTable(m: MarketRecord, s: State): Html {
-  if (m.positions.length === 0) return html`<p class="quiet">No one has backed this train yet.</p>`;
-  const txs = [...(s.events.index.backed.get(m.id) ?? [])];
+export function positionsTable(m: MarketRecord, index: TxIndex, none = "No one has backed this train yet."): Html {
+  if (m.positions.length === 0) return html`<p class="quiet">${none}</p>`;
+  const txs = [...(index.backed.get(m.id) ?? [])];
   return html`<table class="data positions">
     <caption class="visually-hidden">Positions</caption>
     <thead><tr><th scope="col">Account</th><th scope="col">Side</th><th scope="col" class="num">Stake</th><th scope="col" class="num opt">Pays out</th><th scope="col">Tx</th></tr></thead>
@@ -267,7 +268,7 @@ export function mountMarket(main: HTMLElement, id: number, side?: Side): View {
       syncForm(main, row);
       patch(region("oracle"), oracleTable(m, s));
       patch(region("chain"), chainPanel(m, s));
-      patch(region("positions"), positionsTable(m, s));
+      patch(region("positions"), positionsTable(m, s.events.index));
     },
     destroy() {
       watch(undefined);

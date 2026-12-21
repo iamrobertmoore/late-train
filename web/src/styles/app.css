@@ -4,6 +4,7 @@
 /* Hallmark · pre-emit critique: P4 H5 E4 S5 R4 V4 · weakest: P, a board alone could read as a timetable; the two price cells on every row and the paid row make the argument that a train is a market */
 /* Hallmark · finish-review: subagent · 8 findings · 8 resolved (live cue as cobalt read time, not a dot: floor 10) · sloplint --render clean on board, market, pool */
 /* Hallmark · edit (lane passkey, 21 Dec): passkey first in the account cell, test account second; board folds origin (to 82rem) and expected (to 60rem) under the destination so both price columns fit from 360 to 1600 · sloplint --render: 0 FAIL in app.css, 49b at 320px answered (station names wrap below the supported range) */
+/* Hallmark · edit (lane replay, 21 Dec): the replay bar grows controls (play, 1x 20x 60x, recorded time) in the same ink tab and paper strip; replayed prices are plain amber text, never a button; watched-only rows reuse the on-time row · no new colour, face or motion · sloplint --render on #/replay: 0 FAIL; 49b at 320px answered as before; F4 dismissed (the pressed speed is a toggle state in the board's ink, like the current nav cell, not a second primary) */
 /* Hallmark · waive 64 · Chivo Mono is the material of the whole Wayfind board page, labels included · the departure board face sets every glyph here */
 @import url("./tokens.css");
 @import url("./base.css");
@@ -134,6 +135,27 @@ h1[tabindex="-1"]:focus { outline: none; }
 .replay p { padding: var(--space-sm) var(--space-md); font-size: var(--text-sm); max-width: none; }
 .replay p strong { font-weight: 800; }
 .crumbs + [data-region="replay"] { margin-top: var(--space-md); }
+.replay__body { display: grid; gap: var(--space-xs); padding: var(--space-sm) var(--space-md); min-width: 0; flex: 1 1 auto; }
+.replay__body p { padding: 0; }
+.replay__ctl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); }
+.replay__speeds { display: inline-flex; }
+.replay__speeds .btn { margin-left: calc(var(--rule-bar) * -1); min-width: 52px; }
+.replay__speeds .btn:first-child { margin-left: 0; }
+.replay__speeds .btn[aria-pressed="true"] { background: var(--color-ink); border-color: var(--color-ink); color: var(--color-accent-2); }
+.replay__time { display: inline-flex; align-items: baseline; gap: var(--space-xs); font-weight: 800; font-size: var(--text-lg); }
+.replay__time small { font-size: var(--text-xs); font-weight: 500; }
+.replay__live { font-size: var(--text-sm); font-weight: 500; color: var(--color-ink); margin-left: auto; }
+.replay__live:focus-visible, .replay-link:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.head__side { display: grid; justify-items: end; gap: var(--space-2xs); }
+.head .sync:empty, .head .head__replay:empty, .head__side:not(:has(:not(:empty))) { display: none; }
+.head .head__replay { margin-top: 0; font-size: var(--text-sm); }
+.replay-link { font-weight: 500; color: var(--color-ink); }
+.replay-link:hover { color: var(--color-accent); }
+.price-rec { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 112px; min-height: 40px; padding: 0 var(--space-md); border: var(--rule-hair) dashed var(--color-ink-rule); color: var(--color-ink-muted); font: 800 var(--text-lg)/1 var(--font-body); cursor: default; }
+.price-rec--late { color: var(--color-accent-2); }
+.board tr.row--watched td.to { color: var(--color-ink-muted); }
+.board tr.row--watched .paid__line small { color: var(--color-ink-muted); font-weight: 500; }
+.said { display: block; margin-top: var(--space-2xs); color: var(--color-muted); font-size: var(--text-xs); }
 
 /* panels */
 .split { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--gap-columns); padding-block: var(--space-md); align-items: start; }
@@ -247,6 +269,8 @@ h1[tabindex="-1"]:focus { outline: none; }
   .split { grid-template-columns: minmax(0, 1fr); }
   .head { flex-direction: column; align-items: start; gap: var(--space-xs); }
   .head .sync { text-align: left; }
+  .head__side { justify-items: start; }
+  .replay__live { margin-left: 0; }
   .bar .container { flex-wrap: wrap; row-gap: var(--space-xs); padding-block: var(--space-xs); }
   .nav-left, .account, .account dl { flex-wrap: wrap; row-gap: var(--space-xs); }
   .plain { flex-direction: column; gap: var(--space-xs); }
@@ -278,6 +302,11 @@ h1[tabindex="-1"]:focus { outline: none; }
   .price-btn--late::before { content: "Late"; }
   .price-btn:not(.price-btn--late)::before { content: "On time"; }
   .board__foot { grid-template-columns: minmax(0, 1fr); text-align: left; gap: var(--space-xs); }
+  .price-rec { min-width: 0; width: 100%; justify-content: space-between; padding: 0 var(--space-sm); }
+  .price-rec::before { content: "On time"; font-size: var(--text-xs); font-weight: 500; color: var(--color-ink-muted); }
+  .price-rec--late::before { content: "Late"; }
+  .replay { flex-direction: column; }
+  .replay > b { padding: var(--space-2xs) var(--space-md); }
   .board__foot small:last-child { text-align: left; }
   .board tfoot td { display: block; }
   .stake { grid-template-columns: minmax(0, 1fr); }

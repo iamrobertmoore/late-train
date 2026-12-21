@@ -1,15 +1,34 @@
 import type { Side } from "./lib/model";
 
-type Route = { name: "board" } | { name: "pool" } | { name: "market"; id: number; side?: Side };
+type Route =
+  | { name: "board" }
+  | { name: "pool" }
+  | { name: "market"; id: number; side?: Side }
+  | { name: "replay"; at?: string; speed?: number }
+  | { name: "replay-market"; id: number; at?: string; speed?: number };
 
-/** Reads the hash: "#/", "#/pool", "#/market/3?side=late". */
+/** "?at=16:05&speed=60": where a replay starts and how fast, for a link or a recording. */
+function replayQuery(q: URLSearchParams): { at?: string; speed?: number } {
+  const out: { at?: string; speed?: number } = {};
+  const at = q.get("at");
+  const speed = Number(q.get("speed"));
+  if (at) out.at = at;
+  if (speed === 1 || speed === 20 || speed === 60) out.speed = speed;
+  return out;
+}
+
+/** Reads the hash: "#/", "#/pool", "#/market/3?side=late", "#/replay?at=16:05&speed=60", "#/replay/market/4". */
 export function parseRoute(hash: string): Route {
   const [path = "", query = ""] = hash.replace(/^#/, "").split("?");
+  const q = new URLSearchParams(query);
   const m = /^\/market\/(\d+)$/.exec(path);
   if (m) {
-    const side = new URLSearchParams(query).get("side");
+    const side = q.get("side");
     return { name: "market", id: Number(m[1]), side: side === "late" || side === "ontime" ? side : undefined };
   }
+  const rm = /^\/replay\/market\/(\d+)$/.exec(path);
+  if (rm) return { name: "replay-market", id: Number(rm[1]), ...replayQuery(q) };
+  if (path === "/replay") return { name: "replay", ...replayQuery(q) };
   if (path === "/pool") return { name: "pool" };
   return { name: "board" };
 }
