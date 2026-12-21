@@ -11,13 +11,23 @@ Late Train is an event market on Stellar testnet. Its oracle settles each market
 ## What runs
 
 - The guarded oracle: an `event-oracle` contract and an `event-oracle-interface` crate other contracts can build on (below), with `arrival-escrow` as a worked example.
-- The `market` contract, with a pool as the counterparty to every stake (below).
+- The `market` contract, with a pool as the counterparty to every stake (below). New routes start at a price from the operator's published punctuality (ORR Table 3133), and each route's own settled trains take over.
 - The keeper (`packages/keeper`) with a two-source rail feed (`packages/rail-feed`): it lists real trains due in the next 10 to 40 minutes, two reporters each read one source, and it settles each market when the oracle decides.
-- The site (`web/`): a departure board of open markets read live from testnet, a market page with the oracle's reads, and a pool page. Sign in with a passkey (a sponsor pays the fees) or a throwaway test account, then back a train or add liquidity. When no train is listed (at night, or on 25 Dec when none run), the board plays a replay of real trains recorded on 21 Dec, labelled as a replay, with no stake buttons.
+- The site (`web/`): a departure board of open markets read live from testnet, a market page with the oracle's reads, a pool page, and pay on arrival (below). Sign in with a passkey (a sponsor pays the fees) or a throwaway test account, then back a train or add liquidity. When no train is listed (at night, or on 25 Dec when none run), the board plays a replay of real trains recorded on 21 Dec, labelled as a replay, with no stake buttons.
 - Agent access (`packages/mcp`, `packages/oracle-api`): an MCP server for the market, and an oracle read API paid per call over x402 (below).
 - Tests and CI. Toolchain checks (`hello`, `escrow`) from the first hour are kept.
 
 Not yet: a public deployment. This README says only what runs.
+
+## Who it is for
+
+Britain's trains are often a few minutes late: in July to September 2026, 81.7% of station stops were reached within three minutes of the timetable, the lowest for that quarter since the series began in 2014 ([ORR, 10 Dec 2026](https://dataportal.orr.gov.uk/statistics/performance/passenger-rail-performance/)). Passengers can claim part of their fare back through Delay Repay; 3.8 million claims closed in the 16 weeks to 25 July 2026 ([ORR factsheet](https://dataportal.orr.gov.uk/statistics/passenger-experience/delay-compensation-claims/)). That refunds the ticket. It does nothing for the person at the other end.
+
+- **Pay on arrival** (`#/pay`): someone who pays for a person to arrive on time, a courier handing over at a station, a contractor coming in by train, a tour guide meeting a group, locks the fee in USDC. The contract pays them if the train arrives within the agreed minutes, and refunds the payer if it does not, or if the train is cancelled. Nobody has to argue about whose fault the lateness was; two independent reads of National Rail's feed decide it.
+- **The market**: anyone can back a train late or on time, with a pool on the other side at a price taken from the operator's published punctuality. It is the open, public way to watch the oracle settle real events every few minutes.
+- **Other contracts**: any Soroban contract can import `event-oracle-interface` and act on a real-world event once two sources agree.
+
+On testnet no money of value moves. A version of the market with real money would need regulatory approval in the UK; pay on arrival is a payment condition between two parties who already have a deal.
 
 ## The oracle
 
@@ -89,6 +99,11 @@ Then open http://localhost:5173. Contract tests: `cargo test`. Everything else: 
 | Arrived 92 s early by both sources; settled on time and paid 0.19 USDC in the same call | [`7e8114ad...b899`](https://stellar.expert/explorer/testnet/tx/7e8114adce7bac02f509f60572b66b0b570084e0f00fa37e7042c73f5656b899) |
 | Passkey account backs a real train (0.20 USDC, fee paid by the sponsor) | [`64219171...0700`](https://stellar.expert/explorer/testnet/tx/64219171a64ca953f761ebb8b04dd563614c94eaa8f474603814b43d98880700) |
 | v2 pool seeded with 10 USDC | [`7026afd4...165b`](https://stellar.expert/explorer/testnet/tx/7026afd4e81878eec6600308a86180f0395cf0bf1a052534bd99d3d85b49165b) |
+| Pay on arrival: a passkey account locks 0.20 USDC on the 17:41 to Watford Junction, within 10 min | [`fea13e9a...c919`](https://stellar.expert/explorer/testnet/tx/fea13e9a517e9d810ea25da99859488a460c62a7559029fa3c4db4d9e72dc919) |
+| It arrived 49 s late: the recipient is paid | [`c3bb3eeb...1ed9`](https://stellar.expert/explorer/testnet/tx/c3bb3eeb6b197242c8ee2edc2a294d5736e5c9040f3ed1e875e6a8c3da031ed9) |
+| Pay on arrival on the 17:20 to Clapham Junction, within 10 min | [`520c44ed...c210`](https://stellar.expert/explorer/testnet/tx/520c44ed07b64d95d6ede3cae1c28ef7a97342dba9ac81a3e66e02100ec8c210) |
+| It arrived 12 min 44 s late: the payer is refunded | [`d20a971e...d655`](https://stellar.expert/explorer/testnet/tx/d20a971e8e728e3154b6194f3b7ae9b76b49dc9dc93e33777cc4fa034a35d655) |
+| Route seeded from ORR punctuality (East Midlands Railway, 21.9% 5+ min late): lists at $0.238 late | [`8164be3d...9029`](https://stellar.expert/explorer/testnet/tx/8164be3d7f8932c544b826bb5651c729273d075123689bfaca7bfae8530f9029) |
 | x402: an agent pays 0.01 USDC for one oracle read | [`f6963461...9909`](https://stellar.expert/explorer/testnet/tx/f696346135d63542453e559c4c13e734b2017573383196d8de84a6622f209909) |
 | First `hello` invoke | [`f0f0effa...c364`](https://stellar.expert/explorer/testnet/tx/f0f0effa9fbec1c6a3759dd259ebb75c37f97fdc73566580885d9b6c1e26c364) |
 
