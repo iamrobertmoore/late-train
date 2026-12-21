@@ -57,6 +57,15 @@ Who reports today: two reporters, each with its own key, run by the keeper on on
 
 Other contracts depend only on `contracts/event-oracle-interface`. `contracts/arrival-escrow` is a worked example: a sender locks tokens for someone ("pay the driver if the 14:04 arrives within 10 minutes") and `release` pays them or refunds the sender from the oracle's final outcome. It is about 100 lines and imports nothing from the oracle itself.
 
+Both contracts are in the Stellar Registry on testnet, as published Wasm and as named deployed contracts, so another project can find them by name rather than by address:
+
+```sh
+stellar registry fetch-contract-id unverified/late-train-event-oracle     # CC72VZUD...
+stellar registry fetch-contract-id unverified/late-train-arrival-escrow   # CBZ3B2Z5...
+```
+
+The published hashes are the deployed ones (`scripts/verify-deployed.sh` rebuilds them from this source).
+
 The interface follows the shape of SEP-40 (`outcome(event) -> Option<EventData>`, `decimals()`). A train's arrival is not a price, so the 2026 price oracles do not fit. The interface keeps the same read-and-check-staleness style instead.
 
 ## The market and its pool
@@ -118,6 +127,10 @@ Then open http://localhost:5173. To sign in and back a train from your own clone
 | v2 pool seeded with 10 USDC | [`7026afd4...165b`](https://stellar.expert/explorer/testnet/tx/7026afd4e81878eec6600308a86180f0395cf0bf1a052534bd99d3d85b49165b) |
 | Route seeded from ORR punctuality (East Midlands Railway, 21.9% 5+ min late): lists at $0.238 late | [`8164be3d...9029`](https://stellar.expert/explorer/testnet/tx/8164be3d7f8932c544b826bb5651c729273d075123689bfaca7bfae8530f9029) |
 | Market v2 upgraded in place (`upgrade`): one market may risk at most half the pool, and a deposit into a pool worth nothing is refused | [`53105bc9...2e5f`](https://stellar.expert/explorer/testnet/tx/53105bc952d59c04f41ba34240c766bf44297ad32f27d78e8903ed807f122e5f) |
+| Stellar Registry: oracle Wasm published as `unverified/late-train-event-oracle` 0.1.0 (hash 11522c48, the deployed one) | [`92d1964f...cab3`](https://stellar.expert/explorer/testnet/tx/92d1964f72b9d5585c7a42ac299efb416a099d7ec3a7e824449e4f99c475cab3) |
+| Stellar Registry: the deployed oracle registered under that name | [`f2ebd175...f46e`](https://stellar.expert/explorer/testnet/tx/f2ebd1753df406785a2ee0792014cd00aa9f76f398dee4e919f87ad64401f46e) |
+| Stellar Registry: arrival escrow Wasm published (hash fca7d18a, the deployed one) | [`f34b5dc1...29b6`](https://stellar.expert/explorer/testnet/tx/f34b5dc1dbf1f25744bcf2663c2a5ad75f4a34ed8829384bae74363b438829b6) |
+| Stellar Registry: the deployed arrival escrow registered by name | [`fbf94aa2...9406`](https://stellar.expert/explorer/testnet/tx/fbf94aa250f628d16b4ca4d5a8d9f9cd9a6aaece3e92a1c5f924359f8e4f9406) |
 | x402: an agent pays 0.01 USDC for one oracle read | [`f6963461...9909`](https://stellar.expert/explorer/testnet/tx/f696346135d63542453e559c4c13e734b2017573383196d8de84a6622f209909) |
 
 Toolchain and contract checks from the first hours, before any real train:
