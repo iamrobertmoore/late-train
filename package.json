@@ -7,6 +7,6 @@
     "build:clients": "pnpm --filter \"./packages/*\" build",
     "dev": "pnpm build:clients && pnpm --filter web dev",
     "build": "pnpm build:clients && pnpm --filter web build",
-    "test": "pnpm build:clients && pnpm --filter web test"
+    "test": "pnpm build:clients && pnpm --filter web --filter rail-feed test"
   }
 }

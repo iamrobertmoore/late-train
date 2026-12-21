@@ -1,0 +1,264 @@
+{
+ "trainServices": [
+  {
+   "origin": [
+    {
+     "isOperationalEndPoint": false,
+     "locationName": "Bournemouth",
+     "crs": "BMH",
+     "tiploc": "BOMO",
+     "futureChangeToSpecified": false
+    }
+   ],
+   "destination": [
+    {
+     "isOperationalEndPoint": false,
+     "locationName": "Manchester Piccadilly",
+     "crs": "MAN",
+     "tiploc": "MNCRPIC",
+     "via": "via Stoke-on-Trent",
+     "futureChangeToSpecified": false
+    }
+   ],
+   "delayReason": {
+    "near": false,
+    "Value": 824
+   },
+   "category": "XX",
+   "activities": "T ",
+   "length": 0,
+   "isReverseFormation": false,
+   "detachFront": false,
+   "futureDelay": false,
+   "futureCancellation": false,
+   "rid": "202612218701372",
+   "uid": "W01372",
+   "trainid": "1M46",
+   "rsid": "XC318000",
+   "sdd": "2026-12-21",
+   "operator": "CrossCountry",
+   "operatorCode": "XC",
+   "isPassengerService": true,
+   "isCharter": false,
+   "isCancelled": false,
+   "isCircularRoute": false,
+   "filterLocationCancelled": false,
+   "filterLocationOperational": false,
+   "isOperationalCall": false,
+   "sta": "2026-12-21T14:51:00",
+   "staSpecified": true,
+   "ata": "2026-12-21T15:28:51",
+   "ataSpecified": true,
+   "etaSpecified": false,
+   "arrivalType": "Actual",
+   "arrivalTypeSpecified": true,
+   "std": "2026-12-21T15:01:00",
+   "stdSpecified": true,
+   "atd": "2026-12-21T15:37:58",
+   "atdSpecified": true,
+   "etdSpecified": false,
+   "departureType": "Actual",
+   "departureTypeSpecified": true,
+   "departureSource": "TD",
+   "platform": "5B",
+   "platformIsHidden": false,
+   "serviceIsSupressed": false
+  },
+  {
+   "origin": [
+    {
+     "isOperationalEndPoint": false,
+     "locationName": "London Euston",
+     "crs": "EUS",
+     "tiploc": "EUSTON",
+     "futureChangeToSpecified": false
+    }
+   ],
+   "destination": [
+    {
+     "isOperationalEndPoint": false,
+     "locationName": "Glasgow Central",
+     "crs": "GLC",
+     "tiploc": "GLGC",
+     "via": "via Wigan North Western",
+     "futureChangeToSpecified": false
+    }
+   ],
+   "delayReason": {
+    "near": false,
+    "Value": 895
+   },
+   "category": "XX",
+   "activities": "T ",
+   "length": 9,
+   "isReverseFormation": false,
+   "detachFront": false,
+   "futureDelay": false,
+   "futureCancellation": false,
+   "rid": "202612217106470",
+   "uid": "G06470",
+   "trainid": "9S77",
+   "rsid": "VT314000",
+   "sdd": "2026-12-21",
+   "operator": "Avanti West Coast",
+   "operatorCode": "VT",
+   "isPassengerService": true,
+   "isCharter": false,
+   "isCancelled": false,
+   "isCircularRoute": false,
+   "filterLocationCancelled": false,
+   "filterLocationOperational": false,
+   "isOperationalCall": false,
+   "sta": "2026-12-21T15:01:00",
+   "staSpecified": true,
+   "ata": "2026-12-21T15:26:33",
+   "ataSpecified": true,
+   "etaSpecified": false,
+   "arrivalType": "Actual",
+   "arrivalTypeSpecified": true,
+   "std": "2026-12-21T15:07:00",
+   "stdSpecified": true,
+   "atd": "2026-12-21T15:31:09",
+   "atdSpecified": true,
+   "etdSpecified": false,
+   "departureType": "Actual",
+   "departureTypeSpecified": true,
+   "departureSource": "TD",
+   "platform": "6",
+   "platformIsHidden": false,
+   "serviceIsSupressed": false
+  },
+  {
+   "origin": [
+    {
+     "isOperationalEndPoint": false,
+     "locationName": "Birmingham International",
+     "crs": "BHI",
+     "tiploc": "BHAMINT",
+     "futureChangeToSpecified": false
+    }
+   ],
+   "destination": [
+    {
+     "isOperationalEndPoint": false,
+     "locationName": "Rugeley Trent Valley",
+     "crs": "RGL",
+     "tiploc": "RUGL",
+     "via": "via Walsall",
+     "futureChangeToSpecified": false
+    }
+   ],
+   "category": "OO",
+   "activities": "T ",
+   "length": 0,
+   "isReverseFormation": false,
+   "detachFront": false,
+   "futureDelay": false,
+   "futureCancellation": false,
+   "rid": "202612217144811",
+   "uid": "G44811",
+   "trainid": "2H59",
+   "sdd": "2026-12-21",
+   "operator": "LNR & WMR",
+   "operatorCode": "LM",
+   "isPassengerService": true,
+   "isCharter": false,
+   "isCancelled": false,
+   "isCircularRoute": false,
+   "filterLocationCancelled": false,
+   "filterLocationOperational": false,
+   "isOperationalCall": false,
+   "sta": "2026-12-21T15:08:00",
+   "staSpecified": true,
+   "ata": "2026-12-21T15:11:32",
+   "ataSpecified": true,
+   "etaSpecified": false,
+   "arrivalType": "Actual",
+   "arrivalTypeSpecified": true,
+   "std": "2026-12-21T15:15:00",
+   "stdSpecified": true,
+   "atd": "2026-12-21T15:15:06",
+   "atdSpecified": true,
+   "etdSpecified": false,
+   "departureType": "Actual",
+   "departureTypeSpecified": true,
+   "departureSource": "TD",
+   "platform": "5A",
+   "platformIsHidden": false,
+   "serviceIsSupressed": false
+  },
+  {
+   "origin": [
+    {
+     "isOperationalEndPoint": false,
+     "locationName": "Newcastle",
+     "crs": "NCL",
+     "tiploc": "NWCSTLE",
+     "futureChangeToSpecified": false
+    }
+   ],
+   "destination": [
+    {
+     "isOperationalEndPoint": false,
+     "locationName": "Reading",
+     "crs": "RDG",
+     "tiploc": "RDNGSTN",
+     "futureChangeToSpecified": false
+    }
+   ],
+   "currentDestinations": [
+    {
+     "isOperationalEndPoint": false,
+     "locationName": "Birmingham New Street",
+     "crs": "BHM",
+     "tiploc": "BHAMNWS",
+     "futureChangeToSpecified": false
+    }
+   ],
+   "cancelReason": {
+    "near": false,
+    "Value": 526
+   },
+   "category": "XX",
+   "activities": "RMTF",
+   "length": 0,
+   "isReverseFormation": false,
+   "detachFront": false,
+   "futureDelay": false,
+   "futureCancellation": true,
+   "rid": "202612218701615",
+   "uid": "W01615",
+   "trainid": "1V89",
+   "rsid": "XC268000",
+   "sdd": "2026-12-21",
+   "operator": "CrossCountry",
+   "operatorCode": "XC",
+   "isPassengerService": true,
+   "isCharter": false,
+   "isCancelled": true,
+   "isCircularRoute": false,
+   "filterLocationCancelled": false,
+   "filterLocationOperational": false,
+   "isOperationalCall": false,
+   "staSpecified": false,
+   "ataSpecified": false,
+   "etaSpecified": false,
+   "arrivalTypeSpecified": false,
+   "std": "2026-12-21T15:33:00",
+   "stdSpecified": true,
+   "atdSpecified": false,
+   "etdSpecified": false,
+   "departureTypeSpecified": false,
+   "platform": "8",
+   "platformIsHidden": true,
+   "serviceIsSupressed": true
+  }
+ ],
+ "isTruncated": true,
+ "generatedAt": "2026-12-21T15:42:14.243433+00:00",
+ "locationName": "Birmingham New Street",
+ "crs": "BHM",
+ "filterType": "to",
+ "platformsAreHidden": false,
+ "servicesAreUnavailable": false
+}

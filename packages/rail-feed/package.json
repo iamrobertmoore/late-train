@@ -1,0 +1,17 @@
+{
+  "name": "rail-feed",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Reads UK train arrivals from two independent Darwin sources: the Rail Data Marketplace staff board and the public Huxley 2 relay.",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.6.2",
+    "vitest": "^3.2.0"
+  }
+}
