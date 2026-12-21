@@ -1,8 +1,8 @@
 /** One market: the stake panel, the oracle's reads and decision, and links to every transaction. */
 import { CONTRACTS, REPORTERS } from "../config";
 import { delay, hhmm, hhmmss, parseUsdc, payout, priceExact, shortId, usd, usdcExact } from "../lib/format";
-import { toRow, type MarketRecord, type Row, type Side } from "../lib/model";
-import { oraclePanel } from "../lib/oracle";
+import { toRow, type MarketRecord, type OracleRecord, type Row, type Side } from "../lib/model";
+import { oraclePanel, type OracleConfig } from "../lib/oracle";
 import * as wallet from "../wallet";
 import { act } from "./accountbar";
 import { refresh, watch, type State } from "../store";
@@ -125,10 +125,14 @@ export function positionsTable(m: MarketRecord, index: TxIndex, none = "No one h
 }
 
 function oracleTable(m: MarketRecord, s: State): Html {
-  const ev = s.oracle.get(m.id);
-  if (!ev || !s.oracleCfg) return html`<p class="quiet">Reading the oracle…</p>`;
+  return oracleChecks(s.oracle.get(m.id), s.oracleCfg);
+}
+
+/** The oracle's two reads, their freshness and agreement, and its decision, for one event. */
+export function oracleChecks(ev: OracleRecord | undefined, cfg: OracleConfig | undefined): Html {
+  if (!ev || !cfg) return html`<p class="quiet">Reading the oracle…</p>`;
   const now = Math.floor(Date.now() / 1000);
-  const p = oraclePanel(ev, REPORTERS, s.oracleCfg, now);
+  const p = oraclePanel(ev, REPORTERS, cfg, now);
   const tone = (state: string) => (["Agrees", "Fresh", "Final", "Counted"].includes(state) ? "ok" : ["Disagrees", "Stale", "Disputed"].includes(state) ? "bad" : "");
   return html`<table class="data oracle">
     <caption>Oracle check <span class="quiet subject">${ev.subject}</span></caption>
@@ -180,6 +184,7 @@ export function mountMarket(main: HTMLElement, id: number, side?: Side): View {
         <div class="panel__body">
           <div data-region="plates"></div>
           <div data-region="stake"></div>
+          <div data-region="pay"></div>
           <div data-region="oracle"></div>
         </div>
       </section>
@@ -266,6 +271,12 @@ export function mountMarket(main: HTMLElement, id: number, side?: Side): View {
         f.querySelector<HTMLInputElement>("#amount")!.value = form.amount;
       }
       syncForm(main, row);
+      patch(
+        region("pay"),
+        row.state === "open" && !row.train.check && !row.train.replay
+          ? html`<p class="pay-link"><a href="#/pay?market=${id}">Pay someone on this train</a> if it gets in on time: a courier, a contractor or a tour guide. Refunded if it is late.</p>`
+          : html``,
+      );
       patch(region("oracle"), oracleTable(m, s));
       patch(region("chain"), chainPanel(m, s));
       patch(region("positions"), positionsTable(m, s.events.index));

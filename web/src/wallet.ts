@@ -94,6 +94,48 @@ export async function withdraw(shares: bigint, onStep: OnStep): Promise<{ amount
   return test.withdraw(shares);
 }
 
+export interface LockArgs {
+  recipient: string;
+  amount: bigint;
+  /** The train's oracle event id, as bytes. */
+  event: test.LockArgs["event"];
+  /** Pay the recipient if the train arrives at most this many seconds after its timetable. */
+  maxDelay: bigint;
+}
+
+/** Locks testnet USDC in the arrival escrow: one passkey prompt (the sponsor pays the fee), or the test account. */
+export async function lock(a: LockArgs, onStep: OnStep): Promise<{ id: number; hash: string }> {
+  if (get()?.kind === "passkey") return passkey.lock(a, passkeySteps(onStep));
+  onStep(TEST_STEP);
+  return test.lock(a);
+}
+
+/** Releases a decided deal with the test account, paying the fee in test XLM. Used when the sponsor is not running. */
+export async function releaseWithTestAccount(id: number, onStep: OnStep): Promise<{ to: string; hash: string }> {
+  onStep(TEST_STEP);
+  return test.release(id);
+}
+
+const ESCROW_WORDS: Record<string, string> = {
+  "1": "The amount must be more than $0.00.",
+  "2": "There is no such deal on the escrow contract.",
+  "3": "The oracle has not written this train's arrival yet, so the escrow cannot release.",
+  "4": "This deal has already been released.",
+};
+
+/** An arrival escrow error in words. Balance errors come first: the USDC contract's own codes overlap the escrow's. */
+export function explainEscrow(err: unknown): string {
+  const text = err instanceof Error ? err.message : String(err);
+  if (/balance|insufficient|resulting balance|Error\(Contract, #10\)/i.test(text)) return "This account does not hold enough testnet USDC.";
+  if (/trustline|Error\(Contract, #13\)/i.test(text)) return "The recipient cannot hold testnet USDC: it has no USDC trustline.";
+  const code = /Error\(Contract, #(\d+)\)/.exec(text)?.[1];
+  if (code && ESCROW_WORDS[code]) return ESCROW_WORDS[code];
+  const pk = passkey.explainPasskey(err);
+  if (pk) return pk;
+  if (/queue full|-32004|try again/i.test(text)) return "Testnet is busy. Try again in a moment.";
+  return `Testnet refused the transaction: ${text.slice(0, 160)}`;
+}
+
 const WORDS: Record<string, string> = {
   BadParams: "The contract refused those parameters.",
   UnknownMarket: "There is no such market.",

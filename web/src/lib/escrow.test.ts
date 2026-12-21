@@ -1,0 +1,151 @@
+import { describe, expect, it } from "vitest";
+import { checkAmount, checkMinutes, checkRecipient, dealStatus, maxDelaySeconds, payeeFor, termsLine, type DealRecord } from "./escrow";
+import { VOID, type OracleRecord } from "./model";
+
+const G = "GABCR2J27XZRA7BBBSFIFKFWA56XBFL5BXTWHIGDFY3V4WM7WIWOK3A2";
+const C = "CBZ3B2Z5XINTNRHCEZZF7KLV3PYPUXVQKTIVLFTIV6KFYJPD77UMPDXC";
+const ME = "GBPLC4UV4VLLKYB3DNLE5LX4SQCTZYA4KZTRUJGQUBL67CJDR7J3RWAI";
+
+describe("terms line", () => {
+  it("says who is paid, how much, on which train, and what happens otherwise", () => {
+    expect(termsLine({ recipient: G, amount: 2_000_000n, due: "16:10", to: "Wolverhampton", maxDelay: 600 })).toBe(
+      "Pays GABC…K3A2 $0.20 if the 16:10 to Wolverhampton arrives within 10 minutes of its timetable. Otherwise you get it back. A cancelled train refunds you.",
+    );
+  });
+
+  it("reads one minute and zero minutes plainly", () => {
+    expect(termsLine({ recipient: C, amount: 10_000_000n, due: "09:02", to: "Leeds", maxDelay: 60 })).toContain("arrives within 1 minute of its timetable");
+    expect(termsLine({ recipient: C, amount: 10_000_000n, due: "09:02", to: "Leeds", maxDelay: 0 })).toContain("arrives no later than its timetable");
+  });
+
+  it("turns minutes into the contract's max_delay in seconds", () => {
+    expect(maxDelaySeconds(10)).toBe(600n);
+    expect(maxDelaySeconds(0)).toBe(0n);
+  });
+});
+
+describe("recipient address", () => {
+  it("takes a G account or a C contract, trimmed", () => {
+    expect(checkRecipient(` ${G} `)).toEqual({ ok: true, value: G });
+    expect(checkRecipient(C)).toEqual({ ok: true, value: C });
+  });
+
+  it("refuses empty, malformed, muxed and secret-key input in words", () => {
+    expect(checkRecipient("")).toMatchObject({ ok: false, error: expect.stringMatching(/Paste/) });
+    expect(checkRecipient(G.slice(0, -1) + "B")).toMatchObject({ ok: false, error: expect.stringMatching(/not a Stellar address/) });
+    expect(checkRecipient("hello")).toMatchObject({ ok: false });
+    expect(checkRecipient("MA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJUAAAAAAAAAAAAAAJE")).toMatchObject({ ok: false, error: expect.stringMatching(/Muxed/) });
+    expect(checkRecipient("SBV2Y7V3X3ZQ6Q3ZWQ5Y4K5Y3WQ2V5XQ2Y5Q3ZQ6Q3ZWQ5Y4K5Y3WQ")).toMatchObject({ ok: false, error: expect.stringMatching(/secret key/) });
+  });
+
+  it("refuses paying your own account", () => {
+    expect(checkRecipient(ME, ME)).toMatchObject({ ok: false, error: expect.stringMatching(/own account/) });
+  });
+});
+
+describe("amount", () => {
+  it("parses testnet USDC into token units", () => {
+    expect(checkAmount("0.20")).toEqual({ ok: true, value: 2_000_000n });
+    expect(checkAmount("$1")).toEqual({ ok: true, value: 10_000_000n });
+    expect(checkAmount("0.0000001")).toEqual({ ok: true, value: 1n });
+  });
+
+  it("refuses nothing, zero, too many decimals and more than the balance", () => {
+    expect(checkAmount("")).toMatchObject({ ok: false });
+    expect(checkAmount("abc")).toMatchObject({ ok: false });
+    expect(checkAmount("0")).toMatchObject({ ok: false, error: expect.stringMatching(/more than/) });
+    expect(checkAmount("0.00000001")).toMatchObject({ ok: false });
+    expect(checkAmount("0.60", 5_000_000n)).toMatchObject({ ok: false, error: "Your account holds $0.50. Type that or less." });
+    expect(checkAmount("0.50", 5_000_000n)).toEqual({ ok: true, value: 5_000_000n });
+  });
+});
+
+describe("minutes", () => {
+  it("takes whole minutes from 0 to 120", () => {
+    expect(checkMinutes("10")).toEqual({ ok: true, value: 10 });
+    expect(checkMinutes(" 0 ")).toEqual({ ok: true, value: 0 });
+    expect(checkMinutes("120")).toEqual({ ok: true, value: 120 });
+  });
+
+  it("refuses fractions, negatives, words and more than 120", () => {
+    for (const t of ["", "1.5", "-5", "ten"]) expect(checkMinutes(t)).toMatchObject({ ok: false });
+    expect(checkMinutes("121")).toMatchObject({ ok: false, error: expect.stringMatching(/120/) });
+  });
+});
+
+const deal = (over: Partial<DealRecord> = {}): DealRecord => ({
+  id: 3,
+  sender: ME,
+  recipient: G,
+  token: C,
+  amount: 2_000_000n,
+  oracle: C,
+  event: "ab".repeat(32),
+  maxDelay: 600,
+  released: false,
+  ...over,
+});
+
+const event = (over: Partial<OracleRecord> = {}): OracleRecord => ({
+  subject: "gb-rail:arr:202612217143711:WVH",
+  notBefore: 1000,
+  disputeWindow: 0,
+  status: "Open",
+  reads: [],
+  value: 0n,
+  decidedAt: 0,
+  refusals: 0,
+  ...over,
+});
+
+describe("deal status", () => {
+  const NOW = 10_000;
+
+  it("waits while the oracle is open, and with no event read yet", () => {
+    expect(dealStatus(deal(), event(), NOW)).toMatchObject({ state: "waiting", canRelease: false });
+    expect(dealStatus(deal(), undefined, NOW)).toMatchObject({ state: "waiting", canRelease: false });
+  });
+
+  it("is ready to pay the recipient when the train is within the limit, early included", () => {
+    for (const value of [600n, 0n, -45n]) {
+      const s = dealStatus(deal(), event({ status: "Final", value, decidedAt: NOW - 5 }), NOW);
+      expect(s).toMatchObject({ state: "pay", canRelease: true, payee: "recipient" });
+    }
+  });
+
+  it("is ready to refund the sender when the train is later than the limit or cancelled", () => {
+    expect(dealStatus(deal(), event({ status: "Final", value: 601n }), NOW)).toMatchObject({ state: "refund", canRelease: true, payee: "sender" });
+    const cancelled = dealStatus(deal(), event({ status: "Final", value: VOID }), NOW);
+    expect(cancelled).toMatchObject({ state: "refund", payee: "sender" });
+    expect(cancelled.text).toMatch(/did not run/);
+  });
+
+  it("waits out a dispute window, then treats the proposal as final", () => {
+    const proposed = event({ status: "Proposed", value: 120n, decidedAt: NOW - 100, disputeWindow: 300 });
+    expect(dealStatus(deal(), proposed, NOW)).toMatchObject({ state: "proposed", canRelease: false });
+    expect(dealStatus(deal(), proposed, NOW + 200)).toMatchObject({ state: "pay", canRelease: true });
+  });
+
+  it("holds while disputed", () => {
+    expect(dealStatus(deal(), event({ status: "Disputed" }), NOW)).toMatchObject({ state: "disputed", canRelease: false });
+  });
+
+  it("says who was paid once released, and never offers release again", () => {
+    expect(dealStatus(deal({ released: true }), event({ status: "Final", value: 30n }), NOW)).toMatchObject({ state: "paid", canRelease: false, payee: "recipient" });
+    expect(dealStatus(deal({ released: true }), event({ status: "Final", value: 900n }), NOW)).toMatchObject({ state: "refunded", canRelease: false, payee: "sender" });
+    expect(dealStatus(deal({ released: true }), undefined, NOW)).toMatchObject({ canRelease: false });
+  });
+
+  it("explains the outcome against the limit", () => {
+    expect(dealStatus(deal(), event({ status: "Final", value: 240n }), NOW).text).toMatch(/^It arrived 4 min late, inside the 10 minute limit\. /);
+    expect(dealStatus(deal(), event({ status: "Final", value: 840n }), NOW).text).toMatch(/^It arrived 14 min late, past the 10 minute limit\. /);
+    expect(dealStatus(deal({ maxDelay: 0 }), event({ status: "Final", value: -30n }), NOW).text).toMatch(/^It arrived 30 s early, no later than the timetable\. /);
+  });
+
+  it("decides the payee exactly as the contract does", () => {
+    expect(payeeFor(600n, 600)).toBe("recipient");
+    expect(payeeFor(601n, 600)).toBe("sender");
+    expect(payeeFor(VOID, 600)).toBe("sender");
+    expect(payeeFor(0n, 0)).toBe("recipient");
+  });
+});

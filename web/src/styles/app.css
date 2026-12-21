@@ -5,6 +5,7 @@
 /* Hallmark · finish-review: subagent · 8 findings · 8 resolved (live cue as cobalt read time, not a dot: floor 10) · sloplint --render clean on board, market, pool */
 /* Hallmark · edit (lane passkey, 21 Dec): passkey first in the account cell, test account second; board folds origin (to 82rem) and expected (to 60rem) under the destination so both price columns fit from 360 to 1600 · sloplint --render: 0 FAIL in app.css, 49b at 320px answered (station names wrap below the supported range) */
 /* Hallmark · edit (lane replay, 21 Dec): the replay bar grows controls (play, 1x 20x 60x, recorded time) in the same ink tab and paper strip; replayed prices are plain amber text, never a button; watched-only rows reuse the on-time row · no new colour, face or motion · sloplint --render on #/replay: 0 FAIL; 49b at 320px answered as before; F4 dismissed (the pressed speed is a toggle state in the board's ink, like the current nav cell, not a second primary) */
+/* Hallmark · edit (lane escrow, 21 Dec): Pay on arrival (#/pay, #/pay/:id) in the market page's split panels; the train picker is a column of board rows (amber time on ink when picked), fields and buttons are the stake form's, deal states reuse .result (amber when it pays) · no new colour, face or motion */
 /* Hallmark · waive 64 · Chivo Mono is the material of the whole Wayfind board page, labels included · the departure board face sets every glyph here */
 @import url("./tokens.css");
 @import url("./base.css");
@@ -341,4 +342,43 @@ h1[tabindex="-1"]:focus { outline: none; }
   .oracle tbody td { border: 0; padding: 0; }
   .oracle tbody td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; color: var(--color-ink-2); }
   .oracle tbody td:first-child { font-weight: 500; }
+}
+
+/* pay on arrival: a train picked from the board, who to pay, how much, how late still counts */
+.pay { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-md) var(--space-lg); align-items: start; }
+.pay > .pick, .pay > .result, .pay > .quiet, .pay__wide, .pay .pay__go { grid-column: 1 / -1; }
+.pay__lead { font-size: var(--text-lg); font-weight: 500; max-width: 40ch; }
+.pick { border: 0; margin: 0; padding: 0; min-width: 0; }
+.pick legend { font-size: var(--text-sm); font-weight: 500; color: var(--color-muted); padding: 0; margin-bottom: var(--space-2xs); }
+.pick__rows { display: grid; grid-template-columns: minmax(0, 1fr); border: var(--rule-bar) solid var(--color-ink); background: var(--color-ink); }
+.pick__rows > input:first-child + label { border-top: 0; }
+.pick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.pick label { display: grid; grid-template-columns: 4.2rem minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-md); min-height: 52px; padding: var(--space-xs) var(--space-md); border-top: var(--rule-hair) solid var(--color-ink-rule); color: var(--color-paper); cursor: pointer; transition: background-color var(--dur-micro) steps(1); }
+.pick label > b { font-size: var(--text-xl); font-weight: 800; color: var(--color-accent-2); }
+.pick label > span { font-weight: 800; min-width: 0; overflow-wrap: break-word; }
+.pick label > span small { display: block; font-weight: 500; font-size: var(--text-xs); color: var(--color-ink-muted); }
+.pick__close { font-size: var(--text-xs); color: var(--color-ink-muted); white-space: nowrap; }
+.pick label:hover { background: var(--color-ink-3); }
+.pick input:checked + label { background: var(--color-accent-2); color: var(--color-ink); }
+.pick input:checked + label > b, .pick input:checked + label small { color: var(--color-ink); }
+.pick input:focus-visible + label { outline: 2px solid var(--color-accent-2); outline-offset: -4px; }
+.pick input:checked:focus-visible + label { outline-color: var(--color-ink); }
+.terms { padding: var(--space-sm) var(--space-md); border-left: var(--rule-bar) solid var(--color-accent); background: var(--color-paper); font-weight: 500; min-height: 3lh; }
+.field input::placeholder { color: var(--color-muted); font-weight: 500; }
+.uses { margin: 0; padding: 0; list-style: none; display: grid; gap: 0; border-top: var(--rule-hair) solid var(--color-rule); }
+.uses li { padding: var(--space-xs) 0; border-bottom: var(--rule-hair) solid var(--color-rule); font-size: var(--text-sm); }
+.uses b { display: block; font-size: var(--text-md); font-weight: 800; }
+.pay-link { font-size: var(--text-sm); color: var(--color-ink-2); padding: var(--space-sm) var(--space-md); border: var(--rule-hair) solid var(--color-rule); }
+.pay-link a { font-weight: 800; color: var(--color-accent); }
+.pay-link a:hover { color: var(--color-ink); }
+.result--pay, .result--paid { background: var(--color-accent-2); }
+.result--deal .btn { margin-top: var(--space-xs); }
+.result--deal p { max-width: 60ch; }
+@media (max-width: 40rem) {
+  .pay { grid-template-columns: minmax(0, 1fr); }
+  .pick label { grid-template-columns: 3.6rem minmax(0, 1fr); }
+  .pick__close { grid-column: 2; }
+  .pick label > b { font-size: var(--text-lg); }
+  .mark__word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .mark { padding-right: var(--space-sm); }
 }

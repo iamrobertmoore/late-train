@@ -12,6 +12,7 @@ export const CONTRACTS = {
   market: deployment.market,
   oracle: deployment.eventOracle,
   usdc: deployment.usdc,
+  escrow: deployment.arrivalEscrow,
 };
 
 /** Circle's testnet USDC, the classic asset behind the `usdc` contract. */

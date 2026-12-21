@@ -6,6 +6,7 @@
  */
 import { Asset, BASE_FEE, Horizon, Keypair, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { basicNodeSigner } from "@stellar/stellar-sdk/contract";
+import { Client as EscrowClient } from "arrival-escrow-client";
 import { Client as MarketClient } from "market-client";
 import { CONTRACTS, FRIENDBOT_URL, HORIZON_URL, TESTNET, USDC_ISSUER } from "./config";
 import type { Side } from "./lib/model";
@@ -171,4 +172,33 @@ export async function withdraw(shares: bigint): Promise<{ amount: bigint; hash: 
   const { kp, client } = signer();
   const { result, hash } = await send(await client.withdraw({ to: kp.publicKey(), shares }));
   return { amount: result, hash };
+}
+
+export interface LockArgs {
+  recipient: string;
+  amount: bigint;
+  /** The oracle event id, as the contract client takes it. */
+  event: Parameters<EscrowClient["lock"]>[0]["event"];
+  maxDelay: bigint;
+}
+
+function escrowSigner() {
+  const kp = keypair();
+  if (!kp) throw new Error("Make a test account first.");
+  return { kp, client: new EscrowClient({ contractId: CONTRACTS.escrow, ...TESTNET, publicKey: kp.publicKey(), ...basicNodeSigner(kp, TESTNET.networkPassphrase) }) };
+}
+
+/** Locks testnet USDC in the arrival escrow for one train. Returns the deal id. */
+export async function lock(a: LockArgs): Promise<{ id: number; hash: string }> {
+  const { kp, client } = escrowSigner();
+  const tx = await client.lock({ sender: kp.publicKey(), recipient: a.recipient, token: CONTRACTS.usdc, amount: a.amount, oracle: CONTRACTS.oracle, event: a.event, max_delay: a.maxDelay });
+  const { result, hash } = await send(tx);
+  return { id: Number(result), hash };
+}
+
+/** Releases a decided deal, paying the fee in test XLM. Returns who was paid. */
+export async function release(id: number): Promise<{ to: string; hash: string }> {
+  const { client } = escrowSigner();
+  const { result, hash } = await send(await client.release({ id: BigInt(id) }));
+  return { to: result, hash };
 }
