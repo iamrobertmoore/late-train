@@ -1,0 +1,846 @@
+{
+  "source": {
+    "publisher": "Office of Rail and Road (ORR), data portal",
+    "table": "Table 3133: Train punctuality at recorded station stops by operator, Great Britain, quarterly data, April 2014 to September 2026",
+    "page": "https://dataportal.orr.gov.uk/statistics/performance/passenger-rail-performance/table-3133-train-punctuality-at-recorded-station-stops-by-operator/",
+    "file": "https://dataportal.orr.gov.uk/media/1425/table-3133-train-punctuality-at-recorded-station-stops-by-operator.ods",
+    "sheet": "3133_Punctuality_(quarterly)",
+    "period": "Jul to Sep 2026 [p] (provisional); moving annual average = the four quarters Oct 2025 to Sep 2026",
+    "published": "2026-12-10 09:30 (next update 2027-03-04)",
+    "underlyingSource": "Network Rail",
+    "retrieved": "2026-12-21",
+    "crossCheck": {
+      "table": "Table 3113: Public Performance Measure by operator and sector, Great Britain, April 2019 to September 2026",
+      "page": "https://dataportal.orr.gov.uk/statistics/performance/passenger-rail-performance/table-3113-public-performance-measure-by-operator-and-sector/",
+      "file": "https://dataportal.orr.gov.uk/media/1428/table-3113-public-performance-measure-by-operator-and-sector.ods",
+      "use": "ppmCheck only, not used for the prior: PPM counts arrival at the final destination only, within 5 minutes for London and South East, Regional and Scotland operators but within 10 for long distance operators."
+    }
+  },
+  "method": {
+    "measure": "Table 3133 counts every recorded station stop (origin departure, each intermediate arrival, final arrival), which suits markets that measure a train arriving at a station it then leaves. It gives the share within 59 seconds, within 3 minutes and within 15 minutes, for every operator alike.",
+    "lateShare": "A market is \"late\" at 5 minutes (300 s) or more. The table has no 5 minute column, so within5 is read off a straight line between the within-3 and within-15 figures: within5 = within3 + (within15 - within3) * 2/12, and lateShare = 1 - within5/100. Punctuality curves bend (most delayed trains are only a little late), so the straight line slightly overstates the share 5+ minutes late; that errs towards a dearer \"late\" price.",
+    "basis": "The moving annual average (four quarters to Sep 2026), which smooths out the season. Lumo (West Coast) started in May 2026 and has no annual figure, so its own quarter is used.",
+    "prior": "prior.late = round(lateShare * prior.total), prior.total = 20: worth 20 settled trains, so a route's own record outweighs it after about 20 markets. The contract then prices late at (late + 1) / (total + 2) plus its margin.",
+    "mapping": "Darwin gives each train an operator code (operatorCode) and name. The code is matched first, then the name. An operator not listed here falls back to the Great Britain figure."
+  },
+  "national": {
+    "name": "Great Britain",
+    "quarter": {
+      "recordedStops": 21820046,
+      "within59s": 63.19,
+      "within3min": 81.69,
+      "within15min": 97.66
+    },
+    "annual": {
+      "recordedStops": 85789243,
+      "within59s": 65.55,
+      "within3min": 83.65,
+      "within15min": 98.02
+    },
+    "basis": "annual",
+    "lateShare": 0.1395,
+    "prior": {
+      "late": 3,
+      "total": 20
+    },
+    "ppmCheck": {
+      "quarter": 81.49,
+      "annual": 83.95
+    }
+  },
+  "operators": [
+    {
+      "name": "Avanti West Coast",
+      "darwinCodes": [
+        "VT"
+      ],
+      "darwinNames": [
+        "Avanti West Coast"
+      ],
+      "quarter": {
+        "recordedStops": 182267,
+        "within59s": 31.16,
+        "within3min": 49.33,
+        "within15min": 82.76
+      },
+      "annual": {
+        "recordedStops": 711157,
+        "within59s": 36.07,
+        "within3min": 55.22,
+        "within15min": 85.99
+      },
+      "basis": "annual",
+      "lateShare": 0.3965,
+      "prior": {
+        "late": 8,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 54.74,
+        "annual": 62.04
+      }
+    },
+    {
+      "name": "c2c",
+      "darwinCodes": [
+        "CC"
+      ],
+      "darwinNames": [
+        "c2c"
+      ],
+      "quarter": {
+        "recordedStops": 356874,
+        "within59s": 65.23,
+        "within3min": 83.87,
+        "within15min": 98.86
+      },
+      "annual": {
+        "recordedStops": 1519338,
+        "within59s": 73.58,
+        "within3min": 89.83,
+        "within15min": 99.26
+      },
+      "basis": "annual",
+      "lateShare": 0.086,
+      "prior": {
+        "late": 2,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 79.41,
+        "annual": 87.37
+      }
+    },
+    {
+      "name": "Caledonian Sleeper",
+      "darwinCodes": [
+        "CS"
+      ],
+      "darwinNames": [
+        "Caledonian Sleeper"
+      ],
+      "quarter": {
+        "recordedStops": 4180,
+        "within59s": 60.83,
+        "within3min": 70.5,
+        "within15min": 86.85
+      },
+      "annual": {
+        "recordedStops": 15731,
+        "within59s": 59.36,
+        "within3min": 70.02,
+        "within15min": 87.33
+      },
+      "basis": "annual",
+      "lateShare": 0.271,
+      "prior": {
+        "late": 5,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 82.68,
+        "annual": 85.42
+      }
+    },
+    {
+      "name": "Chiltern Railways",
+      "darwinCodes": [
+        "CH"
+      ],
+      "darwinNames": [
+        "Chiltern Railways"
+      ],
+      "quarter": {
+        "recordedStops": 253476,
+        "within59s": 69.28,
+        "within3min": 84.49,
+        "within15min": 97.95
+      },
+      "annual": {
+        "recordedStops": 967145,
+        "within59s": 75.25,
+        "within3min": 87.86,
+        "within15min": 98.38
+      },
+      "basis": "annual",
+      "lateShare": 0.1039,
+      "prior": {
+        "late": 2,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 86.22,
+        "annual": 88.98
+      }
+    },
+    {
+      "name": "CrossCountry",
+      "darwinCodes": [
+        "XC"
+      ],
+      "darwinNames": [
+        "CrossCountry"
+      ],
+      "quarter": {
+        "recordedStops": 272372,
+        "within59s": 36.67,
+        "within3min": 56.54,
+        "within15min": 88.06
+      },
+      "annual": {
+        "recordedStops": 1043381,
+        "within59s": 43.02,
+        "within3min": 63.6,
+        "within15min": 90.92
+      },
+      "basis": "annual",
+      "lateShare": 0.3185,
+      "prior": {
+        "late": 6,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 65.01,
+        "annual": 71.46
+      }
+    },
+    {
+      "name": "East Midlands Railway",
+      "darwinCodes": [
+        "EM"
+      ],
+      "darwinNames": [
+        "East Midlands Railway",
+        "EMR"
+      ],
+      "quarter": {
+        "recordedStops": 382684,
+        "within59s": 53.22,
+        "within3min": 72.16,
+        "within15min": 94.93
+      },
+      "annual": {
+        "recordedStops": 1524478,
+        "within59s": 55.55,
+        "within3min": 74.6,
+        "within15min": 95.76
+      },
+      "basis": "annual",
+      "lateShare": 0.2187,
+      "prior": {
+        "late": 4,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 73.59,
+        "annual": 77.69
+      }
+    },
+    {
+      "name": "Elizabeth line",
+      "darwinCodes": [
+        "XR"
+      ],
+      "darwinNames": [
+        "Elizabeth line",
+        "Elizabeth Line"
+      ],
+      "quarter": {
+        "recordedStops": 1070444,
+        "within59s": 75.98,
+        "within3min": 88.24,
+        "within15min": 98.84
+      },
+      "annual": {
+        "recordedStops": 4217815,
+        "within59s": 77.01,
+        "within3min": 89.46,
+        "within15min": 99.01
+      },
+      "basis": "annual",
+      "lateShare": 0.0895,
+      "prior": {
+        "late": 2,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 87.0,
+        "annual": 89.0
+      }
+    },
+    {
+      "name": "Grand Central",
+      "darwinCodes": [
+        "GC"
+      ],
+      "darwinNames": [
+        "Grand Central"
+      ],
+      "quarter": {
+        "recordedStops": 14033,
+        "within59s": 38.45,
+        "within3min": 58.24,
+        "within15min": 89.54
+      },
+      "annual": {
+        "recordedStops": 52902,
+        "within59s": 42.24,
+        "within3min": 62.42,
+        "within15min": 90.88
+      },
+      "basis": "annual",
+      "lateShare": 0.3284,
+      "prior": {
+        "late": 7,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 64.49,
+        "annual": 70.53
+      }
+    },
+    {
+      "name": "Great Western Railway",
+      "darwinCodes": [
+        "GW"
+      ],
+      "darwinNames": [
+        "Great Western Railway",
+        "GWR"
+      ],
+      "quarter": {
+        "recordedStops": 1098665,
+        "within59s": 53.81,
+        "within3min": 71.65,
+        "within15min": 94.86
+      },
+      "annual": {
+        "recordedStops": 4231540,
+        "within59s": 58.37,
+        "within3min": 75.77,
+        "within15min": 95.95
+      },
+      "basis": "annual",
+      "lateShare": 0.2087,
+      "prior": {
+        "late": 4,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 77.03,
+        "annual": 81.19
+      }
+    },
+    {
+      "name": "Greater Anglia",
+      "darwinCodes": [
+        "LE"
+      ],
+      "darwinNames": [
+        "Greater Anglia"
+      ],
+      "quarter": {
+        "recordedStops": 898904,
+        "within59s": 72.42,
+        "within3min": 87.01,
+        "within15min": 98.6
+      },
+      "annual": {
+        "recordedStops": 3494054,
+        "within59s": 78.5,
+        "within3min": 90.45,
+        "within15min": 98.93
+      },
+      "basis": "annual",
+      "lateShare": 0.0814,
+      "prior": {
+        "late": 2,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 88.17,
+        "annual": 91.33
+      }
+    },
+    {
+      "name": "Greater Thameslink Railway",
+      "darwinCodes": [
+        "TL",
+        "GN",
+        "SN",
+        "GX"
+      ],
+      "darwinNames": [
+        "Greater Thameslink Railway",
+        "Govia Thameslink Railway",
+        "Thameslink",
+        "Great Northern",
+        "Southern",
+        "Gatwick Express"
+      ],
+      "quarter": {
+        "recordedStops": 3263040,
+        "within59s": 60.2,
+        "within3min": 78.34,
+        "within15min": 96.96
+      },
+      "annual": {
+        "recordedStops": 12906278,
+        "within59s": 65.86,
+        "within3min": 83.18,
+        "within15min": 97.85
+      },
+      "basis": "annual",
+      "lateShare": 0.1438,
+      "prior": {
+        "late": 3,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 74.65,
+        "annual": 80.39
+      }
+    },
+    {
+      "name": "Heathrow Express",
+      "darwinCodes": [
+        "HX"
+      ],
+      "darwinNames": [
+        "Heathrow Express"
+      ],
+      "quarter": {
+        "recordedStops": 38337,
+        "within59s": 71.87,
+        "within3min": 87.08,
+        "within15min": 98.78
+      },
+      "annual": {
+        "recordedStops": 154252,
+        "within59s": 74.95,
+        "within3min": 89.55,
+        "within15min": 99.08
+      },
+      "basis": "annual",
+      "lateShare": 0.0886,
+      "prior": {
+        "late": 2,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 84.57,
+        "annual": 88.05
+      }
+    },
+    {
+      "name": "Hull Trains",
+      "darwinCodes": [
+        "HT"
+      ],
+      "darwinNames": [
+        "Hull Trains"
+      ],
+      "quarter": {
+        "recordedStops": 10298,
+        "within59s": 42.01,
+        "within3min": 65.99,
+        "within15min": 92.32
+      },
+      "annual": {
+        "recordedStops": 39828,
+        "within59s": 44.08,
+        "within3min": 68.27,
+        "within15min": 92.99
+      },
+      "basis": "annual",
+      "lateShare": 0.2761,
+      "prior": {
+        "late": 6,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 79.07,
+        "annual": 80.19
+      }
+    },
+    {
+      "name": "London North Eastern Railway",
+      "darwinCodes": [
+        "GR"
+      ],
+      "darwinNames": [
+        "London North Eastern Railway",
+        "LNER"
+      ],
+      "quarter": {
+        "recordedStops": 125922,
+        "within59s": 46.74,
+        "within3min": 64.38,
+        "within15min": 89.72
+      },
+      "annual": {
+        "recordedStops": 476351,
+        "within59s": 50.26,
+        "within3min": 67.78,
+        "within15min": 91.16
+      },
+      "basis": "annual",
+      "lateShare": 0.2832,
+      "prior": {
+        "late": 6,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 74.26,
+        "annual": 77.31
+      }
+    },
+    {
+      "name": "London Overground",
+      "darwinCodes": [
+        "LO"
+      ],
+      "darwinNames": [
+        "London Overground"
+      ],
+      "quarter": {
+        "recordedStops": 2050017,
+        "within59s": 64.47,
+        "within3min": 87.71,
+        "within15min": 99.43
+      },
+      "annual": {
+        "recordedStops": 8302671,
+        "within59s": 67.68,
+        "within3min": 89.44,
+        "within15min": 99.5
+      },
+      "basis": "annual",
+      "lateShare": 0.0888,
+      "prior": {
+        "late": 2,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 85.95,
+        "annual": 89.38
+      }
+    },
+    {
+      "name": "Lumo (East Coast)",
+      "darwinCodes": [
+        "LD"
+      ],
+      "darwinNames": [
+        "Lumo"
+      ],
+      "quarter": {
+        "recordedStops": 5216,
+        "within59s": 48.62,
+        "within3min": 64.3,
+        "within15min": 89.12
+      },
+      "annual": {
+        "recordedStops": 18590,
+        "within59s": 51.58,
+        "within3min": 66.8,
+        "within15min": 89.65
+      },
+      "basis": "annual",
+      "lateShare": 0.2939,
+      "prior": {
+        "late": 6,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 73.7,
+        "annual": 74.42
+      }
+    },
+    {
+      "name": "Lumo (West Coast)",
+      "darwinCodes": [],
+      "darwinNames": [],
+      "quarter": {
+        "recordedStops": 6963,
+        "within59s": 39.72,
+        "within3min": 59.52,
+        "within15min": 86.03
+      },
+      "annual": {
+        "recordedStops": null,
+        "within59s": null,
+        "within3min": null,
+        "within15min": null
+      },
+      "basis": "quarter",
+      "lateShare": 0.3606,
+      "prior": {
+        "late": 7,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 68.76,
+        "annual": null
+      }
+    },
+    {
+      "name": "Merseyrail",
+      "darwinCodes": [
+        "ME"
+      ],
+      "darwinNames": [
+        "Merseyrail"
+      ],
+      "quarter": {
+        "recordedStops": 914390,
+        "within59s": 69.76,
+        "within3min": 91.54,
+        "within15min": 99.79
+      },
+      "annual": {
+        "recordedStops": 3633242,
+        "within59s": 69.77,
+        "within3min": 91.22,
+        "within15min": 99.71
+      },
+      "basis": "annual",
+      "lateShare": 0.0737,
+      "prior": {
+        "late": 1,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 93.11,
+        "annual": 92.44
+      }
+    },
+    {
+      "name": "Northern Trains",
+      "darwinCodes": [
+        "NT"
+      ],
+      "darwinNames": [
+        "Northern",
+        "Northern Trains"
+      ],
+      "quarter": {
+        "recordedStops": 2460212,
+        "within59s": 60.14,
+        "within3min": 79.69,
+        "within15min": 98.04
+      },
+      "annual": {
+        "recordedStops": 9531483,
+        "within59s": 58.53,
+        "within3min": 78.55,
+        "within15min": 97.79
+      },
+      "basis": "annual",
+      "lateShare": 0.1824,
+      "prior": {
+        "late": 4,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 82.26,
+        "annual": 81.31
+      }
+    },
+    {
+      "name": "ScotRail",
+      "darwinCodes": [
+        "SR"
+      ],
+      "darwinNames": [
+        "ScotRail"
+      ],
+      "quarter": {
+        "recordedStops": 2262546,
+        "within59s": 68.68,
+        "within3min": 88.37,
+        "within15min": 99.46
+      },
+      "annual": {
+        "recordedStops": 8753042,
+        "within59s": 67.9,
+        "within3min": 87.98,
+        "within15min": 99.4
+      },
+      "basis": "annual",
+      "lateShare": 0.1012,
+      "prior": {
+        "late": 2,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 90.11,
+        "annual": 89.62
+      }
+    },
+    {
+      "name": "South Western Railway",
+      "darwinCodes": [
+        "SW",
+        "IL"
+      ],
+      "darwinNames": [
+        "South Western Railway",
+        "Island Line"
+      ],
+      "quarter": {
+        "recordedStops": 1823442,
+        "within59s": 65.87,
+        "within3min": 82.62,
+        "within15min": 97.74
+      },
+      "annual": {
+        "recordedStops": 7008415,
+        "within59s": 65.08,
+        "within3min": 82.7,
+        "within15min": 97.77
+      },
+      "basis": "annual",
+      "lateShare": 0.1479,
+      "prior": {
+        "late": 3,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 80.21,
+        "annual": 80.17
+      }
+    },
+    {
+      "name": "Southeastern",
+      "darwinCodes": [
+        "SE"
+      ],
+      "darwinNames": [
+        "Southeastern"
+      ],
+      "quarter": {
+        "recordedStops": 1840005,
+        "within59s": 63.55,
+        "within3min": 82.22,
+        "within15min": 98.26
+      },
+      "annual": {
+        "recordedStops": 7272846,
+        "within59s": 65.88,
+        "within3min": 84.28,
+        "within15min": 98.46
+      },
+      "basis": "annual",
+      "lateShare": 0.1336,
+      "prior": {
+        "late": 3,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 82.22,
+        "annual": 84.6
+      }
+    },
+    {
+      "name": "TfW Rail",
+      "darwinCodes": [
+        "AW"
+      ],
+      "darwinNames": [
+        "Transport for Wales",
+        "TfW Rail",
+        "TfW"
+      ],
+      "quarter": {
+        "recordedStops": 1068242,
+        "within59s": 66.67,
+        "within3min": 82.54,
+        "within15min": 97.06
+      },
+      "annual": {
+        "recordedStops": 4312936,
+        "within59s": 69.89,
+        "within3min": 84.91,
+        "within15min": 97.65
+      },
+      "basis": "annual",
+      "lateShare": 0.1297,
+      "prior": {
+        "late": 3,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 82.18,
+        "annual": 85.33
+      }
+    },
+    {
+      "name": "TransPennine Express",
+      "darwinCodes": [
+        "TP"
+      ],
+      "darwinNames": [
+        "TransPennine Express"
+      ],
+      "quarter": {
+        "recordedStops": 275771,
+        "within59s": 47.13,
+        "within3min": 68.02,
+        "within15min": 94.6
+      },
+      "annual": {
+        "recordedStops": 1062287,
+        "within59s": 48.15,
+        "within3min": 68.78,
+        "within15min": 94.55
+      },
+      "basis": "annual",
+      "lateShare": 0.2692,
+      "prior": {
+        "late": 5,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 82.94,
+        "annual": 83.17
+      }
+    },
+    {
+      "name": "West Midlands Trains",
+      "darwinCodes": [
+        "LM"
+      ],
+      "darwinNames": [
+        "West Midlands Trains",
+        "West Midlands Railway",
+        "London Northwestern Railway",
+        "LNR & WMR",
+        "WMR",
+        "LNR"
+      ],
+      "quarter": {
+        "recordedStops": 1141747,
+        "within59s": 60.49,
+        "within3min": 78.51,
+        "within15min": 97.7
+      },
+      "annual": {
+        "recordedStops": 4531533,
+        "within59s": 64.19,
+        "within3min": 81.32,
+        "within15min": 98.0
+      },
+      "basis": "annual",
+      "lateShare": 0.159,
+      "prior": {
+        "late": 3,
+        "total": 20
+      },
+      "ppmCheck": {
+        "quarter": 78.63,
+        "annual": 81.74
+      }
+    }
+  ]
+}
