@@ -40,6 +40,8 @@ export const OPEN_DEFAULTS = {
   closeBeforeSeconds: 2 * 60,
   /** "Late" means at least this many seconds after the scheduled arrival. */
   lateAfterSeconds: 300,
+  /** Stop reading a train this long after its scheduled arrival if no source has an outcome. */
+  giveUpSeconds: 6 * 3600,
 };
 
 /** i128::MIN, the oracle's "did not happen" value. */

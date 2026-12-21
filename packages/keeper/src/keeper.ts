@@ -297,7 +297,8 @@ export class Keeper {
     const me = kp.publicKey();
     const src = this.source(who);
     const maxAge = await this.oracleMaxAge();
-    const due = Object.values(this.state.markets).filter((m) => m.status === 'open' && Date.now() / 1000 >= m.sta);
+    const now = Date.now() / 1000;
+    const due = Object.values(this.state.markets).filter((m) => m.status === 'open' && now >= m.sta && now < m.sta + OPEN_DEFAULTS.giveUpSeconds);
     for (const rec of due) {
       const event = Buffer.from(rec.event, 'hex');
       try {
