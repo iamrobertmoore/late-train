@@ -54,7 +54,7 @@ fn only_the_admin_lists_a_market() {
 fn only_the_admin_sets_params() {
     let s = setup();
     let stranger = Address::generate(&s.env);
-    let p = Params { cap_bps: BPS, ..params() };
+    let p = Params { cap_bps: BPS / 2, ..params() };
     let args: Vec<Val> = (p.clone(),).into_val(&s.env);
     signed_by(&s, &stranger, "set_params", args.clone());
     refused(&s.pool.try_set_params(&p));

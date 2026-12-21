@@ -92,9 +92,8 @@ fn op() -> impl Strategy<Value = Op> {
 }
 
 fn pool_params() -> impl Strategy<Value = Params> {
-    // cap_bps stops at 99%: at exactly 100% the pool value can reach zero, see
-    // `a_deposit_into_a_pool_worth_nothing_keeps_its_value` in test.rs.
-    (0i128..=2_000, 100i128..=9_900, 1usize..=MAX_POSITIONS as usize).prop_map(|(margin_bps, cap_bps, max)| Params {
+    // cap_bps up to the 50% that `check_params` allows.
+    (0i128..=2_000, 100i128..=5_000, 1usize..=MAX_POSITIONS as usize).prop_map(|(margin_bps, cap_bps, max)| Params {
         margin_bps,
         cap_bps,
         min_stake: USDC / 10,

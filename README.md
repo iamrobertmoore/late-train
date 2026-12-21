@@ -107,6 +107,7 @@ Then open http://localhost:5173. Contract tests: `cargo test`. Everything else: 
 | Pay on arrival: 0.1 USDC locked on the 17:54 Manchester Piccadilly from Holyhead, within 10 min | [`2d181571...4a57`](https://stellar.expert/explorer/testnet/tx/2d1815715dff4cd574729abbd91837b6c2123ecf87c320c1d1201f1298974a57) |
 | Arrived 18:02:22, 8 min 22 s late by both sources; oracle decided at 18:02:49 | [`738ec152...7d42`](https://stellar.expert/explorer/testnet/tx/738ec15253689b40f083e0757417fff35baa7740960618736fdd37e7595c7d42) |
 | Keeper released the deal at 18:02:58, 36 s after arrival: recipient paid | [`ec78670d...6a94`](https://stellar.expert/explorer/testnet/tx/ec78670d940fff1d9212ec90a6e6e154a3c14b1c5d74892ec48a6a7da0176a94) |
+| Market v2 upgraded in place (`upgrade`): one market may risk at most half the pool, and a deposit into a pool worth nothing is refused | [`53105bc9...2e5f`](https://stellar.expert/explorer/testnet/tx/53105bc952d59c04f41ba34240c766bf44297ad32f27d78e8903ed807f122e5f) |
 | x402: an agent pays 0.01 USDC for one oracle read | [`f6963461...9909`](https://stellar.expert/explorer/testnet/tx/f696346135d63542453e559c4c13e734b2017573383196d8de84a6622f209909) |
 | First `hello` invoke | [`f0f0effa...c364`](https://stellar.expert/explorer/testnet/tx/f0f0effa9fbec1c6a3759dd259ebb75c37f97fdc73566580885d9b6c1e26c364) |
 

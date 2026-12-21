@@ -455,20 +455,26 @@ fn only_the_admin_can_upgrade() {
 /// With `cap_bps` at 100% (allowed by `check_params`), one stake can take the pool's value
 /// to exactly zero while shares are outstanding. A deposit then gets one share per unit
 /// (the empty-pool rule), so the old shares, worth nothing, take half of the new money.
-/// Shown at the limit: 100 USDC in, a late stake whose worst case uses the whole pool.
+/// A pool worth nothing while shares are outstanding refuses deposits, so a newcomer is
+/// never diluted. Reached only through a market risking the whole pool, which `check_params`
+/// no longer allows; the guard in `deposit` stays as a second line.
 #[test]
-#[ignore = "known issue: a deposit into a pool worth zero is diluted (cap_bps = 100% only); see AGENTS.md"]
-fn a_deposit_into_a_pool_worth_nothing_keeps_its_value() {
-    let s = setup_with(Params { cap_bps: BPS, ..params() });
+fn a_deposit_into_a_pool_worth_nothing_is_refused() {
+    let s = setup();
     s.pool.deposit(&s.lp, &(100 * USDC));
-    let (m, _) = listed(&s, "zero");
-    // payout 2_105_263_158 less stake 1_105_263_158 = exactly the pool's 1_000_000_000.
-    s.pool.back(&user(&s, 200), &m, &Side::Late, &1_105_263_158);
+    // Force the state directly: reserve everything the pool holds.
+    s.env.as_contract(&s.pool.address, || s.env.storage().instance().set(&Key::Reserved, &(100 * USDC)));
     assert_eq!(s.pool.pool_value(), 0);
-    assert!(s.pool.total_shares() > 0);
-
     let newcomer = user(&s, 100);
-    let shares = s.pool.deposit(&newcomer, &(100 * USDC));
-    let worth = shares * s.pool.pool_value() / s.pool.total_shares();
-    assert_eq!(worth, 100 * USDC, "the newcomer's 100 USDC is now worth {worth}");
+    assert_eq!(
+        s.pool.try_deposit(&newcomer, &(100 * USDC)),
+        Err(Ok(soroban_sdk::Error::from_contract_error(crate::Error::PoolEmpty as u32)))
+    );
+    assert_eq!(s.usdc.balance(&newcomer), 100 * USDC);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #1)")]
+fn a_market_cannot_risk_more_than_half_the_pool() {
+    setup_with(Params { cap_bps: BPS / 2 + 1, ..params() });
 }

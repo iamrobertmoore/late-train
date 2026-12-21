@@ -72,8 +72,8 @@ fn params_are_checked_at_both_ends() {
     bad(Params { margin_bps: 5_001, ..base.clone() });
     bad(Params { cap_bps: 0, ..base.clone() });
     good(Params { cap_bps: 1, ..base.clone() });
-    good(Params { cap_bps: BPS, ..base.clone() });
-    bad(Params { cap_bps: BPS + 1, ..base.clone() });
+    good(Params { cap_bps: BPS / 2, ..base.clone() });
+    bad(Params { cap_bps: BPS / 2 + 1, ..base.clone() });
     bad(Params { min_stake: 0, ..base.clone() });
     good(Params { min_stake: 1, ..base.clone() });
     bad(Params { max_positions: 0, ..base.clone() });

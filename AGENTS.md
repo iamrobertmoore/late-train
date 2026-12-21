@@ -40,7 +40,7 @@ missing or failed. Last run, 21 Dec 2026: 23 of 23 found and successful.
 |---|---|---|
 | Format | `cargo fmt --check` | clean (CI) |
 | Lints | `cargo clippy --all-targets -- -D warnings` | clean (CI) |
-| Contract tests | `cargo test` | 94 passed, 1 ignored (known issue below) |
+| Contract tests | `cargo test` | 96 passed |
 | Property tests, more cases | `PROPTEST_CASES=2000 cargo test props` | passed |
 | Mutation testing | `cargo mutants -p event-oracle -p market` | 322 of 322 viable mutants caught (26 unviable), 16 min |
 | Deployed code matches source | `scripts/verify-deployed.sh` | 6 of 6 contracts match |
@@ -51,7 +51,7 @@ Tests per crate and package:
 
 | Crate or package | Tests |
 |---|---|
-| `contracts/market` | 48 (1 ignored): unit, property (`src/test/props.rs`), authorization (`src/test/auth.rs`), boundaries, events and storage lifetimes (`src/test/edges.rs`) |
+| `contracts/market` | 50: unit, property (`src/test/props.rs`), authorization (`src/test/auth.rs`), boundaries, events and storage lifetimes (`src/test/edges.rs`) |
 | `contracts/event-oracle` | 30: unit, property, authorization, boundaries |
 | `contracts/arrival-escrow` | 9 |
 | `contracts/escrow` | 6 |
@@ -99,11 +99,9 @@ rustc 1.98.1 and stellar-cli 30.1.0. Clippy's `needless_borrows_for_generic_args
 allowed in `Cargo.toml` because its fix changes the wasm, which would break this match
 until the next redeploy.
 
-Known issue, recorded by the ignored test
-`a_deposit_into_a_pool_worth_nothing_keeps_its_value` in `contracts/market/src/test.rs`:
-with `cap_bps` at 100% (which `check_params` allows), one stake can take the pool's value
-to exactly zero while shares are outstanding. A deposit then gets one share per unit, so
-the old shares, worth nothing, take half of the new money. The deployed market uses a
-10% cap, where the pool's value cannot reach zero while shares are outstanding (the
-property tests hold the cap below 100% and check this). Run it with
-`cargo test -p market -- --ignored`.
+Fixed issue (found by the mutation and property work, 21 Dec): with `cap_bps` at 100%,
+one stake could take the pool's value to exactly zero while shares were outstanding, and the
+next deposit would have been diluted. `check_params` now caps one market's risk at 50% of
+the pool, and `deposit` refuses with `PoolEmpty` (#13) if the pool is ever worth nothing while
+shares are outstanding (`a_deposit_into_a_pool_worth_nothing_is_refused`). The deployed
+market v2 was upgraded in place to this code; `scripts/verify-deployed.sh` shows the match.

@@ -53,6 +53,8 @@ pub enum Error {
     AlreadySettled = 10,
     OutcomeKnown = 11,
     NotExpired = 12,
+    /// The pool is worth nothing while shares are outstanding: a deposit would be diluted.
+    PoolEmpty = 13,
 }
 
 #[contracttype]
@@ -203,7 +205,10 @@ impl MarketPool {
         }
         let total = total_shares(&env);
         let value = pool_value(&env);
-        let shares = if total == 0 || value <= 0 { amount } else { amount * total / value };
+        if total > 0 && value <= 0 {
+            panic_with_error!(&env, Error::PoolEmpty);
+        }
+        let shares = if total == 0 { amount } else { amount * total / value };
         if shares <= 0 {
             panic_with_error!(&env, Error::TooSmall);
         }
@@ -461,7 +466,7 @@ fn check_params(env: &Env, p: &Params) {
     if p.margin_bps < 0
         || p.margin_bps > 5_000
         || p.cap_bps <= 0
-        || p.cap_bps > BPS
+        || p.cap_bps > BPS / 2
         || p.min_stake <= 0
         || p.max_positions == 0
         || p.max_positions > MAX_POSITIONS
