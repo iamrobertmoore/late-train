@@ -10,6 +10,7 @@ const USDC: i128 = 10_000_000; // 7 decimals
 const LATE_AFTER: i128 = 300;
 
 mod auth;
+mod edges;
 mod props;
 
 struct S {

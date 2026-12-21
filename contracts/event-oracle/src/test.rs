@@ -10,6 +10,7 @@ const MAX_AGE: u64 = 120;
 const TOL: i128 = 60;
 
 mod auth;
+mod edges;
 
 mod props;
 
