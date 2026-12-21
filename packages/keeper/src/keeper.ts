@@ -498,6 +498,46 @@ export class Keeper {
     }
   }
 
+  // ----- pay on arrival -----
+
+  /** Releases every pay-on-arrival deal on our oracle whose outcome is final. Anyone may release; the keeper does it so no one has to. */
+  async release() {
+    if (!this.chain.dep.arrivalEscrow) return;
+    const admin = keypair('admin');
+    for (let id = this.state.escrowFrom ?? 0; ; id++) {
+      let deal: { oracle: string; event: Buffer; released: boolean; amount: bigint; recipient: string; sender: string };
+      try {
+        deal = await this.chain.readEscrow(`deal ${id}`, (c) => c.deal({ id: BigInt(id) }));
+      } catch (e) {
+        if (e instanceof ContractError && e.code === 2) break; // no such deal yet
+        log(`release: deal ${id} unreadable: ${short(e)}`);
+        break;
+      }
+      const head = id === (this.state.escrowFrom ?? 0);
+      if (deal.released) {
+        if (head) {
+          this.state.escrowFrom = id + 1;
+          this.save();
+        }
+        continue;
+      }
+      if (deal.oracle !== this.chain.dep.eventOracle) continue;
+      const out = await this.chain.readOracle('outcome', (o) => o.outcome({ event: deal.event }));
+      if (!out) continue;
+      try {
+        const res = await this.chain.writeEscrow(`release deal ${id}`, admin, (c) => c.release({ id: BigInt(id) }));
+        const to = String(res.result);
+        log(`release: deal ${id} outcome ${fmtValue(BigInt(out.value))} paid ${fmtUsdc(deal.amount)} USDC to ${to === deal.recipient ? 'the recipient' : 'the sender (refund)'} ${to.slice(0, 8)}, tx ${res.hash}`);
+        if (head) {
+          this.state.escrowFrom = id + 1;
+          this.save();
+        }
+      } catch (e) {
+        log(`release: deal ${id} failed: ${short(e)}`);
+      }
+    }
+  }
+
   // ----- back (for demos) -----
 
   async back(market: number, side: 'late' | 'on-time', stake: bigint, identity = 'treasury') {
@@ -523,6 +563,7 @@ export class Keeper {
       ['report a', () => this.report('a')],
       ['report b', () => this.report('b')],
       ['settle', () => this.settle()],
+      ['release', () => this.release()],
     ] as const) {
       try {
         await step();

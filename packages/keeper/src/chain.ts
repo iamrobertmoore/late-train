@@ -6,6 +6,7 @@
 import { Keypair, contract, rpc, scValToNative, type xdr } from '@stellar/stellar-sdk';
 import { Client as OracleClient, Errors as OracleErrors } from 'event-oracle-client';
 import { Client as MarketClient, Errors as MarketErrors } from 'market-client';
+import { Client as EscrowClient, Errors as EscrowErrors } from 'arrival-escrow-client';
 import type { Deployment } from './config.ts';
 import { log } from './log.ts';
 
@@ -106,6 +107,11 @@ export class Chain {
     return new MarketClient({ ...this.opts(signer), contractId: this.dep.market });
   }
 
+  escrow(signer?: Keypair) {
+    if (!this.dep.arrivalEscrow) throw new Error('no arrivalEscrow in the deployment');
+    return new EscrowClient({ ...this.opts(signer), contractId: this.dep.arrivalEscrow });
+  }
+
   /** A read-only call: the simulated result. */
   async read<T>(what: string, build: () => Promise<Assembled<T>>, errors: Record<number, { message: string }>): Promise<T> {
     return withRetry(what, async () => {
@@ -202,5 +208,15 @@ export class Chain {
   writeMarket<T>(what: string, signer: Keypair, build: (c: MarketClient) => Promise<Assembled<T>>, check?: (s: T) => Decision, onSigned?: (hash: string) => void) {
     const c = this.market(signer);
     return this.write(what, () => build(c), MarketErrors, check, onSigned);
+  }
+
+  readEscrow<T>(what: string, build: (c: EscrowClient) => Promise<Assembled<T>>) {
+    const c = this.escrow();
+    return this.read(what, () => build(c), EscrowErrors);
+  }
+
+  writeEscrow<T>(what: string, signer: Keypair, build: (c: EscrowClient) => Promise<Assembled<T>>) {
+    const c = this.escrow(signer);
+    return this.write(what, () => build(c), EscrowErrors);
   }
 }

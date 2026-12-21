@@ -16,7 +16,7 @@ const USAGE = `usage: pnpm keeper <command> [options]
   open --dry-run       print what open would seed and list, and at what prices; sends nothing
   report --as a|b      report arrivals: a reads only the marketplace, b only the relay
   settle               settle every market whose oracle outcome is final; refund any with no outcome 6 h after closing
-  tick                 open, report a, report b, settle, once
+  tick                 open, report a, report b, settle, release deals, once
   loop                 tick every --interval seconds until stopped
   scan                 show the trains open would pick now, without opening
   rebuild              rebuild the local state file from chain

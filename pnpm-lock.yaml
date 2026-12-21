@@ -219,6 +219,9 @@ importers:
       '@stellar/stellar-sdk':
         specifier: ^16.0.1
         version: 16.4.1(debug@4.4.3)
+      arrival-escrow-client:
+        specifier: workspace:*
+        version: link:../arrival-escrow-client
       event-oracle-client:
         specifier: workspace:*
         version: link:../event-oracle-client

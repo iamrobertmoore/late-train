@@ -42,6 +42,8 @@ export interface State {
   oracle: string;
   market: string;
   markets: Record<string, MarketRecord>;
+  /** First pay-on-arrival deal id not yet known to be released. */
+  escrowFrom?: number;
   /** Events opened on the oracle whose market listing has not been confirmed yet. */
   pending: Record<string, { subject: string; openTx?: string; listTx?: string; listSignedAt?: number; candidate: unknown }>;
 }

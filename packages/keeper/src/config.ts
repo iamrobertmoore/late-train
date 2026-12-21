@@ -11,6 +11,8 @@ export interface Deployment {
   usdc: string;
   eventOracle: string;
   market: string;
+  /** Pay-on-arrival escrow (optional): the keeper releases its decided deals. */
+  arrivalEscrow?: string;
   reporters: string[];
   admin: string;
 }

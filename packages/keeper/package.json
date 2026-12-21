@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^16.0.1",
+    "arrival-escrow-client": "workspace:*",
     "event-oracle-client": "workspace:*",
     "market-client": "workspace:*",
     "rail-feed": "workspace:*"
