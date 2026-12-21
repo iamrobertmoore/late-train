@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Late Train</title>
+  </head>
+  <body>
+    <main>
+      <h1>Late Train</h1>
+      <p>Toolchain check: this page calls the <code>hello</code> contract on Stellar testnet.</p>
+      <form id="f">
+        <input id="to" value="Stellar" aria-label="Name" />
+        <button>Call contract</button>
+      </form>
+      <pre id="out" aria-live="polite"></pre>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

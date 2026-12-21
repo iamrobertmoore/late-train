@@ -1,0 +1,12 @@
+{
+  "name": "late-train",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.21.0",
+  "scripts": {
+    "build:clients": "pnpm --filter \"./packages/*\" build",
+    "dev": "pnpm build:clients && pnpm --filter web dev",
+    "build": "pnpm build:clients && pnpm --filter web build",
+    "test": "pnpm build:clients && pnpm --filter web test"
+  }
+}
