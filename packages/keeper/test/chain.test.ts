@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ContractError, contractError, isTransient, withRetry } from '../src/chain.ts';
+import { ContractError, contractError, isTransient, short, withRetry } from '../src/chain.ts';
 
 describe('transient faults', () => {
   it('retries the RPC queue, timeouts and connection resets, not contract errors', () => {
@@ -10,6 +10,9 @@ describe('transient faults', () => {
     expect(isTransient(new Error('TRY_AGAIN_LATER'))).toBe(true);
     expect(isTransient(new Error('send refused: txBadSeq'))).toBe(true);
     expect(isTransient(new ContractError(4, 'EventExists', 'x'))).toBe(false);
+    // The RPC client throws this one as a plain object.
+    expect(isTransient({ code: -32004, message: 'preflight queue full; retry later' })).toBe(true);
+    expect(short({ code: -32004, message: 'preflight queue full; retry later' })).toBe('-32004 preflight queue full; retry later');
   });
 
   it('withRetry gives up on a permanent fault at once and retries a transient one', async () => {

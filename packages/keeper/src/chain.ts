@@ -13,9 +13,23 @@ type Assembled<T> = contract.AssembledTransaction<T>;
 
 const TRANSIENT = /-32004|queue full|timed? ?out|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|socket hang up|fetch failed|network error|\b429\b|\b502\b|\b503\b|\b504\b|TRY_AGAIN_LATER|txBadSeq|tx_bad_seq|TransactionStillPending/i;
 
+/** Text of any thrown value. RPC faults can arrive as plain objects such as `{ code: -32004, message }`. */
+export function errorText(e: unknown): string {
+  if (e instanceof Error) return `${e.name} ${e.message} ${String((e as { cause?: unknown }).cause ?? '')}`;
+  if (e && typeof e === 'object') {
+    const o = e as { code?: unknown; message?: unknown };
+    if (o.code !== undefined || o.message !== undefined) return `${o.code ?? ''} ${o.message ?? ''}`.trim();
+    try {
+      return JSON.stringify(e);
+    } catch {
+      return String(e);
+    }
+  }
+  return String(e);
+}
+
 export function isTransient(e: unknown): boolean {
-  const msg = e instanceof Error ? `${e.name} ${e.message} ${String((e as { cause?: unknown }).cause ?? '')}` : String(e);
-  return TRANSIENT.test(msg);
+  return TRANSIENT.test(errorText(e));
 }
 
 export class ContractError extends Error {
@@ -56,7 +70,7 @@ export async function withRetry<T>(what: string, fn: () => Promise<T>, tries = 6
   }
 }
 
-export const short = (e: unknown) => (e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 200);
+export const short = (e: unknown) => (e instanceof Error ? e.message : errorText(e)).split('\n')[0].slice(0, 200);
 
 export type Decision = 'send' | 'skip' | 'wait';
 
