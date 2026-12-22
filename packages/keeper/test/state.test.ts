@@ -84,6 +84,6 @@ describe('oracle reads map', () => {
 describe('the price limit on opening trains', () => {
   it('takes a positive number from the environment, and the default otherwise', () => {
     expect(maxOpenXlm('12.5')).toBe(12.5);
-    for (const bad of [undefined, '', 'abc', '0', '-3']) expect(maxOpenXlm(bad)).toBe(40);
+    for (const bad of [undefined, '', 'abc', '0', '-3']) expect(maxOpenXlm(bad)).toBe(60);
   });
 });

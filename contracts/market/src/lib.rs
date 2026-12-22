@@ -34,6 +34,11 @@ const MAX_PRICE: i128 = 9_800;
 pub const MAX_POSITIONS: u32 = 50;
 const DAY_LEDGERS: u32 = 17_280;
 const KEEP_LEDGERS: u32 = 60 * DAY_LEDGERS;
+/// How long a market's own entry is paid for on each write. A market closes, settles and pays
+/// within hours, so it buys the network's 7-day minimum and no more: rent is most of what a
+/// listing costs. Anyone can extend an entry, or restore it once archived. Pool shares and
+/// route records are balances and history the contract needs, so they keep the longer term.
+const MARKET_LEDGERS: u32 = 7 * DAY_LEDGERS;
 /// A market whose train never gets a final outcome can be refunded this long after it closes.
 pub const EXPIRE_AFTER: u64 = 6 * 60 * 60;
 
@@ -546,7 +551,7 @@ fn load_market(env: &Env, id: u64) -> Market {
 fn save_market(env: &Env, id: u64, m: &Market) {
     let key = Key::Market(id);
     env.storage().persistent().set(&key, m);
-    env.storage().persistent().extend_ttl(&key, KEEP_LEDGERS / 2, KEEP_LEDGERS);
+    env.storage().persistent().extend_ttl(&key, MARKET_LEDGERS / 2, MARKET_LEDGERS);
     env.storage().instance().extend_ttl(KEEP_LEDGERS / 2, KEEP_LEDGERS);
 }
 

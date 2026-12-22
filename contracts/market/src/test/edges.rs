@@ -159,10 +159,10 @@ fn a_void_settle_and_an_expiry_publish_a_zero_result() {
     assert_eq!(last_events(&s).last().unwrap(), &expired.to_xdr(&s.env, &s.pool.address));
 }
 
-/// Markets, records, LP shares and the contract itself are kept alive for 60 days from
-/// their last write.
+/// Records, LP shares and the contract itself are kept alive for 60 days from their last
+/// write; a market, settled within hours, for the network's 7-day minimum.
 #[test]
-fn storage_is_kept_for_sixty_days() {
+fn balances_and_records_are_kept_for_sixty_days_and_a_market_for_seven() {
     let s = setup();
     let keep = 60 * 17_280;
     s.pool.deposit(&s.lp, &(1_000 * USDC));
@@ -173,7 +173,7 @@ fn storage_is_kept_for_sixty_days() {
     s.pool.settle(&m);
     s.env.as_contract(&s.pool.address, || {
         let p = s.env.storage().persistent();
-        assert_eq!(p.get_ttl(&Key::Market(m)), keep);
+        assert_eq!(p.get_ttl(&Key::Market(m)), 7 * 17_280);
         assert_eq!(p.get_ttl(&Key::Route(str(&s, "LIV-MAN"))), keep);
         assert_eq!(p.get_ttl(&Key::Shares(s.lp.clone())), keep);
         assert_eq!(s.env.storage().instance().get_ttl(), keep);
