@@ -4,7 +4,7 @@
  */
 import { CONTRACTS, POLL_MS, expert } from "../config";
 import { RelayUnavailable, dealTxs, noteTx, readDeal, releaseViaRelay, type DealTxs } from "../chain/escrow";
-import { readOracleConfig, readOracleEvent } from "../chain/reads";
+import { readOracleConfig, readOracleEvents } from "../chain/reads";
 import { dealStatus, type DealRecord } from "../lib/escrow";
 import { hhmm, hhmmss, shortId, usd } from "../lib/format";
 import { toRow, type OracleRecord } from "../lib/model";
@@ -132,7 +132,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
       local.deal = r ? r.record : null;
       local.error = undefined;
       if (r) {
-        const [ev, cfg] = await Promise.all([readOracleEvent(r.event), local.cfg ? Promise.resolve(local.cfg) : store?.oracleCfg ? Promise.resolve(store.oracleCfg) : readOracleConfig()]);
+        const [[ev], cfg] = await Promise.all([readOracleEvents([r.record.event]), local.cfg ? Promise.resolve(local.cfg) : store?.oracleCfg ? Promise.resolve(store.oracleCfg) : readOracleConfig()]);
         local.event = ev;
         local.cfg = cfg;
       }

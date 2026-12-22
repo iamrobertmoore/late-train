@@ -44,6 +44,12 @@ export const OPEN_DEFAULTS = {
   lateAfterSeconds: 300,
   /** Stop reading a train this long after its scheduled arrival if no source has an outcome. */
   giveUpSeconds: 6 * 3600,
+  /**
+   * Open no train while the oracle entry for one costs more than this many XLM (env `KEEPER_MAX_OPEN_XLM`).
+   * It cost 0.4 on 21 Dec 2026 and 12 the next morning, once testnet held more state than its target.
+   * The listing itself costs about half as much again. Reports and settlements are never held back.
+   */
+  maxOpenXlm: 40,
 };
 
 /** i128::MIN, the oracle's "did not happen" value. */

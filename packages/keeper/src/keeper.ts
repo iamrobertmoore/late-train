@@ -19,6 +19,15 @@ export interface ChainReader {
 /** Matches the market contract's `EXPIRE_AFTER`: a market with no outcome this long after closing is refunded. */
 export const EXPIRE_AFTER_S = 6 * 60 * 60;
 
+/** The price limit for opening trains: the env value when it is a positive number, else the default. */
+export function maxOpenXlm(env: string | undefined): number {
+  const n = Number(env);
+  return env && Number.isFinite(n) && n > 0 ? n : OPEN_DEFAULTS.maxOpenXlm;
+}
+
+/** Markets a rebuild reads back: about 12 hours' worth at the busiest rate seen (35 an hour). */
+export const REBUILD_WINDOW = 420;
+
 const MARKET_STATUS: Record<string, MarketRecord['status']> = {
   Open: 'open',
   SettledLate: 'settled-late',
@@ -29,15 +38,22 @@ const MARKET_STATUS: Record<string, MarketRecord['status']> = {
 /**
  * Rebuilds the market records from chain: every market whose oracle subject names a train
  * (`gb-rail:arr:<rid>:<CRS>`). Transaction hashes already known locally are kept.
+ *
+ * Only the newest `window` markets are read, plus any the local file still has as unsettled: a market
+ * expires six hours after it closes, so nothing older can need the keeper, and a rebuild stays quick
+ * however long the list grows. Older known records are kept as they were.
  */
-export async function rebuildFromChain(reader: ChainReader, known: Record<string, MarketRecord> = {}): Promise<Record<string, MarketRecord>> {
-  const out: Record<string, MarketRecord> = {};
+export async function rebuildFromChain(reader: ChainReader, known: Record<string, MarketRecord> = {}, window = REBUILD_WINDOW): Promise<Record<string, MarketRecord>> {
   const n = await reader.marketCount();
-  for (let i = 0; i < n; i++) {
+  const first = Math.max(0, n - window);
+  const older = Object.values(known).filter((m) => m.market < first);
+  const out: Record<string, MarketRecord> = Object.fromEntries(older.map((m) => [String(m.market), m]));
+  const ids = [...older.filter((m) => m.status === 'open' || m.status === 'decided').map((m) => m.market), ...Array.from({ length: n - first }, (_, i) => first + i)];
+  const readOne = async (i: number) => {
     const m = await reader.market(i);
     const ev = await reader.event(m.event);
     const parsed = parseSubject(ev.subject);
-    if (!parsed) continue;
+    if (!parsed) return;
     const [fromCrs] = m.route.split('-');
     const prev = known[String(i)];
     const status = MARKET_STATUS[m.status.tag] ?? 'open';
@@ -57,7 +73,11 @@ export async function rebuildFromChain(reader: ChainReader, known: Record<string
       status: status === 'open' && ev.status.tag === 'Final' ? 'decided' : status,
       outcome: m.outcome !== undefined && m.outcome !== null ? String(m.outcome) : prev?.outcome,
     };
-  }
+  };
+  const queue = ids.slice();
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let i = queue.shift(); i !== undefined; i = queue.shift()) await readOne(i);
+  }));
   return out;
 }
 
@@ -153,6 +173,14 @@ export class Keeper {
     if (need <= 0) {
       log(`open: ${backable.length} markets still taking stakes, none needed`);
       return [];
+    }
+    if (!dry) {
+      const cap = maxOpenXlm(process.env.KEEPER_MAX_OPEN_XLM);
+      const cost = await this.chain.openCostXlm(keypair('admin'));
+      if (cost > cap) {
+        log(`open: an oracle event costs ${cost.toFixed(1)} XLM now, over the ${cap} XLM limit; opening nothing, still settling`);
+        return [];
+      }
     }
     const takenRoutes = new Set(openRecords(this.state).map((m) => m.route));
     const takenRids = new Set(Object.values(this.state.markets).map((m) => m.rid));

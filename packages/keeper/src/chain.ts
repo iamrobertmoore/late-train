@@ -174,6 +174,16 @@ export class Chain {
     return { hash, result: value };
   }
 
+  /** What the network would charge to open one oracle event now, in XLM, by simulation. Nothing is sent. */
+  async openCostXlm(admin: Keypair): Promise<number> {
+    const c = this.oracle(admin);
+    const subject = `price check ${Date.now()}`;
+    const tx = await withRetry('price check', () => c.open({ subject, not_before: BigInt(Math.floor(Date.now() / 1000) + 3600), dispute_window: 0n }));
+    const sim = tx.simulation;
+    if (!sim || !rpc.Api.isSimulationSuccess(sim)) throw new Error('could not price an oracle event');
+    return Number(sim.minResourceFee) / 1e7;
+  }
+
   /** Where a transaction stands, by hash: its return value once it has landed. */
   async lookup(hash: string): Promise<{ status: 'success'; returnValue?: xdr.ScVal } | { status: 'failed' | 'not-found' }> {
     const r = await withRetry(`lookup ${hash.slice(0, 8)}`, () => this.server.getTransaction(hash));

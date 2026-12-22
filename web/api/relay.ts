@@ -15,8 +15,8 @@
  * a stricter one for account creation, and a daily fee budget per instance.
  */
 import { Keypair, Operation, TransactionBuilder, rpc } from "sdk17";
-import { PASSPHRASE, RPC_URL } from "./_lib/chain";
-import { MAX_BODY_BYTES, RateLimiter, Refusal, assertNoSourceAccountAuth, checkFee, checkRequest, clientIp } from "./_lib/policy";
+import { PASSPHRASE, RPC_URL } from "./_lib/chain.js";
+import { MAX_BODY_BYTES, RateLimiter, Refusal, assertNoSourceAccountAuth, checkFee, checkRequest, clientIp } from "./_lib/policy.js";
 
 declare const process: { env: Record<string, string | undefined> };
 
@@ -24,8 +24,8 @@ declare const process: { env: Record<string, string | undefined> };
 export const perIp = new RateLimiter(20, 10 * 60_000);
 /** Account creation: 3 per IP per hour. */
 export const deploysPerIp = new RateLimiter(3, 60 * 60_000);
-/** Fees this instance will pay per UTC day, in stroops (100 XLM). */
-const DAILY_BUDGET = 1_000_000_000n;
+/** Fees this instance will pay per UTC day, in stroops (1,000 XLM of testnet). */
+const DAILY_BUDGET = 10_000_000_000n;
 let spent = { day: "", stroops: 0n };
 
 let queue: Promise<unknown> = Promise.resolve();

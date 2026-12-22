@@ -15,8 +15,8 @@
  * already holds testnet USDC.
  */
 import { Address, Asset, BASE_FEE, Contract, Horizon, Keypair, Networks, Operation, StrKey, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "sdk17";
-import { ACCOUNT_WASM_HASH, RPC_URL, USDC_SAC } from "./_lib/chain";
-import { RateLimiter, clientIp, hashHex } from "./_lib/policy";
+import { ACCOUNT_WASM_HASH, RPC_URL, USDC_SAC } from "./_lib/chain.js";
+import { RateLimiter, clientIp, hashHex } from "./_lib/policy.js";
 
 declare const process: { env: Record<string, string | undefined> };
 

@@ -8,12 +8,13 @@
  * kept; a refresh reads only what was still open, plus any new market.
  */
 import { Client as MarketClient } from "market-client";
-import { Address, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { CONTRACTS, TESTNET } from "../config";
 import type { DealRecord } from "../lib/escrow";
 import type { MarketRecord, OracleRecord } from "../lib/model";
 import { aggregateRecord, type ContractTag, type RecordMarket, type RecordSummary, type SettleTx } from "../lib/record";
-import { escrow, eventBytes, toDealRecord } from "./escrow";
+import { escrow, toDealRecord } from "./escrow";
+import { eventBytes, readEntries, storageKey, sym, u64, udt } from "./ledger";
 import archive from "./settle-archive.json";
 import { oracle, readOracleConfig, toMarketRecord, toOracleRecord } from "./reads";
 
@@ -27,31 +28,10 @@ const clients: Record<ContractTag, MarketClient> = {
 
 /** A ledger shortly before market v1 was deployed (21 Dec 2026): no event of ours is older. */
 const FROM_LEDGER = 6_360_000;
-/** The RPC answers at most 200 keys per `getLedgerEntries`. */
-const BATCH = 200;
 /** How many deal ids to ask for at a time; the escrow has no count, so reading stops at the first gap. */
 const DEAL_PROBE = 50;
 
-const udt = (name: string) => xdr.ScSpecTypeDef.scSpecTypeUdt(new xdr.ScSpecTypeUdt({ name }));
-const sym = (s: string) => xdr.ScVal.scvSymbol(s);
-const u64 = (n: number) => nativeToScVal(BigInt(n), { type: "u64" });
 const hexBytes = (hex: string) => xdr.ScVal.scvBytes(eventBytes(hex));
-
-function storageKey(contract: string, key: xdr.ScVal): xdr.LedgerKey {
-  return xdr.LedgerKey.contractData(
-    new xdr.LedgerKeyContractData({ contract: new Address(contract).toScAddress(), key, durability: xdr.ContractDataDurability.persistent() }),
-  );
-}
-
-/** The stored value for each key, in order; undefined where nothing is stored. */
-async function readEntries(keys: xdr.LedgerKey[]): Promise<(xdr.ScVal | undefined)[]> {
-  const found = new Map<string, xdr.ScVal>();
-  for (let i = 0; i < keys.length; i += BATCH) {
-    const r = await server.getLedgerEntries(...keys.slice(i, i + BATCH));
-    for (const e of r.entries) found.set(e.key.toXDR("base64"), e.val.contractData().val());
-  }
-  return keys.map((k) => found.get(k.toXDR("base64")));
-}
 
 export interface RecordData {
   summary: RecordSummary;
@@ -81,7 +61,7 @@ async function readMarkets(tag: ContractTag): Promise<void> {
     const known = markets.get(`${tag}:${i}`);
     return !known || !settled(known.market);
   });
-  const vals = await readEntries(ids.map((i) => storageKey(MARKET_CONTRACTS[tag], xdr.ScVal.scvVec([sym("Market"), u64(i)]))));
+  const vals = await readEntries(ids.map((i) => storageKey(MARKET_CONTRACTS[tag], "Market", u64(i))));
   vals.forEach((v, n) => {
     if (!v) return;
     const id = ids[n]!;
@@ -92,7 +72,7 @@ async function readMarkets(tag: ContractTag): Promise<void> {
 async function readDeals(): Promise<void> {
   for (let from = 0; from < 100_000; from += DEAL_PROBE) {
     const ids = Array.from({ length: DEAL_PROBE }, (_, i) => from + i).filter((i) => !deals.get(i)?.released);
-    const vals = ids.length ? await readEntries(ids.map((i) => storageKey(CONTRACTS.escrow, xdr.ScVal.scvVec([sym("Deal"), u64(i)])))) : [];
+    const vals = ids.length ? await readEntries(ids.map((i) => storageKey(CONTRACTS.escrow, "Deal", u64(i)))) : [];
     let gap = false;
     vals.forEach((v, n) => {
       if (v) deals.set(ids[n]!, toDealRecord(ids[n]!, escrow.spec.scValToNative(v, udt("Deal"))));
@@ -107,7 +87,7 @@ async function readEvents(): Promise<void> {
   for (const r of markets.values()) want.add(r.market.event);
   for (const d of deals.values()) want.add(d.event);
   const ids = [...want].filter((h) => !events.has(h) || !decided(events.get(h)!));
-  const vals = await readEntries(ids.map((h) => storageKey(CONTRACTS.oracle, xdr.ScVal.scvVec([sym("Event"), hexBytes(h)]))));
+  const vals = await readEntries(ids.map((h) => storageKey(CONTRACTS.oracle, "Event", hexBytes(h))));
   vals.forEach((v, n) => {
     if (v) events.set(ids[n]!, toOracleRecord(oracle.spec.scValToNative(v, udt("Event"))));
   });

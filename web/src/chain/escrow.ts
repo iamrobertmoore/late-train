@@ -2,6 +2,7 @@
  * The arrival escrow on testnet: read a deal, find the transactions that locked and released it,
  * and release a decided deal through the sponsor relay (release needs no signature, so anyone can).
  */
+import { eventBytes } from "./ledger";
 import { Client as EscrowClient, type Deal } from "arrival-escrow-client";
 import { Address, Horizon, StrKey, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { CONTRACTS, HORIZON_URL, TESTNET, USDC_ISSUER } from "../config";
@@ -36,12 +37,6 @@ export async function readDeal(id: number): Promise<{ record: DealRecord; event:
     if (/Error\(Contract, #2\)/.test(String(err instanceof Error ? err.message : err))) return undefined;
     throw err;
   }
-}
-
-/** Bytes for an event id held as hex, in the Buffer the contract clients expect. */
-export function eventBytes(hexId: string): Deal["event"] {
-  const B = (globalThis as unknown as { Buffer: { from(s: string, enc: "hex"): Deal["event"] } }).Buffer;
-  return B.from(hexId, "hex");
 }
 
 const horizon = new Horizon.Server(HORIZON_URL);

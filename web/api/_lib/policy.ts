@@ -13,7 +13,7 @@
  * is refused here and again after simulation.
  */
 import { Address, StrKey, xdr } from "sdk17";
-import { ACCOUNT_WASM_HASH, ARRIVAL_ESCROW, MARKET, SHARED_DEPLOYER, USDC_SAC } from "./chain";
+import { ACCOUNT_WASM_HASH, ARRIVAL_ESCROW, MARKET, SHARED_DEPLOYER, USDC_SAC } from "./chain.js";
 
 export class Refusal extends Error {
   constructor(
@@ -38,10 +38,11 @@ export const UNSIGNED_CALLS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /**
- * 1 XLM. Measured on testnet: a create costs about 0.085 XLM, a back about 0.3 and a deposit about 0.11
- * (most of it rent on the market's growing storage), so this only stops runaway calls.
+ * 60 XLM. Most of a fee is storage rent, which climbs steeply once testnet holds more state than its target:
+ * a create cost 0.085 XLM on 21 Dec 2026 and 3.65 the next morning, for the same work. So the cap sits well
+ * above today's price and only stops runaway calls; the daily budget bounds what the sponsor can spend.
  */
-export const MAX_FEE_STROOPS = 10_000_000n;
+export const MAX_FEE_STROOPS = 600_000_000n;
 /** A request body larger than this is not a passkey call. */
 export const MAX_BODY_BYTES = 64 * 1024;
 

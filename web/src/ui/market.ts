@@ -249,7 +249,7 @@ export function mountMarket(main: HTMLElement, id: number, side?: Side): View {
     update(s) {
       const m = s.markets.get(id);
       if (!m) {
-        patch(region("plates"), s.loaded ? html`<p class="quiet">There is no market ${id} on this contract.</p>` : html`<p class="quiet">Reading the market contract on testnet…</p>`);
+        patch(region("plates"), s.complete ? html`<p class="quiet">There is no market ${id} on this contract.</p>` : html`<p class="quiet">Reading the market contract on testnet…</p>`);
         return;
       }
       const now = Math.floor(Date.now() / 1000);

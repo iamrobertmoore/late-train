@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { rebuildFromChain, readsOf, type ChainReader } from '../src/keeper.ts';
+import { maxOpenXlm, rebuildFromChain, readsOf, type ChainReader } from '../src/keeper.ts';
 import { emptyState, eventIdOf, loadState, parseSubject, saveState, subjectFor } from '../src/state.ts';
 
 describe('subjects and event ids', () => {
@@ -47,6 +47,23 @@ describe('rebuilding from chain', () => {
     expect(out['1']).toMatchObject({ market: 1, rid: '202612218701615', fromCrs: 'NCL', destCrs: 'BHM', sta: 1766330880, closesAt: 1766330760, status: 'decided', event: ev.toString('hex') });
   });
 
+  it('reads only the newest window, and keeps older records it already had', async () => {
+    const asked: number[] = [];
+    const counting: ChainReader = { ...reader, market: (i) => (asked.push(i), reader.market(i)) };
+    const known = { '0': { market: 0, status: 'settled-late', tx: { reports: [] } } } as never;
+    const out = await rebuildFromChain(counting, known, 1);
+    expect(asked).toEqual([(await reader.marketCount()) - 1]);
+    expect(out['0'].status).toBe('settled-late');
+  });
+
+  it('still reads an older market the local file has as unsettled', async () => {
+    const asked: number[] = [];
+    const counting: ChainReader = { ...reader, market: (i) => (asked.push(i), reader.market(i)) };
+    const known = { '0': { market: 0, status: 'open', tx: { reports: [] } } } as never;
+    await rebuildFromChain(counting, known, 1);
+    expect(asked).toContain(0);
+  });
+
   it('keeps transaction hashes already known', async () => {
     const known = { '1': { tx: { list: 'abc', reports: [] } } } as never;
     const out = await rebuildFromChain(reader, known);
@@ -61,5 +78,12 @@ describe('oracle reads map', () => {
     expect(readsOf([['G1', r]])).toEqual([['G1', r]]);
     expect(readsOf({ G1: r })).toEqual([['G1', r]]);
     expect(readsOf(undefined)).toEqual([]);
+  });
+});
+
+describe('the price limit on opening trains', () => {
+  it('takes a positive number from the environment, and the default otherwise', () => {
+    expect(maxOpenXlm('12.5')).toBe(12.5);
+    for (const bad of [undefined, '', 'abc', '0', '-3']) expect(maxOpenXlm(bad)).toBe(40);
   });
 });

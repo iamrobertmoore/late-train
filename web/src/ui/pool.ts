@@ -24,15 +24,20 @@ function figures(s: State, mine: bigint | undefined): Html {
   </div>`;
 }
 
+/** Rows shown in the results table; the total always covers every settled market. */
+const RESULT_ROWS = 40;
+
 function results(s: State): Html {
+  if (!s.complete) return html`<p class="quiet">Reading every settled market on testnet…</p>`;
   const now = Math.floor(Date.now() / 1000);
   const { settled } = boardRows([...s.markets.values()].map((m) => toRow(m, now, s.oracle.get(m.id))));
   if (settled.length === 0) return html`<p class="quiet">No market has settled yet.</p>`;
   const total = settled.reduce((a, r) => a + (r.poolResult ?? 0n), 0n);
+  const latest = [...settled].sort((a, b) => b.id - a.id).slice(0, RESULT_ROWS);
   return html`<table class="data results">
     <caption class="visually-hidden">The pool's result on each settled market</caption>
     <thead><tr><th scope="col" class="opt">Due</th><th scope="col">Train</th><th scope="col">Outcome</th><th scope="col" class="num opt">Staked</th><th scope="col" class="num opt">Paid</th><th scope="col" class="num">Pool result</th></tr></thead>
-    <tbody>${settled.map((r) => {
+    <tbody>${latest.map((r) => {
       const names = trainNames(r.train);
       const tx = s.events.index.settled.get(r.id);
       return html`<tr>
@@ -44,7 +49,7 @@ function results(s: State): Html {
         <td class="num">${usd(r.poolResult ?? 0n, { sign: true })}</td>
       </tr>`;
     })}</tbody>
-    <tfoot><tr><td class="opt"></td><th scope="row" colspan="2">Across ${settled.length} settled ${settled.length === 1 ? "market" : "markets"}</th><td class="opt"></td><td class="opt"></td><td class="num">${usd(total, { sign: true })}</td></tr></tfoot>
+    <tfoot><tr><td class="opt"></td><th scope="row" colspan="2">Across ${settled.length} settled ${settled.length === 1 ? "market" : "markets"}${latest.length < settled.length ? html`, latest ${latest.length} shown` : ""}</th><td class="opt"></td><td class="opt"></td><td class="num">${usd(total, { sign: true })}</td></tr></tfoot>
   </table>`;
 }
 

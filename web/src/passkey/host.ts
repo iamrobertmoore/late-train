@@ -4,7 +4,7 @@
  * production host. Anywhere else (a Vercel preview URL, a tunnel) shows the test account only,
  * because a passkey made there would not work on the real site.
  */
-export const PRODUCTION_HOST = "late-train.vercel.app";
+export const PRODUCTION_HOST = "late-train-uk.vercel.app";
 
 export interface PasskeyHost {
   rpId: string;

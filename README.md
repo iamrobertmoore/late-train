@@ -45,7 +45,7 @@ It signs with one passkey prompt, and the fee is sponsored. `contracts/arrival-e
 - Agent access (`packages/mcp`, `packages/oracle-api`): an MCP server for the market, and an oracle read API paid per call over x402 (below).
 - Tests and CI. Toolchain checks (`hello`, `escrow`) from the first hour are kept.
 
-Not yet: a public deployment. This README says only what runs.
+Live on testnet: **https://late-train-uk.vercel.app**. Sign in with a passkey, no wallet or funds needed: the site pays the fee and hands you 0.5 testnet USDC. This README says only what runs.
 
 Any Soroban contract can import `event-oracle-interface` and act on a real-world event once two sources agree. On testnet no money of value moves. A version of the market with real money would need regulatory approval in the UK; pay on arrival is a payment condition between two parties who already have a deal.
 

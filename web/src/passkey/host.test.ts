@@ -12,14 +12,14 @@ describe("passkey RP ID", () => {
   });
 
   it("is the production host on the production site", () => {
-    expect(PRODUCTION_HOST).toBe("late-train.vercel.app");
-    expect(at("https://late-train.vercel.app/")).toEqual({ rpId: "late-train.vercel.app", allowedOrigins: ["https://late-train.vercel.app"] });
+    expect(PRODUCTION_HOST).toBe("late-train-uk.vercel.app");
+    expect(at("https://late-train-uk.vercel.app/")).toEqual({ rpId: "late-train-uk.vercel.app", allowedOrigins: ["https://late-train-uk.vercel.app"] });
   });
 
   it("offers no passkeys on preview deployments, other hosts or plain http", () => {
     expect(at("https://late-train-git-lane-passkey-robert.vercel.app/")).toBeUndefined();
     expect(at("https://late-train-abc123.vercel.app/")).toBeUndefined();
-    expect(at("http://late-train.vercel.app/")).toBeUndefined();
+    expect(at("http://late-train-uk.vercel.app/")).toBeUndefined();
     expect(at("http://127.0.0.1:5175/")).toBeUndefined();
     expect(at("https://example.com/")).toBeUndefined();
   });

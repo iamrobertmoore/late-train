@@ -3,7 +3,8 @@
  * pays them if the train gets in within N minutes of its timetable, and refunds the payer otherwise.
  */
 import { CONTRACTS } from "../config";
-import { canReceiveUsdc, eventBytes, noteTx } from "../chain/escrow";
+import { canReceiveUsdc, noteTx } from "../chain/escrow";
+import { eventBytes } from "../chain/ledger";
 import { DEFAULT_MINUTES, MAX_MINUTES, checkAmount, checkMinutes, checkRecipient, maxDelaySeconds, termsLine } from "../lib/escrow";
 import { hhmm, shortId, usd } from "../lib/format";
 import { nextListingHint, toRow, type Row } from "../lib/model";
@@ -242,7 +243,7 @@ export function mountPay(main: HTMLElement, market?: number): View {
       s0 = s;
       const now = Math.floor(Date.now() / 1000);
       rows = payableRows(s, now);
-      if (form.market !== undefined && !rows.some((r) => r.id === form.market) && s.loaded && !s.markets.has(form.market)) form.market = undefined;
+      if (form.market !== undefined && !rows.some((r) => r.id === form.market) && s.complete && !s.markets.has(form.market)) form.market = undefined;
       patch(region("sync"), syncLine(s));
       const markup = payForm(rows, s, now);
       const before = region("form").dataset.html;

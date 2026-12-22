@@ -1,15 +1,14 @@
 /** Read-only calls to the market and oracle contracts. Each is a simulation: no wallet, no fee. */
 import { Client as MarketClient, type Market } from "market-client";
 import { Client as OracleClient, type Event as OracleEvent } from "event-oracle-client";
-import { Account, Address, BASE_FEE, Contract, TransactionBuilder, rpc, scValToNative } from "@stellar/stellar-sdk";
+import { Account, Address, BASE_FEE, Contract, TransactionBuilder, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { CONTRACTS, TESTNET } from "../config";
+import { eventBytes, readEntries, storageKey, u64, udt } from "./ledger";
 import type { MarketRecord, OracleRecord, OracleStatus, PositionRecord } from "../lib/model";
 import type { OracleConfig } from "../lib/oracle";
 
 export const market = new MarketClient({ contractId: CONTRACTS.market, ...TESTNET });
 export const oracle = new OracleClient({ contractId: CONTRACTS.oracle, ...TESTNET });
-
-type Bytes = Market["event"];
 
 function hex(b: Uint8Array): string {
   return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -66,14 +65,16 @@ export async function marketCount(): Promise<number> {
   return Number((await market.market_count()).result);
 }
 
-/** One market, plus the raw event id for asking the oracle about it. */
-export async function readMarket(id: number): Promise<{ record: MarketRecord; event: Bytes }> {
-  const m = (await market.market({ market: BigInt(id) })).result;
-  return { record: toMarketRecord(id, m), event: m.event };
+/** These markets, in one ledger read per 200. An id with nothing stored is left out. */
+export async function readMarkets(ids: number[]): Promise<MarketRecord[]> {
+  const vals = await readEntries(ids.map((i) => storageKey(CONTRACTS.market, "Market", u64(i))));
+  return vals.flatMap((v, n) => (v ? [toMarketRecord(ids[n]!, market.spec.scValToNative(v, udt("Market")))] : []));
 }
 
-export async function readOracleEvent(event: Bytes): Promise<OracleRecord> {
-  return toOracleRecord((await oracle.event({ event })).result);
+/** The oracle's record of each event (hex ids), in order; undefined for an event it does not know. */
+export async function readOracleEvents(ids: string[]): Promise<(OracleRecord | undefined)[]> {
+  const vals = await readEntries(ids.map((h) => storageKey(CONTRACTS.oracle, "Event", xdr.ScVal.scvBytes(eventBytes(h)))));
+  return vals.map((v) => (v ? toOracleRecord(oracle.spec.scValToNative(v, udt("Event"))) : undefined));
 }
 
 export async function readOracleConfig(): Promise<OracleConfig> {
@@ -124,18 +125,4 @@ export async function readUsdc(who: string): Promise<bigint> {
   const sim = await rpcServer.simulateTransaction(tx);
   if (rpc.Api.isSimulationError(sim) || !sim.result) throw new Error("Could not read the USDC balance.");
   return BigInt(scValToNative(sim.result.retval) as bigint);
-}
-
-/** Runs `fn` over `items` with at most `limit` calls in flight. */
-export async function mapLimit<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = new Array(items.length);
-  let next = 0;
-  async function worker() {
-    while (next < items.length) {
-      const i = next++;
-      out[i] = await fn(items[i]!);
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return out;
 }

@@ -7,12 +7,16 @@ name: Keeper
 # (testnet keys only): ADMIN_SECRET, REPORTER_A_SECRET, REPORTER_B_SECRET, RDM_BOARD_URL,
 # RDM_BOARD_KEY. Each run starts from an empty state file and rebuilds it from the chain.
 #
-# A job may run for six hours, so each run loops for just under that and the schedule starts
-# the next one. Only one run is live at a time.
+# A job may run for six hours, so each run loops for just under that. The schedule asks every
+# hour: only one run is live at a time and one waits, so the next starts as soon as one ends.
 on:
   schedule:
-    - cron: '0 */6 * * *'
+    - cron: '7 * * * *'
   workflow_dispatch:
+    inputs:
+      minutes:
+        description: How long to loop, in minutes (at most 350)
+        default: '350'
 
 concurrency:
   group: keeper
@@ -32,11 +36,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:clients
-      - name: Loop for 5 h 50 min
+      - name: Loop, 5 h 50 min unless told otherwise
         env:
+          MINUTES: ${{ inputs.minutes || '350' }}
           ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
           REPORTER_A_SECRET: ${{ secrets.REPORTER_A_SECRET }}
           REPORTER_B_SECRET: ${{ secrets.REPORTER_B_SECRET }}
           RDM_BOARD_URL: ${{ secrets.RDM_BOARD_URL }}
           RDM_BOARD_KEY: ${{ secrets.RDM_BOARD_KEY }}
-        run: timeout --signal=INT 350m pnpm keeper loop --max 6 || [ $? -eq 124 ]
+        run: timeout --signal=INT "${MINUTES}m" pnpm keeper loop --max 2 || [ $? -eq 124 ]
