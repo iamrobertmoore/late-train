@@ -37,7 +37,7 @@ export function oraclePanel(ev: OracleRecord, reporters: readonly string[], cfg:
   const decided = status !== "Open";
   const lines: ReporterLine[] = reporters.map((reporter) => {
     const read = ev.reads.find((r) => r.reporter === reporter);
-    if (!read) return { reporter, reading: "No read yet", state: "Waiting" };
+    if (!read) return { reporter, reading: ev.refusals > 0 ? "No read accepted yet" : "No read yet", state: "Waiting" };
     const age = now - read.observedAt;
     return {
       reporter,
@@ -61,7 +61,7 @@ export function oraclePanel(ev: OracleRecord, reporters: readonly string[], cfg:
   if (decided) {
     agreement = { text: `Reads agreed within ${cfg.tolerance} s`, state: "Agrees" };
   } else if (reads.length < reporters.length) {
-    agreement = { text: `Needs all ${reporters.length} reads within ${cfg.tolerance} s`, state: "Waiting" };
+    agreement = { text: `Needs ${reporters.length === 2 ? "both" : `all ${reporters.length}`} reads within ${cfg.tolerance} s`, state: "Waiting" };
   } else {
     const vals = reads.map((r) => r.value);
     const lo = vals.reduce((a, b) => (b < a ? b : a));

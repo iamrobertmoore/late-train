@@ -24,8 +24,8 @@ function figures(s: State, mine: bigint | undefined): Html {
   </div>`;
 }
 
-/** Rows shown in the results table; the total always covers every settled market. */
-const RESULT_ROWS = 40;
+/** Rows shown in the results table: the latest markets someone backed. The total covers every settled market. */
+const RESULT_ROWS = 20;
 
 function results(s: State): Html {
   if (!s.complete) return html`<p class="quiet">Reading every settled market on testnet…</p>`;
@@ -33,9 +33,11 @@ function results(s: State): Html {
   const { settled } = boardRows([...s.markets.values()].map((m) => toRow(m, now, s.oracle.get(m.id))));
   if (settled.length === 0) return html`<p class="quiet">No market has settled yet.</p>`;
   const total = settled.reduce((a, r) => a + (r.poolResult ?? 0n), 0n);
-  const latest = [...settled].sort((a, b) => b.id - a.id).slice(0, RESULT_ROWS);
+  const backed = settled.filter((r) => r.staked > 0n).sort((a, b) => b.id - a.id);
+  const latest = backed.slice(0, RESULT_ROWS);
+  if (latest.length === 0) return html`<p class="quiet">${settled.length} markets have settled. No one has backed one yet, so the pool has neither made nor paid anything.</p>`;
   return html`<table class="data results">
-    <caption class="visually-hidden">The pool's result on each settled market</caption>
+    <caption class="visually-hidden">The pool's result on each market someone backed</caption>
     <thead><tr><th scope="col" class="opt">Due</th><th scope="col">Train</th><th scope="col">Outcome</th><th scope="col" class="num opt">Staked</th><th scope="col" class="num opt">Paid</th><th scope="col" class="num">Pool result</th></tr></thead>
     <tbody>${latest.map((r) => {
       const names = trainNames(r.train);
@@ -43,18 +45,19 @@ function results(s: State): Html {
       return html`<tr>
         <td class="opt">${hhmm(r.dueAt)}</td>
         <td><a href="#/market/${r.id}">${names.to}</a>${names.from && !r.train.check ? html` <span class="quiet">from ${names.from}</span>` : ""}</td>
-        <td>${r.result?.text.split(":")[0] ?? ""} ${txLink(tx?.hash, "tx")}</td>
+        <td class="out">${r.result?.text.split(":")[0] ?? ""} ${txLink(tx?.hash, "tx")}</td>
         <td class="num opt">${usd(r.staked)}</td>
         <td class="num opt">${usd(r.result?.paid ?? 0n)}</td>
         <td class="num">${usd(r.poolResult ?? 0n, { sign: true })}</td>
       </tr>`;
     })}</tbody>
-    <tfoot><tr><td class="opt"></td><th scope="row" colspan="2">Across ${settled.length} settled ${settled.length === 1 ? "market" : "markets"}${latest.length < settled.length ? html`, latest ${latest.length} shown` : ""}</th><td class="opt"></td><td class="opt"></td><td class="num">${usd(total, { sign: true })}</td></tr></tfoot>
+    <tfoot><tr><td class="opt"></td><th scope="row" colspan="2">${backed.length} backed of ${settled.length} settled${latest.length < backed.length ? html`, latest ${latest.length} shown` : ""}</th><td class="opt"></td><td class="opt"></td><td class="num">${usd(total, { sign: true })}</td></tr></tfoot>
   </table>`;
 }
 
 function history(s: State): Html {
   const list = [...s.events.index.liquidity].sort((a, b) => b.at - a.at);
+  if (list.length === 0 && !s.eventsRead) return html`<p class="quiet">Reading recent ledgers…</p>`;
   if (list.length === 0) return html`<p class="quiet">No deposits or withdrawals in the last week of ledgers.</p>`;
   return html`<table class="data">
     <caption class="visually-hidden">Deposits and withdrawals</caption>
@@ -102,7 +105,7 @@ export function mountPool(main: HTMLElement): View {
     <div data-region="figures"></div>
     <div class="split">
       <section class="panel" aria-labelledby="results-title">
-        <header class="panel__head"><h2 id="results-title">Result per market</h2><p>Stakes in, less payouts</p></header>
+        <header class="panel__head"><h2 id="results-title">Result per backed market</h2><p>Stakes in, less payouts</p></header>
         <div class="panel__body" data-region="results"></div>
       </section>
       <aside class="panel" aria-labelledby="lp-title">

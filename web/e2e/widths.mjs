@@ -15,7 +15,7 @@ for (const route of ["#/", "#/pool", "#/market/0"]) {
     await page.setViewport({ width: w, height: 800 });
     const r = await page.evaluate(() => {
       const over = [];
-      for (const el of document.querySelectorAll(".board, .panel, .bar .container, main")) {
+      for (const el of document.querySelectorAll(".board, .panel, .bar .container, .price-btn, .price-rec, main")) {
         if (el.scrollWidth > el.clientWidth + 1) over.push(`${el.className || el.tagName} ${el.scrollWidth}>${el.clientWidth}`);
       }
       const doc = document.documentElement.scrollWidth > window.innerWidth + 1;

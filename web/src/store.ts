@@ -12,6 +12,8 @@ export interface State {
   pool?: PoolState;
   oracleCfg?: OracleConfig;
   events: EventFeed;
+  /** The event feed has been read at least once, so an empty list means there is nothing. */
+  eventsRead?: boolean;
   /** When the last full read finished, unix seconds. */
   updatedAt?: number;
   error?: string;
@@ -100,7 +102,10 @@ export async function refresh(): Promise<void> {
     emit();
   }
   // Transaction links fill in behind the board; they never hold it up.
-  events.sync().then(emit, () => undefined);
+  events.sync().then(() => {
+    state.eventsRead = true;
+    emit();
+  }, () => undefined);
 }
 
 export function start(): void {

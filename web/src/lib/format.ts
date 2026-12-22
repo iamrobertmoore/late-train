@@ -49,6 +49,11 @@ export function priceExact(bps: bigint): string {
   return `$${whole}.${frac.padEnd(2, "0")}`;
 }
 
+/** A price for the board's columns, always four places so the digits line up: 3340n -> "$0.3340". */
+export function priceColumn(bps: bigint): string {
+  return `$${bps / BPS}.${(bps % BPS).toString().padStart(4, "0")}`;
+}
+
 /** What a stake pays if its side wins, exactly as the contract computes it. */
 export function payout(stake: bigint, priceBps: bigint): bigint {
   if (priceBps <= 0n) return 0n;

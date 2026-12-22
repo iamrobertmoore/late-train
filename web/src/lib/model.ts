@@ -67,6 +67,8 @@ export interface Row {
   priceLate: bigint;
   priceOn: bigint;
   expected: { text: string; tone: "late" | "plain" | "muted" };
+  /** Reads the oracle turned down (stale, early or disagreeing) while this market waited. */
+  refusals: number;
   /** For settled rows: "Late: paid $1.90" and what was paid. */
   result?: { text: string; paid: bigint };
   /** What the pool made (+) or paid (-) on this market, once settled. */
@@ -118,6 +120,11 @@ export function poolResult(m: MarketRecord): bigint | undefined {
   return m.staked - paidOut(m);
 }
 
+/** Void two ways: the oracle said the train did not run, or it never had a final answer and the market expired. */
+export function didNotRun(m: Pick<MarketRecord, "status" | "outcome">): boolean {
+  return m.status === "Void" && m.outcome === VOID;
+}
+
 export function resultText(m: MarketRecord): string | undefined {
   const paid = paidOut(m);
   switch (m.status) {
@@ -126,7 +133,7 @@ export function resultText(m: MarketRecord): string | undefined {
     case "SettledOnTime":
       return paid > 0n ? `On time: paid ${usd(paid)}` : "On time";
     case "Void":
-      return paid > 0n ? `Cancelled: refunded ${usd(paid)}` : "Cancelled: refunded";
+      return `${didNotRun(m) ? "Cancelled" : "No result"}${paid > 0n ? `: refunded ${usd(paid)}` : ""}`;
     default:
       return undefined;
   }
@@ -142,7 +149,7 @@ export function expectedText(
   now: number,
   oracle?: OracleRecord,
 ): Row["expected"] {
-  if (m.status === "Void") return { text: "Cancelled", tone: "late" };
+  if (m.status === "Void") return didNotRun(m) ? { text: "Cancelled", tone: "late" } : { text: "Not confirmed", tone: "muted" };
   if (m.outcome !== undefined && m.status !== "Open") {
     const s = Number(m.outcome);
     return { text: arrivalText(s, due), tone: s >= m.lateAfter ? "late" : "plain" };
@@ -171,6 +178,7 @@ export function toRow(m: MarketRecord, now: number, oracle?: OracleRecord): Row 
     priceLate: m.priceLate,
     priceOn: m.priceOn,
     expected: expectedText(m, due, now, oracle),
+    refusals: oracle?.refusals ?? 0,
     result: text === undefined ? undefined : { text, paid: paidOut(m) },
     poolResult: poolResult(m),
     staked: m.staked,

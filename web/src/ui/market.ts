@@ -1,7 +1,7 @@
 /** One market: the stake panel, the oracle's reads and decision, and links to every transaction. */
 import { CONTRACTS, REPORTERS } from "../config";
 import { delay, hhmm, hhmmss, parseUsdc, payout, priceExact, shortId, usd, usdcExact } from "../lib/format";
-import { toRow, type MarketRecord, type OracleRecord, type Row, type Side } from "../lib/model";
+import { didNotRun, toRow, type MarketRecord, type OracleRecord, type Row, type Side } from "../lib/model";
 import { oraclePanel, type OracleConfig } from "../lib/oracle";
 import * as wallet from "../wallet";
 import { act } from "./accountbar";
@@ -17,7 +17,7 @@ export function plates(r: Row, m: MarketRecord): Html {
   const second = !settled
     ? { label: "Late from", value: hhmm(r.lateFrom) }
     : r.state === "void"
-      ? { label: "Outcome", value: "Did not run" }
+      ? { label: "Outcome", value: didNotRun(m) ? "Did not run" : "No result" }
       : r.dueKnown
         ? { label: "Arrived", value: hhmm(r.dueAt + Number(m.outcome)) }
         : { label: Number(m.outcome) < 0 ? "Early by" : "Late by", value: delay(Math.abs(Number(m.outcome))).replace(/ (late|early)$/, "") };
@@ -98,15 +98,27 @@ function syncForm(root: HTMLElement, r: Row): void {
   }
 }
 
-function resultBlock(r: Row, s: State): Html {
+function resultWords(r: Row, m: MarketRecord): string {
+  if (r.state === "void") {
+    const why = didNotRun(m) ? "The train did not run" : "The oracle never had two reads that agreed on this arrival";
+    return m.staked > 0n ? `${why}, so every stake went back to who placed it.` : `${why}. No one had backed it, so there was nothing to refund.`;
+  }
+  const side = r.state === "late" ? "late" : "on time";
+  return (r.result?.paid ?? 0n) > 0n ? `Everyone who backed ${side} was paid in the settlement transaction itself.` : `No one had backed ${side}, so nothing was paid out.`;
+}
+
+function resultBlock(r: Row, m: MarketRecord, s: State): Html {
   const settled = s.events.index.settled.get(r.id);
   return html`<div class="result result--${r.state}">
     <b>${r.result?.text ?? ""}</b>
-    <p>${r.state === "void" ? "The train did not run, so every stake went back to who placed it." : `Everyone who backed ${r.state === "late" ? "late" : "on time"} was paid in the settlement transaction itself.`} ${settled ? txLink(settled.hash, `Settlement tx ${shortId(settled.hash)}`) : ""}</p>
+    <p>${resultWords(r, m)} ${settled ? txLink(settled.hash, `Settlement tx ${shortId(settled.hash)}`) : ""}</p>
   </div>`;
 }
 
 function closedBlock(r: Row): Html {
+  if (r.refusals > 0) {
+    return html`<div class="result result--closed"><b>Held: reads refused</b><p>The oracle turned down a read that was stale or did not match the other reporter's. They keep reading. If the two never agree, every stake is refunded.</p></div>`;
+  }
   return html`<div class="result result--closed"><b>Stakes are closed</b><p>The market settles once the oracle writes the arrival. ${r.expected.text === "Reading feed" ? "The reporters are reading the feed now." : ""}</p></div>`;
 }
 
@@ -262,7 +274,7 @@ export function mountMarket(main: HTMLElement, id: number, side?: Side): View {
       );
       patch(region("replay"), replayBar(row.train));
       patch(region("plates"), plates(row, m));
-      const stakeMarkup = row.result ? resultBlock(row, s) : row.state === "closed" ? closedBlock(row) : stakeForm(row, s);
+      const stakeMarkup = row.result ? resultBlock(row, m, s) : row.state === "closed" ? closedBlock(row) : stakeForm(row, s);
       const before = region("stake").dataset.html;
       patch(region("stake"), stakeMarkup);
       if (before !== stakeMarkup.value && !row.result && row.state === "open") {

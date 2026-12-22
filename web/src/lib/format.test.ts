@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ago, dayLabel, delay, fromLondon, hhmm, hhmmss, parseUsdc, payout, price, priceExact, shortId, usd, usdcExact } from "./format";
+import { ago, dayLabel, delay, fromLondon, hhmm, hhmmss, parseUsdc, payout, price, priceColumn, priceExact, shortId, usd, usdcExact } from "./format";
 
 describe("usd", () => {
   it("rounds token units half up to the cent", () => {
@@ -47,6 +47,8 @@ describe("prices and payouts", () => {
     expect(priceExact(5250n)).toBe("$0.525");
     expect(priceExact(6200n)).toBe("$0.62");
     expect(priceExact(9800n)).toBe("$0.98");
+    expect(priceColumn(3340n)).toBe("$0.3340");
+    expect(priceColumn(10_000n)).toBe("$1.0000");
   });
   it("pays exactly what the contract pays", () => {
     // README: backed late, 1 USDC at 0.525, pays 1.9047619

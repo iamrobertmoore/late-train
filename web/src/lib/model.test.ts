@@ -55,8 +55,14 @@ describe("settled markets", () => {
     expect(resultText(check)).toBe("Late: paid $1.90");
     expect(resultText(market({ status: "SettledOnTime", paysIfOn: 15_000_000n }))).toBe("On time: paid $1.50");
     expect(resultText(market({ status: "SettledOnTime" }))).toBe("On time");
-    expect(resultText(market({ status: "Void", staked: 20_000_000n }))).toBe("Cancelled: refunded $2.00");
+    expect(resultText(market({ status: "Void", outcome: VOID, staked: 20_000_000n }))).toBe("Cancelled: refunded $2.00");
+    expect(resultText(market({ status: "Void", outcome: VOID }))).toBe("Cancelled");
     expect(resultText(market({ status: "Open" }))).toBeUndefined();
+  });
+  it("do not call a train cancelled when the oracle never had a final answer", () => {
+    expect(resultText(market({ status: "Void", staked: 20_000_000n }))).toBe("No result: refunded $2.00");
+    expect(resultText(market({ status: "Void" }))).toBe("No result");
+    expect(expectedText(market({ status: "Void" }), { at: 0, known: true }, 0).text).toBe("Not confirmed");
   });
   it("give the pool's result", () => {
     expect(paidOut(check)).toBe(19_047_619n);

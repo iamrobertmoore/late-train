@@ -3,7 +3,7 @@
  * With no live train listed (or on Christmas Day, or at #/replay) the same board plays back a recorded
  * evening, labelled as a replay on every frame, with the clock on the recorded time and no price to press.
  */
-import { delay, hhmm, hhmmss, londonDate, priceExact, shortId } from "../lib/format";
+import { delay, hhmm, hhmmss, londonDate, priceColumn, shortId } from "../lib/format";
 import { boardRows, nextListingHint, toRow, type Row } from "../lib/model";
 import * as player from "../replay/player";
 import { snapshotAt, type WatchedRow } from "../replay/timeline";
@@ -29,9 +29,9 @@ function priceCell(r: Row, side: "late" | "ontime", names: { to: string }, repla
   const words = side === "late" ? "late" : "on time";
   if (r.state !== "open") return html`<td class="price"><span class="price-off">Closed</span></td>`;
   if (replay) {
-    return html`<td class="price"><span class="price-rec${side === "late" ? " price-rec--late" : ""}" aria-label="Backing ${words} was priced ${priceExact(bps)} per $1 paid out. Replay: it cannot be backed.">${priceExact(bps)}</span></td>`;
+    return html`<td class="price"><span class="price-rec${side === "late" ? " price-rec--late" : ""}" aria-label="Backing ${words} was priced ${priceColumn(bps)} per $1 paid out. Replay: it cannot be backed.">${priceColumn(bps)}</span></td>`;
   }
-  return html`<td class="price"><a class="price-btn${side === "late" ? " price-btn--late" : ""}" href="#/market/${r.id}?side=${side}" aria-label="Back the ${hhmm(r.dueAt)} to ${names.to} ${words} at ${priceExact(bps)} per $1 paid out">${priceExact(bps)}</a></td>`;
+  return html`<td class="price"><a class="price-btn${side === "late" ? " price-btn--late" : ""}" href="#/market/${r.id}?side=${side}" aria-label="Back the ${hhmm(r.dueAt)} to ${names.to} ${words} at ${priceColumn(bps)} per $1 paid out">${priceColumn(bps)}</a></td>`;
 }
 
 function tags(r: Row, replay: boolean): Html {
@@ -49,6 +49,9 @@ function rowMarkup(r: Row, writeIn: boolean, replay = false): Html {
   if (r.result) {
     const cls = r.state === "late" ? "paid" : r.state === "void" ? "void" : "ontime";
     return html`<tr class="row ${cls}" data-id="${r.id}" data-href="${href}">${head}<td class="price" colspan="2"><div class="paid__line${writeIn ? " write-in" : ""}"><b>${r.result.text}</b><span data-tx></span></div></td></tr>`;
+  }
+  if (r.state === "closed" && r.refusals > 0) {
+    return html`<tr class="row" data-id="${r.id}" data-href="${href}" data-state="${r.state}">${head}<td class="price" colspan="2"><span class="price-held">Held: reads refused</span></td></tr>`;
   }
   return html`<tr class="row" data-id="${r.id}" data-href="${href}" data-state="${r.state}">${head}${priceCell(r, "late", names, replay)}${priceCell(r, "ontime", names, replay)}</tr>`;
 }
@@ -120,7 +123,7 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
       </table>
     </section>
     <div class="plain">
-      <p data-region="plain">Settled by an oracle that writes only when two reads of the feed agree and are fresh. <a href="#/pool">See the pool</a></p>
+      <p data-region="plain">Settled by an oracle that writes only when two reporters agree on the arrival and their reads are fresh. <a href="#/pool">See the pool</a></p>
       <p><strong>${NOTICE}</strong></p>
     </div>`.value;
 
@@ -189,7 +192,7 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
     remember(live, rows);
     patch(region("rule"), html`Prices are per $1 paid out. Late means ${lateWords(open.length ? open : rows)} or more after the timetable.`);
     patch(region("replay"), replayBar(open.find((r) => r.train.replay)?.train));
-    patch(region("plain"), html`Settled by an oracle that writes only when two reads of the feed agree and are fresh. <a href="#/pool">See the pool</a>`);
+    patch(region("plain"), html`Settled by an oracle that writes only when two reporters agree on the arrival and their reads are fresh. <a href="#/pool">See the pool</a>`);
   }
 
   function renderReplay(s: State | undefined, liveOpen: number, auto: "empty" | "down" | undefined) {
@@ -240,7 +243,7 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
     clock.setAttribute("aria-label", `Recorded UK time on ${REPLAY.title.replace(/^.* on /, "")}`);
     syncPanel(region("replay"), REPLAY, c, { auto, liveOpen });
     patch(region("rule"), html`Prices were per $1 paid out. Late means 5 minutes or more after the timetable.${REPLAY.watched.length ? " Watched rows were read minute by minute from two sources and never listed." : ""}`);
-    patch(region("plain"), html`Settled by an oracle that wrote only when two reads of the feed agreed and were fresh. <span class="quiet">${s?.error && !s.loaded ? "Testnet did not answer, so the live board is unavailable." : ""}</span>`);
+    patch(region("plain"), html`Settled by an oracle that wrote only when two reporters agreed on the arrival and their reads were fresh. <span class="quiet">${s?.error && !s.loaded ? "Testnet did not answer, so the live board is unavailable." : ""}</span>`);
   }
 
   function update(s: State | undefined) {
