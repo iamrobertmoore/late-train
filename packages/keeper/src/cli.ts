@@ -111,6 +111,7 @@ async function main() {
     default:
       throw new Error(`unknown command "${cmd}"\n${USAGE}`);
   }
+  await keeper.close();
 }
 
 main().catch((e) => {

@@ -46,5 +46,5 @@ export function replayBar(train: Train | undefined): Html {
   return html`<div class="replay" role="note"><b>Replay</b><p><strong>Replay of a real train recorded on ${recorded}.</strong> It runs end to end on testnet exactly as it arrived. It is not live.</p></div>`;
 }
 
-export const ATTRIBUTION = html`Powered by <a href="https://www.nationalrail.co.uk" target="_blank" rel="noopener">National Rail Enquiries</a>. Unofficial demo, not endorsed by National Rail.`;
+export const ATTRIBUTION = html`Powered by <a href="https://www.nationalrail.co.uk" target="_blank" rel="noopener">National Rail Enquiries</a>. Contains public sector information licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">Open Government Licence v3.0</a>. Unofficial demo, not endorsed by National Rail or Network Rail.`;
 export const NOTICE = "Testnet demonstration. Not a regulated product or a financial service.";

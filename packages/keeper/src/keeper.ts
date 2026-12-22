@@ -1,4 +1,4 @@
-import { MarketplaceSource, RelaySource, type ArrivalRead, type Candidate, type RailSource } from 'rail-feed';
+import { BackedUpSource, MarketplaceSource, RelaySource, openTrust, trustEnv, type ArrivalRead, type Candidate, type ArrivalSource, type TrustStream } from 'rail-feed';
 import { ContractError, nativeOf, short, sleep, type Chain, type Decision } from './chain.ts';
 import { OPEN_DEFAULTS, STATIONS } from './config.ts';
 import { log } from './log.ts';
@@ -113,6 +113,8 @@ export interface ListingPlan {
 export class Keeper {
   private marketplaceSource?: MarketplaceSource;
   private relaySource?: RelaySource;
+  private trust?: TrustStream;
+  private reporterB?: ArrivalSource;
   private maxAge?: number;
   private marginBps?: number;
   private punctuality?: PunctualityTable;
@@ -138,8 +140,21 @@ export class Keeper {
     return this.relaySource;
   }
 
-  source(who: Reporter): RailSource {
-    return who === 'a' ? this.marketplace : this.relay;
+  /**
+   * Reporter B reads Network Rail's TRUST movements when TRUST_* is set, with the relay behind
+   * them. Without those settings it reads the relay. The stream opens on first use.
+   */
+  source(who: Reporter): ArrivalSource {
+    if (who === 'a') return this.marketplace;
+    if (this.reporterB) return this.reporterB;
+    const env = trustEnv(process.env);
+    if (env) this.trust = openTrust(env, { log });
+    return (this.reporterB = this.trust ? new BackedUpSource(this.trust.source, this.relay) : this.relay);
+  }
+
+  /** Closes the movements stream, so a one-off command can end. */
+  async close() {
+    await this.trust?.close();
   }
 
   save() {
@@ -473,7 +488,7 @@ export class Keeper {
         }
         let read: ArrivalRead;
         try {
-          read = await src.arrival(rec.rid, { destCrs: rec.destCrs, sta: rec.sta, fromCrs: rec.fromCrs });
+          read = await src.arrival(rec.rid, { destCrs: rec.destCrs, sta: rec.sta, fromCrs: rec.fromCrs, trainid: rec.trainid });
         } catch (e) {
           log(`report ${who}: market ${rec.market} ${src.name} read failed: ${short(e)}`);
           continue;
@@ -493,11 +508,11 @@ export class Keeper {
           log(`report ${who}: market ${rec.market} not sent, simulation said ${res.result.tag}`);
           continue;
         }
-        rec.tx.reports.push({ by: who, hash: res.hash!, value: String(value), observedAt: read.readAt, result: res.result.tag, read: `${src.name}: ${describeRead(read)}` });
+        rec.tx.reports.push({ by: who, hash: res.hash!, value: String(value), observedAt: read.readAt, result: res.result.tag, read: `${read.source}: ${describeRead(read)}` });
         if (res.result.tag === 'Decided') rec.status = 'decided';
         if (res.result.tag === 'RefusedDisagree') (rec.notes ??= []).push(`reads disagreed at ${new Date().toISOString()} (${who} sent ${fmtValue(value)})`);
         this.save();
-        log(`report ${who}: market ${rec.market} ${rec.trainid ?? rec.rid} ${src.name} ${describeRead(read)} -> ${fmtValue(value)} ${res.result.tag} tx ${res.hash}`);
+        log(`report ${who}: market ${rec.market} ${rec.trainid ?? rec.rid} ${read.source} ${describeRead(read)} -> ${fmtValue(value)} ${res.result.tag} tx ${res.hash}`);
       } catch (e) {
         log(`report ${who}: market ${rec.market} failed: ${short(e)}`);
       }
@@ -637,6 +652,7 @@ export class Keeper {
       if (stopping) break;
       await sleep(Math.max(1000, intervalSec * 1000 - (Date.now() - t0)));
     }
+    await this.close();
     log('loop: stopped');
   }
 

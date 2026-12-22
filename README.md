@@ -53,7 +53,14 @@ Any Soroban contract can import `event-oracle-interface` and act on a real-world
 
 `contracts/event-oracle` writes an outcome only when every reporter has a fresh read in and the reads agree. Each reporter reads its own source. A read that is stale, from the future or from before the event is refused, and the refusal is recorded on chain. When reads disagree, all of them are cleared and the event stays open for the next round. An event can ask for a dispute window; until it passes, consumers see nothing.
 
-Who reports today: two reporters, each with its own key, run by the keeper on one machine that I operate. Reporter A reads the Rail Data Marketplace (National Rail's Darwin feed, under my own licence); reporter B reads a public relay of the same Darwin data. So the two reads come from separate services, not separate operators, and on 21 Dec they agreed to the second on every train. The contract takes 2 to 8 reporters, and `set_reporters` lets independent operators join without a redeploy.
+Who reports today: two reporters, each with its own key, run by the keeper on one machine that I operate.
+
+- **Reporter A** reads National Rail's staff departure board (Darwin) through the Rail Data Marketplace.
+- **Reporter B** reads Network Rail's own train movements (TRUST), a live stream that doesn't pass through Darwin. If that stream is down, or has nothing 15 minutes after the scheduled time, B reads a public relay of Darwin instead, and the keeper's log says which one answered.
+
+On 22 Dec I compared the two over about two hours at all 26 stations. TRUST had an answer for 851 of 855 arrivals. It was within the oracle's 60 seconds of Darwin on 824 of them, and gave the same late or on time result on 846. When the two are more than 60 seconds apart the oracle refuses to decide, and stakes go back if they never agree. Until 22 Dec, reporter B read only the relay.
+
+What this doesn't fix yet: both systems start from Network Rail's trackside equipment, and one person runs both reporters. The contract takes 2 to 8 reporters, and `set_reporters` lets other operators join without a redeploy.
 
 Other contracts depend only on `contracts/event-oracle-interface`. `contracts/arrival-escrow` is a worked example: a sender locks tokens for someone ("pay the driver if the 14:04 arrives within 10 minutes") and `release` pays them or refunds the sender from the oracle's final outcome. It is about 100 lines and imports nothing from the oracle itself.
 
@@ -110,6 +117,7 @@ Then open http://localhost:5173. To sign in and back a train from your own clone
 | Real train, 16:10 Wolverhampton from Birmingham New Street: listed | [`002f1ef9...a861`](https://stellar.expert/explorer/testnet/tx/002f1ef9747539524299007d73ae14848456f4dc0b8d1b057cee8bfaa19da861) |
 | Reporter A (Rail Data Marketplace): arrived 16:18:55, 535 s late | [`15ddb7d9...a6e5`](https://stellar.expert/explorer/testnet/tx/15ddb7d9819835f7b8b668a33928f3ba8f285791b6da3a235e52f116cfaea6e5) |
 | Reporter B (public relay): the same 535 s; oracle decided | [`46e097f4...72dc`](https://stellar.expert/explorer/testnet/tx/46e097f4fcef3486f5e9a3462950d9c09454de859af6fb8ad0800bc5267172dc) |
+| Decided by two separate systems, 22 Dec: Darwin and Network Rail's TRUST both put the 11:10 at Wolverhampton 300 s late | [`87294863...4cec`](https://stellar.expert/explorer/testnet/tx/872948631ab8530f327959c8a2c5e2b85b6c1320db3a66ed7ef553f2ea2d4cec) |
 | Settled late | [`51cfdebc...b185`](https://stellar.expert/explorer/testnet/tx/51cfdebcefc8fe351df0d40cd8f0fc4f3708c9721174c2c3471c03af43a0b185) |
 | Real train, 16:15 Preston from Glasgow Central: 0.1 USDC backed on time | [`2175ca02...e861`](https://stellar.expert/explorer/testnet/tx/2175ca0259ad462d3f7e44347547031bb8f02b77120dcd28ab1e3c10cea4e861) |
 | Arrived 92 s early by both sources; settled on time and paid 0.19 USDC in the same call | [`7e8114ad...b899`](https://stellar.expert/explorer/testnet/tx/7e8114adce7bac02f509f60572b66b0b570084e0f00fa37e7042c73f5656b899) |
@@ -155,4 +163,4 @@ Everything in this repository, starting 21 Dec 2026. The commit history shows ea
 
 ## Licence
 
-MIT. Rail data: Powered by National Rail Enquiries. Unofficial demo, not endorsed by National Rail.
+MIT. Rail data: Powered by National Rail Enquiries. Contains public sector information licensed under the Open Government Licence v3.0. Unofficial demo, not endorsed by National Rail or Network Rail.

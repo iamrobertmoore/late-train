@@ -33,6 +33,8 @@ export interface ArrivalHint {
   /** The train's origin and its scheduled departure from there, when known. */
   fromCrs?: string;
   std?: number;
+  /** Headcode, for example "1W80", when known. */
+  trainid?: string;
 }
 
 export type ArrivalState =
@@ -53,10 +55,15 @@ export interface UpcomingQuery {
   now?: number;
 }
 
-export interface RailSource {
+/** Answers for one train's arrival. */
+export interface ArrivalSource {
   readonly name: string;
-  upcomingArrivals(q: UpcomingQuery): Promise<Candidate[]>;
   arrival(rid: string, hint: ArrivalHint): Promise<ArrivalRead>;
+}
+
+/** Also lists the trains coming up. */
+export interface RailSource extends ArrivalSource {
+  upcomingArrivals(q: UpcomingQuery): Promise<Candidate[]>;
 }
 
 export type FetchLike = (url: string, init?: { headers?: Record<string, string>; signal?: AbortSignal }) => Promise<{
