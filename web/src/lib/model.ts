@@ -60,6 +60,8 @@ export interface Row {
   dueAt: number;
   /** True when `dueAt` is the timetable's time, not the closing time. */
   dueKnown: boolean;
+  /** When a settled train got in: due time plus recorded delay. The due time when there is no arrival. */
+  arrivedAt: number;
   /** Arriving at or after this moment counts as late. */
   lateFrom: number;
   closesAt: number;
@@ -172,6 +174,7 @@ export function toRow(m: MarketRecord, now: number, oracle?: OracleRecord): Row 
     train,
     dueAt: due.at,
     dueKnown: due.known,
+    arrivedAt: due.at + (m.status === "SettledLate" || m.status === "SettledOnTime" ? Number(m.outcome ?? 0n) : 0),
     lateFrom: due.at + m.lateAfter,
     closesAt: m.closesAt,
     state: rowState(m, now),
@@ -190,10 +193,10 @@ export function isSettled(r: Row): boolean {
   return r.state === "late" || r.state === "ontime" || r.state === "void";
 }
 
-/** Open markets due soonest first; settled ones most recent first. */
+/** Open markets due soonest first; settled ones by arrival, latest first, so a very late train shows its result. */
 export function boardRows(rows: Row[]): { open: Row[]; settled: Row[] } {
   const open = rows.filter((r) => !isSettled(r)).sort((a, b) => a.dueAt - b.dueAt || a.id - b.id);
-  const settled = rows.filter(isSettled).sort((a, b) => b.dueAt - a.dueAt || b.id - a.id);
+  const settled = rows.filter(isSettled).sort((a, b) => b.arrivedAt - a.arrivedAt || b.id - a.id);
   return { open, settled };
 }
 

@@ -116,6 +116,13 @@ describe("the board", () => {
     expect(open.map((r) => r.id)).toEqual([2, 1]);
     expect(settled.map((r) => r.id)).toEqual([0, 3]);
   });
+  it("puts a very late train above ones that were due after it", () => {
+    const settled = (id: number, due: [number, number], outcome: bigint) =>
+      toRow(market({ id, label: `${due.map((n) => String(n).padStart(2, "0")).join(":")} VIC-BTN 1W80 GX`, closesAt: at(due[0], due[1] - 2), status: outcome >= 300n ? "SettledLate" : "SettledOnTime", outcome }), at(20, 17));
+    // 22 Dec 2026: the 20:05 got in at 20:16, after the 20:07, 20:10 and 20:14
+    const rows = [settled(500, [20, 5], 660n), settled(501, [20, 7], 0n), settled(502, [20, 10], 0n), settled(504, [20, 14], -97n)];
+    expect(boardRows(rows).settled.map((r) => r.id)).toEqual([500, 504, 502, 501]);
+  });
   it("closes a row at its closing time", () => {
     expect(toRow(market({}), at(15, 49)).state).toBe("open");
     expect(toRow(market({}), at(15, 50)).state).toBe("closed");

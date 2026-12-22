@@ -56,7 +56,7 @@ missing or failed. Last run, 21 Dec 2026: 23 of 23 found and successful.
 | Mutation testing | `cargo mutants -p event-oracle -p market` | 322 of 322 viable mutants caught (26 unviable), 16 min |
 | Deployed code matches source | `scripts/verify-deployed.sh` | 6 of 6 contracts match |
 | On-chain evidence | `node scripts/verify-evidence.mjs` | every README transaction successful |
-| TypeScript tests | `pnpm test` | 277 passed, 2 skipped (the live tests) |
+| TypeScript tests | `pnpm test` | 278 passed, 2 skipped (the live tests) |
 | Site, in a browser | `cd web && node e2e/listeners.mjs` and `node e2e/widths.mjs` (dev server running) | one submit handler per screen; no overflow from 360 to 1600 px |
 
 Tests per crate and package:
