@@ -166,8 +166,9 @@ export class Keeper {
   async open(max = OPEN_DEFAULTS.max) {
     const now = Date.now() / 1000;
     const dry = !!this.o.dryRun;
-    if (!dry) await this.finishPending();
-    const backable = openRecords(this.state).filter((m) => m.closesAt > now);
+    const takingStakes = () => openRecords(this.state).filter((m) => m.closesAt > now);
+    if (!dry) await this.finishPending(max - takingStakes().length);
+    const backable = takingStakes();
     // A dry run plans up to `max` trains whatever is already open.
     const need = dry ? max : max - backable.length;
     if (need <= 0) {
@@ -175,6 +176,13 @@ export class Keeper {
       return [];
     }
     if (!dry) {
+      // Every train opened pays for an oracle event before it is listed. While one of those is
+      // still unlisted, listing may be failing for all of them: pay for no more until it clears.
+      const waiting = Object.keys(this.state.pending).length;
+      if (waiting) {
+        log(`open: ${waiting} opened on the oracle but not listed yet; opening nothing new, still settling`);
+        return [];
+      }
       const cap = maxOpenXlm(process.env.KEEPER_MAX_OPEN_XLM);
       const cost = await this.chain.openCostXlm(keypair('admin'));
       if (cost > cap) {
@@ -190,8 +198,9 @@ export class Keeper {
     const opened: MarketRecord[] = [];
     const plans: ListingPlan[] = [];
     const done = () => opened.length + plans.length;
+    let failed = false;
     // Look a few stations at a time, so a quiet hour still fills while a busy one is cheap.
-    for (let i = 0; i < stations.length && done() < need; i += 4) {
+    for (let i = 0; i < stations.length && done() < need && !failed; i += 4) {
       const batch = stations.slice(i, i + 4);
       const cands = await this.marketplace.upcomingArrivals({ stations: batch, minMinutes, maxMinutes, now: Date.now() / 1000 }).catch((e) => {
         log(`open: marketplace boards ${batch.join(',')} failed: ${short(e)}`);
@@ -199,7 +208,7 @@ export class Keeper {
       });
       const picks = pickTrains(cands, { max: need - done() + 2, now: Date.now() / 1000, minMinutes, maxMinutes, takenRoutes, takenRids });
       for (const c of picks) {
-        if (done() >= need) break;
+        if (done() >= need || failed) break;
         takenRids.add(c.rid);
         const why = await this.vet(c);
         if (why) {
@@ -219,7 +228,8 @@ export class Keeper {
           continue;
         }
         const rec = await this.openMarket(c).catch((e) => {
-          log(`open: ${c.trainid} ${routeOf(c)} failed: ${short(e)}`);
+          log(`open: ${c.trainid} ${routeOf(c)} failed, stopping this pass: ${short(e)}`);
+          failed = true;
           return null;
         });
         if (rec) {
@@ -387,7 +397,7 @@ export class Keeper {
   }
 
   /** Lists events that were opened on the oracle but whose listing never confirmed. */
-  private async finishPending() {
+  private async finishPending(room: number) {
     for (const [hex, p] of Object.entries(this.state.pending)) {
       const c = p.candidate as Candidate;
       if (Object.values(this.state.markets).some((m) => m.event === hex) || c.sta - OPEN_DEFAULTS.closeBeforeSeconds <= Date.now() / 1000 + 60) {
@@ -421,13 +431,19 @@ export class Keeper {
         delete this.state.pending[hex];
         continue;
       }
+      if (room <= 0) continue;
       try {
         await this.chain.readOracle('event', (o) => o.event({ event: Buffer.from(hex, 'hex') }));
       } catch {
         delete this.state.pending[hex];
         continue;
       }
-      await this.listMarket(c, p.subject, Buffer.from(hex, 'hex'), p.openTx).catch((e) => log(`open: listing ${p.subject} failed: ${short(e)}`));
+      try {
+        if (await this.listMarket(c, p.subject, Buffer.from(hex, 'hex'), p.openTx)) room--;
+      } catch (e) {
+        log(`open: listing ${p.subject} failed: ${short(e)}`);
+        room = 0;
+      }
     }
     this.save();
   }

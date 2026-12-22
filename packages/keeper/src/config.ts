@@ -47,9 +47,9 @@ export const OPEN_DEFAULTS = {
   /**
    * Open no train while the oracle entry for one costs more than this many XLM (env `KEEPER_MAX_OPEN_XLM`).
    * It cost 0.3 on 21 Dec 2026 and 20 the next morning, once testnet held more state than its target.
-   * The market entry costs far less: it buys 7 days of storage, the oracle entry 60. Reports and settlements are never held back.
+   * The listing itself costs about half as much again. Reports and settlements are never held back.
    */
-  maxOpenXlm: 60,
+  maxOpenXlm: 40,
 };
 
 /** i128::MIN, the oracle's "did not happen" value. */
