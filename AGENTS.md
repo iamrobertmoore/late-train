@@ -51,7 +51,7 @@ missing or failed. Last run, 21 Dec 2026: 23 of 23 found and successful.
 |---|---|---|
 | Format | `cargo fmt --check` | clean (CI) |
 | Lints | `cargo clippy --all-targets -- -D warnings` | clean (CI) |
-| Contract tests | `cargo test` | 96 passed |
+| Contract tests | `cargo test` | 97 passed |
 | Property tests, more cases | `PROPTEST_CASES=2000 cargo test props` | passed |
 | Mutation testing | `cargo mutants -p event-oracle -p market` | 322 of 322 viable mutants caught (26 unviable), 16 min |
 | Deployed code matches source | `scripts/verify-deployed.sh` | 6 of 6 contracts match |

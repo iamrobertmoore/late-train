@@ -85,6 +85,7 @@ The interface follows the shape of SEP-40 (`outcome(event) -> Option<EventData>`
 - **Settlement.** `settle` reads the oracle through the interface crate only, and pays every winner in the same call. A cancelled train refunds every stake. A full market (50 positions) settles in one transaction; a test measures it against testnet's limits.
 - **No locked stakes.** If an event never gets a final outcome (no arrival time is ever published, or a dispute is never settled), anyone can call `expire` 6 hours after the market closed, and every stake is refunded. The keeper does this on its own.
 - **Upgradeable in place.** `upgrade` (admin only) replaces the code and keeps the address, the pool and every market.
+- **Known limit.** If the last liquidity provider withdraws everything while a market is open, whatever that market held back and didn't pay out goes to the next depositor. Winners are still paid in full. The random play test found this on 22 Dec, and `the_last_lp_out_leaves_what_open_markets_hold` pins it.
 
 ## For agents
 

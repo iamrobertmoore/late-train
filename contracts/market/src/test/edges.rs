@@ -179,3 +179,27 @@ fn storage_is_kept_for_sixty_days() {
         assert_eq!(s.env.storage().instance().get_ttl(), keep);
     });
 }
+
+/// Found by the random play test on 22 Dec 2026. Shares redeem against what open markets do
+/// not hold back. When the last LP leaves with a market still open and the pool then wins,
+/// what that market held has no owner until the next deposit. Winners are paid either way.
+#[test]
+fn the_last_lp_out_leaves_what_open_markets_hold() {
+    let s = setup();
+    let shares = s.pool.deposit(&s.lp, &(500 * USDC));
+    let (m, ev) = listed(&s, "last-out");
+    s.pool.back(&user(&s, 10), &m, &Side::OnTime, &USDC);
+    let held = s.pool.reserved();
+    assert!(held > USDC);
+    s.pool.withdraw(&s.lp, &shares);
+    assert_eq!((s.pool.total_shares(), s.pool.pool_value()), (0, 0));
+    at(&s, T0 + 900);
+    decide(&s, &ev, 400);
+    s.pool.settle(&m);
+    assert_eq!((s.pool.reserved(), s.pool.pool_value()), (0, held));
+    // The next depositor owns it, along with their own money.
+    let next = user(&s, 10);
+    let theirs = s.pool.deposit(&next, &USDC);
+    assert_eq!(s.pool.withdraw(&next, &theirs), held + USDC);
+    assert_eq!(s.usdc.balance(&s.pool.address), 0);
+}

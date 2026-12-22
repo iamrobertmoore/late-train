@@ -118,6 +118,9 @@ struct Play {
     /// The oracle outcome each market's event was given, if any.
     decided: std::vec::Vec<Option<i128>>,
     everyone_total: i128,
+    /// The last share was redeemed while open markets still held something back, so what
+    /// they release has no owner until someone deposits.
+    unowned: bool,
 }
 
 impl Play {
@@ -131,7 +134,15 @@ impl Play {
             }
         }
         let everyone_total = (LPS + USERS) as i128 * 5_000 * USDC;
-        Play { s, lps, users, markets: std::vec::Vec::new(), decided: std::vec::Vec::new(), everyone_total }
+        Play {
+            s,
+            lps,
+            users,
+            markets: std::vec::Vec::new(),
+            decided: std::vec::Vec::new(),
+            everyone_total,
+            unowned: false,
+        }
     }
 
     fn now(&self) -> u64 {
@@ -183,7 +194,10 @@ impl Play {
                         // The new shares are worth what was paid, less rounding in the
                         // pool's favour: never more.
                         let worth = shares * s.pool.pool_value() / s.pool.total_shares();
-                        prop_assert!(worth <= amount);
+                        // With no shares out, value nobody owns goes to whoever deposits next.
+                        let unowned = if total == 0 { value } else { 0 };
+                        self.unowned = false;
+                        prop_assert!(worth <= amount + unowned);
                         prop_assert!(worth >= amount - (value + amount) / (total + shares) - 1);
                     }
                     other => {
@@ -206,6 +220,9 @@ impl Play {
                         prop_assert_eq!(self.balance(who), before + amount);
                         prop_assert_eq!(s.pool.shares(who), held - shares);
                         prop_assert_eq!(s.pool.total_shares(), total - shares);
+                        if total == shares {
+                            self.unowned = s.pool.reserved() > 0;
+                        }
                     }
                     other => {
                         prop_assert!(shares <= 0, "{:?}", other);
@@ -372,7 +389,8 @@ proptest! {
     /// Random deposits, stakes, outcomes, expiries and withdrawals: the pool always holds
     /// every payout it could owe, `reserved` is exactly what open markets could pay and
     /// never negative, every refusal leaves the state alone, LP shares redeem at value,
-    /// and once every market is closed out the LPs can take every last unit home.
+    /// and once every market is closed out the LPs can take every last unit home,
+    /// unless the last of them had already left while a market was open.
     #[test]
     fn the_pool_can_always_pay_every_winner(
         p in pool_params(),
@@ -399,7 +417,10 @@ proptest! {
             play.invariants()?;
         }
         prop_assert_eq!(play.s.pool.total_shares(), 0);
-        prop_assert_eq!(play.balance(&play.s.pool.address), 0);
+        // One known exception, pinned in `the_last_lp_out_leaves_what_open_markets_hold`.
+        if !play.unowned {
+            prop_assert_eq!(play.balance(&play.s.pool.address), 0);
+        }
     }
 
     /// Depositing and withdrawing at once never returns more than was paid in.
