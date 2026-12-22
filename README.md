@@ -117,8 +117,8 @@ Then open http://localhost:5173. To sign in and back a train from your own clone
 | Real train, 16:10 Wolverhampton from Birmingham New Street: listed | [`002f1ef9...a861`](https://stellar.expert/explorer/testnet/tx/002f1ef9747539524299007d73ae14848456f4dc0b8d1b057cee8bfaa19da861) |
 | Reporter A (Rail Data Marketplace): arrived 16:18:55, 535 s late | [`15ddb7d9...a6e5`](https://stellar.expert/explorer/testnet/tx/15ddb7d9819835f7b8b668a33928f3ba8f285791b6da3a235e52f116cfaea6e5) |
 | Reporter B (public relay): the same 535 s; oracle decided | [`46e097f4...72dc`](https://stellar.expert/explorer/testnet/tx/46e097f4fcef3486f5e9a3462950d9c09454de859af6fb8ad0800bc5267172dc) |
-| Decided by two separate systems, 22 Dec: Darwin and Network Rail's TRUST both put the 11:10 at Wolverhampton 300 s late | [`87294863...4cec`](https://stellar.expert/explorer/testnet/tx/872948631ab8530f327959c8a2c5e2b85b6c1320db3a66ed7ef553f2ea2d4cec) |
 | Settled late | [`51cfdebc...b185`](https://stellar.expert/explorer/testnet/tx/51cfdebcefc8fe351df0d40cd8f0fc4f3708c9721174c2c3471c03af43a0b185) |
+| Decided by two separate systems, 22 Dec: Darwin and Network Rail's TRUST both put the 11:10 at Wolverhampton 300 s late | [`87294863...4cec`](https://stellar.expert/explorer/testnet/tx/872948631ab8530f327959c8a2c5e2b85b6c1320db3a66ed7ef553f2ea2d4cec) |
 | Real train, 16:15 Preston from Glasgow Central: 0.1 USDC backed on time | [`2175ca02...e861`](https://stellar.expert/explorer/testnet/tx/2175ca0259ad462d3f7e44347547031bb8f02b77120dcd28ab1e3c10cea4e861) |
 | Arrived 92 s early by both sources; settled on time and paid 0.19 USDC in the same call | [`7e8114ad...b899`](https://stellar.expert/explorer/testnet/tx/7e8114adce7bac02f509f60572b66b0b570084e0f00fa37e7042c73f5656b899) |
 | Passkey account backs a real train (0.20 USDC, fee paid by the sponsor) | [`64219171...0700`](https://stellar.expert/explorer/testnet/tx/64219171a64ca953f761ebb8b04dd563614c94eaa8f474603814b43d98880700) |
