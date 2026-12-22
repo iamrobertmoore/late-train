@@ -1,8 +1,9 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Keypair } from '@stellar/stellar-sdk';
 import type { Candidate, RailSource } from 'rail-feed';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Chain } from '../src/chain.ts';
 import { Keeper } from '../src/keeper.ts';
 import { emptyState, eventIdOf, subjectFor } from '../src/state.ts';
@@ -10,6 +11,8 @@ import { emptyState, eventIdOf, subjectFor } from '../src/state.ts';
 // On 22 Dec 2026 listing failed for five minutes on testnet. The keeper went on paying for
 // oracle events, one per train it tried, then listed the whole backlog once listing worked.
 describe('when listing fails', () => {
+  beforeEach(() => vi.stubEnv('ADMIN_SECRET', Keypair.random().secret()));
+  afterEach(() => vi.unstubAllEnvs());
   const now = Math.floor(Date.now() / 1000);
   const train = (n: number): Candidate => ({ rid: `20261222000000${n}`, trainid: `1A0${n}`, operator: 'Northern', operatorCode: 'NT', fromCrs: `A${n}A`, fromName: `Town ${n}`, destCrs: 'MAN', destName: 'Manchester Piccadilly', staLocal: '', sta: now + 1200, terminusCrs: 'MAN', terminates: false, dividing: false, cancelled: false });
 
