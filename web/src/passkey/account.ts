@@ -11,6 +11,7 @@ import { CONTRACTS, TESTNET } from "../config";
 import { readUsdc } from "../chain/reads";
 import { market as readClient } from "../chain/reads";
 import { escrow as escrowReadClient } from "../chain/escrow";
+import { balanceChange } from "../lib/balance";
 import type { Side } from "../lib/model";
 import { passkeyHost } from "./host";
 
@@ -129,10 +130,20 @@ export async function reload(): Promise<void> {
   if (!id) return;
   try {
     const usdc = await readUsdc(id);
-    set(usdc > 0n ? { status: "ready", usdc, note: undefined } : { status: "needs-usdc", usdc, note: current.status === "working" ? current.note : "Holds no testnet USDC yet." });
+    set(usdc > 0n || current.status === "ready" ? { status: "ready", usdc, note: undefined } : { status: "needs-usdc", usdc, note: current.status === "working" ? current.note : "Holds no testnet USDC right now." });
   } catch {
     if (current.status !== "ready") set({ status: "needs-usdc", note: "Could not read the balance from testnet." });
   }
+}
+
+/** Picks up money that arrived on its own, such as a payout. A failed read changes nothing. */
+export async function refreshBalance(): Promise<void> {
+  const id = current.contractId;
+  if (!id) return;
+  const usdc = await readUsdc(id).catch(() => undefined);
+  if (usdc === undefined || current.contractId !== id) return;
+  const change = balanceChange(current, usdc);
+  if (change) set({ ...change, note: undefined });
 }
 
 /** On page load: restores the account this browser used last, without a prompt. */

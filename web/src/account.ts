@@ -9,6 +9,7 @@ import { basicNodeSigner } from "@stellar/stellar-sdk/contract";
 import { Client as EscrowClient } from "arrival-escrow-client";
 import { Client as MarketClient } from "market-client";
 import { CONTRACTS, FRIENDBOT_URL, HORIZON_URL, TESTNET, USDC_ISSUER } from "./config";
+import { balanceChange } from "./lib/balance";
 import type { Side } from "./lib/model";
 
 const KEY = "late-train:test-account";
@@ -71,13 +72,24 @@ export async function reload(): Promise<void> {
     if (!line) return set({ publicKey, status: "needs-usdc", note: "No USDC trustline yet." });
     const usdc = toUnits(line.balance);
     set(
-      usdc > 0n
+      usdc > 0n || (current?.status === "ready" && current.publicKey === publicKey)
         ? { publicKey, status: "ready", usdc }
-        : { publicKey, status: "needs-usdc", usdc, note: "Holds no testnet USDC yet." },
+        : { publicKey, status: "needs-usdc", usdc, note: "Holds no testnet USDC right now." },
     );
   } catch {
     set({ publicKey, status: "needs-usdc", note: "Not funded on testnet yet." });
   }
+}
+
+/** Picks up money that arrived on its own, such as a payout. A failed read changes nothing. */
+export async function refreshBalance(): Promise<void> {
+  const publicKey = current?.publicKey;
+  if (!publicKey) return;
+  const acct = await horizon.loadAccount(publicKey).catch(() => undefined);
+  const line = acct?.balances.find((b) => "asset_code" in b && b.asset_code === "USDC" && "asset_issuer" in b && b.asset_issuer === USDC_ISSUER);
+  if (!line || current?.publicKey !== publicKey) return;
+  const change = balanceChange(current, toUnits(line.balance));
+  if (change) set({ publicKey, ...change });
 }
 
 async function friendbot(publicKey: string): Promise<void> {

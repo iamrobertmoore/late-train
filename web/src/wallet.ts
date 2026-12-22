@@ -49,6 +49,15 @@ export async function restore(): Promise<void> {
   await Promise.all([passkey.restore(), test.reload()]);
 }
 
+let balanceReadAt = 0;
+
+/** Called on every poll of testnet: a payout or refund lands without the page asking for it. */
+export function refreshBalance(): void {
+  if (!get()?.address || Date.now() - balanceReadAt < 8_000) return;
+  balanceReadAt = Date.now();
+  void (get()?.kind === "passkey" ? passkey.refreshBalance() : test.refreshBalance());
+}
+
 /** The main sign-in: reconnect if this browser has used a passkey here, else make one. */
 export function signIn(): Promise<void> {
   return passkey.known() ? passkey.find() : passkey.create();

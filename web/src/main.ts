@@ -1,5 +1,5 @@
 import "./styles/app.css";
-import { subscribe as onAccount } from "./wallet";
+import { refreshBalance, subscribe as onAccount } from "./wallet";
 import { parseRoute } from "./router";
 import { start, state, subscribe } from "./store";
 import { mountAccountBar } from "./ui/accountbar";
@@ -58,6 +58,7 @@ function route(): void {
 
 window.addEventListener("hashchange", route);
 subscribe((s) => view?.update(s));
+subscribe(refreshBalance);
 onAccount(() => view?.update(state));
 mountAccountBar(document.querySelector<HTMLElement>("#account")!);
 route();
