@@ -163,7 +163,7 @@ export function mountPay(main: HTMLElement, market?: number): View {
       <section class="panel" aria-labelledby="pay-title">
         <header class="panel__head"><div><h1 id="pay-title" tabindex="-1">Pay on arrival</h1></div><p data-region="sync"></p></header>
         <div class="panel__body">
-          <p class="pay__lead">Pay someone travelling by train, only if the train gets them there on time.</p>
+          <p class="pay__lead">Pay for something booked off a train, only if the train gets in on time.</p>
           <div data-region="form"></div>
         </div>
       </section>

@@ -85,7 +85,7 @@ function lpForm(): Html {
   return html`<form class="lp" data-lp novalidate>
     <div class="field">
       <label for="lp-amount">Amount, testnet USDC</label>
-      <input id="lp-amount" name="lp-amount" inputmode="decimal" autocomplete="off" value="1.00">
+      <input id="lp-amount" name="lp-amount" inputmode="decimal" autocomplete="off" value="0.10">
     </div>
     <button class="btn" type="submit" name="act" value="deposit" ${ready ? "" : "disabled"}>Deposit</button>
     <button class="btn" type="submit" name="act" value="withdraw" ${ready ? "" : "disabled"}>Withdraw</button>
@@ -149,7 +149,7 @@ export function mountPool(main: HTMLElement): View {
     const note = f.querySelector<HTMLElement>("[data-lp-note]")!;
     const amount = parseUsdc(f.querySelector<HTMLInputElement>("#lp-amount")!.value);
     if (amount === null || amount <= 0n) {
-      note.textContent = "Type an amount, for example 1.00.";
+      note.textContent = "Type an amount, for example 0.10.";
       return;
     }
     const buttons = f.querySelectorAll("button");

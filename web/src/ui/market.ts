@@ -10,7 +10,8 @@ import type { TxIndex } from "../chain/events";
 import { html, patch, type Html } from "./dom";
 import { accountLink, contractLink, NOTICE, ATTRIBUTION, replayBar, trainNames, txLink, type View } from "./parts";
 
-const form = { side: "late" as Side, amount: "1.00" };
+/** A new passkey account holds 0.50 testnet USDC, so the default must fit that and the pool's cap on a long price. */
+const form = { side: "late" as Side, amount: "0.10" };
 
 export function plates(r: Row, m: MarketRecord): Html {
   const settled = m.outcome !== undefined && r.state !== "open" && r.state !== "closed";
@@ -85,7 +86,7 @@ function syncForm(root: HTMLElement, r: Row): void {
   const sideWords = form.side === "late" ? "late" : "on time";
   amount.setAttribute("aria-invalid", String(stake === null || stake < min));
   if (stake === null) {
-    pays.textContent = "Type an amount, for example 1.00.";
+    pays.textContent = "Type an amount, for example 0.10.";
   } else if (stake < min) {
     pays.textContent = `The smallest stake is ${usd(min)}.`;
   } else {
