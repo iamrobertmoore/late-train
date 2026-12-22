@@ -14,12 +14,17 @@ import { mountReplayMarket } from "./ui/replaymarket";
 import * as player from "./replay/player";
 import { parseAt } from "./replay/timeline";
 
-const main = document.querySelector<HTMLElement>("#main")!;
+let main = document.querySelector<HTMLElement>("#main")!;
 let view: View | undefined;
 let firstRoute = true;
 
 function route(): void {
   view?.destroy?.();
+  // A fresh, empty <main> for every screen. Screens listen on it, so a kept one would still carry the last
+  // screen's submit handler, and one press would then back every train opened since the page loaded.
+  const fresh = main.cloneNode(false) as HTMLElement;
+  main.replaceWith(fresh);
+  main = fresh;
   const r = parseRoute(location.hash);
   if ((r.name === "replay" || r.name === "replay-market") && (r.at || r.speed)) player.begin({ at: parseAt(player.REPLAY, r.at), speed: r.speed });
   view =
