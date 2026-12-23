@@ -1,6 +1,8 @@
 # Late Train
 
-![The live board on the evening of 21 Dec 2026: real UK trains due in the next half hour, each with a testnet USDC price to back it late or on time; the 18:29 to Crewe has settled on time and paid out](docs/img/board-live.jpg)
+![The live board at 23:31 UTC on 22 Dec 2026: the 23:10 from Manchester Airport into Leeds has arrived 20 minutes late. Its row turns gold and reads Late: paid $0.37, and the test account's balance goes from $0.00 to $0.37](docs/img/late-train-pays.gif)
+
+*Recorded live on testnet, 22 Dec 2026: a $0.10 stake on a late train pays $0.37 ([settlement tx](https://stellar.expert/explorer/testnet/tx/86b5f866e4f70d3012a4a8212655d1c986c6140fc16f34e3103001e688469454)).*
 
 **Payments that wait for a real train.** Lock testnet USDC for something that starts when a train gets in. If the train arrives in time, the money goes to whoever you are paying. If it is late or cancelled, it comes back to you. Two reads of National Rail's live feed decide it on Stellar, with nobody in the loop.
 
