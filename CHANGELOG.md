@@ -35,3 +35,4 @@
 - The record and the board count a train as settled only when the oracle gave an arrival. Refunded trains are shown apart. `record.csv` lists every train with its settlement transaction.
 - The keeper lists no train already forecast 3 minutes late or more. Prices come from a route's history and are fixed at listing, so such a train was on sale at an ordinary one's price. What remains of this is a known limit in the README.
 - The keeper no longer re-sends a pair of reads the oracle has just refused until one of them changes. It had logged over 3,300 refusals on 17 trains by asking again every minute.
+- The board loads even in a tab opened in the background. It used to wait, blank, until someone looked at it.

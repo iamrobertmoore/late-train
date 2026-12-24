@@ -137,7 +137,8 @@ export async function refresh(): Promise<void> {
 
 export function start(): void {
   const loop = async () => {
-    if (document.visibilityState === "visible") await refresh();
+    // A hidden tab stops polling, but it still loads once: a link opened in the background should not wait to be looked at.
+    if (document.visibilityState === "visible" || !state.loaded) await refresh();
     timer = setTimeout(loop, POLL_MS);
   };
   if (timer === undefined) void loop();

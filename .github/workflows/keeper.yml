@@ -44,4 +44,4 @@ jobs:
           REPORTER_B_SECRET: ${{ secrets.REPORTER_B_SECRET }}
           RDM_BOARD_URL: ${{ secrets.RDM_BOARD_URL }}
           RDM_BOARD_KEY: ${{ secrets.RDM_BOARD_KEY }}
-        run: timeout --signal=INT "${MINUTES}m" pnpm keeper loop --max 2 || [ $? -eq 124 ]
+        run: timeout --signal=INT "${MINUTES}m" pnpm keeper loop --max 8 || [ $? -eq 124 ]
