@@ -35,4 +35,11 @@
 - The record and the board count a train as settled only when the oracle gave an arrival. Refunded trains are shown apart. `record.csv` lists every train with its settlement transaction.
 - The keeper lists no train already forecast 3 minutes late or more. Prices come from a route's history and are fixed at listing, so such a train was on sale at an ordinary one's price. What remains of this is a known limit in the README.
 - The keeper no longer re-sends a pair of reads the oracle has just refused until one of them changes. It had logged over 3,300 refusals on 17 trains by asking again every minute.
+- `arrival-escrow` redeployed: every deal has a `refund_at`, and 7 days after it the sender is refunded without asking the oracle. The first version could hold money for good if the oracle never answered. Deals 0 to 5 stay on it, all released; new deals start at 6. Deal 6, on a cancelled train, was refunded this way on 24 Dec.
+- `market` upgraded in place: `close` stops new stakes on a train whose forecast moves, a winner that can't be paid is owed the money (`claim`) and no longer blocks the settlement, deposits are priced on reserved value, and nobody can push payments onto the debt path by settling from inside a token transfer. All balances read the same before and after.
+- The keeper closes a market when its train starts running late before it is due.
+- "Try to fool the oracle" (`#/fool`): six attacks, or your own numbers, run through the live oracle's code by a small `rehearsal` contract in one simulated call. No wallet, nothing stored.
+- `pnpm judge` takes about 90 seconds on a fresh clone. It took 20 minutes, because it read every market one at a time.
+- A quickstart for building on the oracle, in `contracts/event-oracle-interface/README.md`.
+- A deal refunded for want of an answer is counted as refunded. An undecided event reads as zero, which looked like an arrival on time.
 - The board loads even in a tab opened in the background. It used to wait, blank, until someone looked at it.

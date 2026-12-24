@@ -16,8 +16,8 @@ function plates(s: RecordSummary | undefined): Html {
   const v = (f: (s: RecordSummary) => string | number) => (s ? f(s) : "…");
   return html`<div class="plates plates--wide"${s ? "" : html` aria-busy="true"`}>
       <div><small>Trains settled</small><b>${v((s) => count(decidedTrains(s)))}</b></div>
-      <div><small>Late, 5 min or more</small><b>${v((s) => s.late)}</b></div>
-      <div><small>On time</small><b>${v((s) => s.onTime)}</b></div>
+      <div><small>Late, 5 min or more</small><b>${v((s) => s.late.toLocaleString("en-GB"))}</b></div>
+      <div><small>On time</small><b>${v((s) => s.onTime.toLocaleString("en-GB"))}</b></div>
       <div><small>Refunded: no run or no answer</small><b>${v((s) => s.void + s.expired)}</b></div>
       <div><small>Deals paid on arrival</small><b>${v((s) => `${s.deals.paid} of ${s.deals.total}`)}</b></div>
     </div>
