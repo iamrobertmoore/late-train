@@ -2,11 +2,11 @@
  * One arrival escrow deal (#/pay/:id): what it holds and for whom, the oracle's reads for its train,
  * and a Release button anyone can press once the outcome is final.
  */
-import { CONTRACTS, POLL_MS, expert } from "../config";
+import { CONTRACTS, POLL_MS, escrowOf, expert } from "../config";
 import { RelayUnavailable, dealTxs, noteTx, readDeal, releaseViaRelay, type DealTxs } from "../chain/escrow";
 import { readOracleConfig, readOracleEvents } from "../chain/reads";
-import { dealStatus, type DealRecord } from "../lib/escrow";
-import { hhmm, hhmmss, shortId, usd } from "../lib/format";
+import { dealStatus, dealWarnings, isOurs, type DealRecord } from "../lib/escrow";
+import { dayLabel, hhmm, hhmmss, shortId, usd } from "../lib/format";
 import { toRow, type OracleRecord } from "../lib/model";
 import type { OracleConfig } from "../lib/oracle";
 import * as wallet from "../wallet";
@@ -78,6 +78,9 @@ export function mountDeal(main: HTMLElement, id: number): View {
     const row = m ? toRow(m, now, local.event) : undefined;
     const names = row ? trainNames(row.train) : undefined;
     const st = dealStatus(d, local.event, now);
+    const warnings = dealWarnings(d, CONTRACTS, row?.dueKnown ? row.dueAt : undefined);
+    const usdc = d.token === CONTRACTS.usdc;
+    const amount = usdc ? usd(d.amount) : `${d.amount} units`;
 
     patch(
       region("head"),
@@ -87,7 +90,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
     patch(
       region("plates"),
       html`<div class="plates">
-        <div><small>Amount</small><b>${usd(d.amount)}</b></div>
+        <div><small>Amount</small><b>${amount}</b></div>
         <div><small>${row?.dueKnown ? "Due" : "Train"}</small><b>${row ? hhmm(row.dueAt) : store?.loaded ? "Not listed" : "…"}</b></div>
         <div><small>Pays within</small><b>${d.maxDelay % 60 === 0 ? `${d.maxDelay / 60} min` : `${d.maxDelay} s`}</b></div>
       </div>`,
@@ -98,7 +101,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
     const paidTo = release?.to || (st.payee === "recipient" ? d.recipient : st.payee === "sender" ? d.sender : undefined);
     patch(
       region("status"),
-      html`<div class="result result--deal result--${st.state}" data-deal-state="${st.state}">
+      html`${warnings.length ? html`<div class="result result--warn" role="alert" data-deal-warning><b>Do not rely on this deal</b>${warnings.map((w) => html`<p>${w}</p>`)}</div>` : ""}${!isOurs(d, CONTRACTS) ? "" : html`<div class="result result--deal result--${st.state}" data-deal-state="${st.state}">
         <b>${st.title}</b>
         <p>${st.text}</p>
         ${st.canRelease
@@ -106,7 +109,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
           : ""}
         ${release && paidTo ? html`<p data-release-tx="${release.hash}" data-paid-to="${paidTo}">${paidTo === d.sender ? "Refunded" : "Paid"} ${who(paidTo)} ${usd(d.amount)} in ${txLink(release.hash, `tx ${shortId(release.hash)}`)}${release.at ? `, ${hhmmss(release.at)}` : ""}.</p>` : ""}
         ${st.canRelease || local.releasing || local.releaseError ? html`<p class="stake__note" role="status" data-release-note>${local.releasing ?? local.releaseError ?? "Anyone can press this: the escrow pays by its rule, not by who asks. Late Train pays the fee."}</p>` : ""}
-      </div>`,
+      </div>`}`,
     );
     patch(region("oracle"), oracleChecks(local.event, local.cfg));
     patch(
@@ -114,11 +117,12 @@ export function mountDeal(main: HTMLElement, id: number): View {
       html`<dl class="facts">
         <div><dt>Paying</dt><dd>${who(d.sender)}</dd></div>
         <div><dt>Paid to, if in time</dt><dd>${who(d.recipient)}</dd></div>
-        <div><dt>Amount</dt><dd>${usd(d.amount)} testnet USDC</dd></div>
+        <div><dt>Amount</dt><dd>${usdc ? html`${amount} testnet USDC` : html`${amount} of ${contractLink(d.token)}`}</dd></div>
         <div><dt>In time means</dt><dd>${d.maxDelay <= 0 ? "No later than the timetable" : `${minutesWords(d.maxDelay).replace("Within ", "")} or less after the timetable`}</dd></div>
         <div><dt>Late or cancelled</dt><dd>Refunds the payer</dd></div>
+        ${d.refundAt === undefined ? "" : html`<div><dt>No result</dt><dd>Refunds the payer from ${hhmm(d.refundAt)}, ${dayLabel(d.refundAt)}</dd></div>`}
         <div><dt>Oracle event</dt><dd class="quiet">${local.event?.subject ?? shortId(d.event, 6, 6)}</dd></div>
-        <div><dt>Escrow contract</dt><dd>${contractLink(CONTRACTS.escrow)}</dd></div>
+        <div><dt>Escrow contract</dt><dd>${contractLink(escrowOf(id))}</dd></div>
         <div><dt>Oracle contract</dt><dd>${contractLink(d.oracle)}</dd></div>
         <div><dt>Locked</dt><dd>${local.txs.lock ? txLink(local.txs.lock.hash, shortId(local.txs.lock.hash)) : html`<span class="quiet">Searching recent ledgers</span>`}</dd></div>
         <div><dt>Released</dt><dd>${release ? txLink(release.hash, shortId(release.hash)) : d.released ? html`<span class="quiet">Searching recent ledgers</span>` : "Not yet"}</dd></div>
@@ -129,10 +133,10 @@ export function mountDeal(main: HTMLElement, id: number): View {
   const poll = async () => {
     try {
       const r = await readDeal(id);
-      local.deal = r ? r.record : null;
+      local.deal = r ?? null;
       local.error = undefined;
       if (r) {
-        const [[ev], cfg] = await Promise.all([readOracleEvents([r.record.event]), local.cfg ? Promise.resolve(local.cfg) : store?.oracleCfg ? Promise.resolve(store.oracleCfg) : readOracleConfig()]);
+        const [[ev], cfg] = await Promise.all([readOracleEvents([r.event]), local.cfg ? Promise.resolve(local.cfg) : store?.oracleCfg ? Promise.resolve(store.oracleCfg) : readOracleConfig()]);
         local.event = ev;
         local.cfg = cfg;
       }
@@ -168,7 +172,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
       local.txs = { ...local.txs, release: { hash, at: Math.floor(Date.now() / 1000), to: "" } };
       local.releasing = undefined;
       const r = await readDeal(id);
-      if (r) local.deal = r.record;
+      if (r) local.deal = r;
     } catch (err) {
       local.releasing = undefined;
       const text = err instanceof Error ? err.message : String(err);

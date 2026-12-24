@@ -1,14 +1,25 @@
 #![no_std]
-//! Example consumer of the event oracle, written against `event-oracle-interface` only.
+//! Pay on arrival: an example consumer of the event oracle, written against
+//! `event-oracle-interface` only.
 //!
-//! A sender locks tokens for a recipient on one event: "pay the courier 20 USDC if the
+//! A sender locks tokens for a recipient on one event: "pay the driver 20 USDC if the
 //! 14:04 arrives within 10 minutes of its scheduled time". Once the oracle's outcome is
 //! final, anyone can call `release`: the recipient is paid if the delay was within
 //! `max_delay` seconds, otherwise (late, or the train did not run) the sender is refunded.
 //! It never sees a value that could still change, because the oracle only returns final
 //! outcomes.
+//!
+//! An oracle that waits for two sources to agree may never answer. So every deal has a
+//! `refund_at`: after it, a deal with no outcome goes back to the sender. There is no admin
+//! and no upgrade; nobody can move a deal's money any other way.
 use event_oracle_interface::{EventOracleClient, VOID};
 use soroban_sdk::{contract, contracterror, contractimpl, contracttype, panic_with_error, token, Address, BytesN, Env};
+
+/// The longest a deal may wait for an outcome before the sender can have the money back.
+pub const MAX_WAIT: u64 = 30 * 24 * 60 * 60;
+const DAY_LEDGERS: u32 = 17_280;
+/// Storage is bought for longer than the longest deal.
+const KEEP_LEDGERS: u32 = 37 * DAY_LEDGERS;
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -16,8 +27,13 @@ use soroban_sdk::{contract, contracterror, contractimpl, contracttype, panic_wit
 pub enum Error {
     BadAmount = 1,
     Unknown = 2,
+    /// No final outcome yet, and `refund_at` has not come.
     NotFinal = 3,
     Released = 4,
+    /// `refund_at` must be in the future and at most `MAX_WAIT` away.
+    BadDeadline = 5,
+    /// The recipient cannot receive the token yet. After `refund_at` the sender gets it back.
+    Unpayable = 6,
 }
 
 #[contracttype]
@@ -31,6 +47,8 @@ pub struct Deal {
     pub event: BytesN<32>,
     /// Pay the recipient if the delay is at most this many seconds.
     pub max_delay: i128,
+    /// From this time a deal that still cannot pay the recipient refunds the sender.
+    pub refund_at: u64,
     pub released: bool,
 }
 
@@ -45,7 +63,15 @@ pub struct ArrivalEscrow;
 
 #[contractimpl]
 impl ArrivalEscrow {
-    /// Locks `amount` from `sender` until `event` is decided. Returns the deal id.
+    /// `first_id` is the id of the first deal, so that a new deployment can carry on from the
+    /// numbers an earlier one used.
+    pub fn __constructor(env: Env, first_id: u64) {
+        env.storage().instance().set(&Key::Next, &first_id);
+    }
+
+    /// Locks `amount` from `sender` until `event` is decided or `refund_at` passes.
+    /// Returns the deal id.
+    #[allow(clippy::too_many_arguments)]
     pub fn lock(
         env: Env,
         sender: Address,
@@ -55,41 +81,71 @@ impl ArrivalEscrow {
         oracle: Address,
         event: BytesN<32>,
         max_delay: i128,
+        refund_at: u64,
     ) -> u64 {
         sender.require_auth();
         if amount <= 0 {
             panic_with_error!(&env, Error::BadAmount);
         }
-        token::Client::new(&env, &token).transfer(&sender, &env.current_contract_address(), &amount);
-        let id: u64 = env.storage().instance().get(&Key::Next).unwrap_or(0);
+        let now = env.ledger().timestamp();
+        if refund_at <= now || refund_at > now + MAX_WAIT {
+            panic_with_error!(&env, Error::BadDeadline);
+        }
+        let id: u64 = env.storage().instance().get(&Key::Next).unwrap();
         env.storage().instance().set(&Key::Next, &(id + 1));
-        let deal = Deal { sender, recipient, token, amount, oracle, event, max_delay, released: false };
-        env.storage().persistent().set(&Key::Deal(id), &deal);
+        token::Client::new(&env, &token).transfer(&sender, &env.current_contract_address(), &amount);
+        save(
+            &env,
+            id,
+            &Deal { sender, recipient, token, amount, oracle, event, max_delay, refund_at, released: false },
+        );
         id
     }
 
-    /// Pays the recipient or refunds the sender, from the oracle's final outcome.
-    /// Returns the address that was paid.
+    /// Pays the recipient or refunds the sender. Anyone can call. Returns the address paid.
     pub fn release(env: Env, id: u64) -> Address {
-        let mut deal: Deal =
-            env.storage().persistent().get(&Key::Deal(id)).unwrap_or_else(|| panic_with_error!(&env, Error::Unknown));
+        let mut deal = load(&env, id);
         if deal.released {
             panic_with_error!(&env, Error::Released);
         }
-        let outcome = EventOracleClient::new(&env, &deal.oracle)
-            .outcome(&deal.event)
-            .unwrap_or_else(|| panic_with_error!(&env, Error::NotFinal));
-        let in_time = outcome.value != VOID && outcome.value <= deal.max_delay;
-        let to = if in_time { deal.recipient.clone() } else { deal.sender.clone() };
-        token::Client::new(&env, &deal.token).transfer(&env.current_contract_address(), &to, &deal.amount);
         deal.released = true;
-        env.storage().persistent().set(&Key::Deal(id), &deal);
-        to
+        save(&env, id, &deal);
+
+        let expired = env.ledger().timestamp() >= deal.refund_at;
+        // An oracle that fails to answer counts as one with no outcome yet.
+        let in_time = match EventOracleClient::new(&env, &deal.oracle).try_outcome(&deal.event) {
+            Ok(Ok(Some(outcome))) => outcome.value != VOID && outcome.value <= deal.max_delay,
+            _ if expired => false,
+            _ => panic_with_error!(&env, Error::NotFinal),
+        };
+        let token = token::Client::new(&env, &deal.token);
+        let me = env.current_contract_address();
+        if in_time {
+            if token.try_transfer(&me, &deal.recipient, &deal.amount).is_ok() {
+                return deal.recipient;
+            }
+            if !expired {
+                panic_with_error!(&env, Error::Unpayable);
+            }
+        }
+        token.transfer(&me, &deal.sender, &deal.amount);
+        deal.sender
     }
 
     pub fn deal(env: Env, id: u64) -> Deal {
-        env.storage().persistent().get(&Key::Deal(id)).unwrap_or_else(|| panic_with_error!(&env, Error::Unknown))
+        load(&env, id)
     }
+}
+
+fn load(env: &Env, id: u64) -> Deal {
+    env.storage().persistent().get(&Key::Deal(id)).unwrap_or_else(|| panic_with_error!(env, Error::Unknown))
+}
+
+fn save(env: &Env, id: u64, deal: &Deal) {
+    let key = Key::Deal(id);
+    env.storage().persistent().set(&key, deal);
+    env.storage().persistent().extend_ttl(&key, KEEP_LEDGERS / 2, KEEP_LEDGERS);
+    env.storage().instance().extend_ttl(KEEP_LEDGERS / 2, KEEP_LEDGERS);
 }
 
 mod test;

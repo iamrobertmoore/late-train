@@ -5,7 +5,7 @@
 import { CONTRACTS } from "../config";
 import { canReceiveUsdc, noteTx } from "../chain/escrow";
 import { eventBytes } from "../chain/ledger";
-import { DEFAULT_MINUTES, MAX_MINUTES, checkAmount, checkMinutes, checkRecipient, maxDelaySeconds, termsLine } from "../lib/escrow";
+import { DEFAULT_MINUTES, MAX_MINUTES, REFUND_AFTER, checkAmount, checkMinutes, checkRecipient, maxDelaySeconds, termsLine } from "../lib/escrow";
 import { hhmm, shortId, usd } from "../lib/format";
 import { nextListingHint, toRow, type Row } from "../lib/model";
 import * as wallet from "../wallet";
@@ -124,7 +124,7 @@ function syncForm(root: HTMLElement, rows: Row[], touched: Set<string>): void {
   const all = c.row && c.recipient.ok && c.amount.ok && c.minutes.ok;
   if (c.row && c.recipient.ok && c.amount.ok && c.minutes.ok) {
     const n = trainNames(c.row.train);
-    terms.textContent = termsLine({ recipient: c.recipient.value, amount: c.amount.value, due: hhmm(c.row.dueAt), to: n.to, maxDelay: c.minutes.value * 60 });
+    terms.textContent = termsLine({ recipient: c.recipient.value, amount: c.amount.value, due: hhmm(c.row.dueAt), to: n.to, maxDelay: c.minutes.value * 60, refundAt: c.row.dueAt + REFUND_AFTER });
   } else {
     terms.textContent = !c.row ? "Pick a train above." : !c.recipient.ok ? (form.recipient.trim() === "" ? "Paste who to pay." : "Check the address to pay.") : "Check the amount and the minutes.";
   }
@@ -144,7 +144,7 @@ function aside(): Html {
         <li><b>A table or a tour</b> that starts when the train gets in.</li>
         <li><b>A guide</b> meeting your group at the station.</li>
       </ul>
-      <p class="quiet">Late or cancelled, the money comes back to you, so a late train never costs you the booking. On time, the business is paid the minute you arrive, with nothing to chase. The oracle that settles the board decides, and anyone can release the deal once it has.</p>
+      <p class="quiet">Late or cancelled, the money comes back to you, so a late train never costs you the booking. On time, the business is paid the minute you arrive, with nothing to chase. The oracle that settles the board decides, and anyone can release the deal once it has. If it has no result six hours after the train was due, the money comes back to you.</p>
       <dl class="facts">
         <div><dt>Escrow contract</dt><dd>${contractLink(CONTRACTS.escrow)}</dd></div>
         <div><dt>Oracle contract</dt><dd>${contractLink(CONTRACTS.oracle)}</dd></div>
@@ -220,11 +220,11 @@ export function mountPay(main: HTMLElement, market?: number): View {
     try {
       out.textContent = "Checking the recipient can hold testnet USDC…";
       if ((await canReceiveUsdc(c.recipient.value)) === false) {
-        out.textContent = "That account has no testnet USDC trustline, so the escrow could never pay it. Ask them to add one, or pay a passkey account (C…).";
+        out.textContent = "That account has no testnet USDC trustline, so the escrow could not pay it. Ask them to add one, or pay a passkey account (C…).";
         return;
       }
       const r = await wallet.lock(
-        { recipient: c.recipient.value, amount: c.amount.value, event: eventBytes(m.event), maxDelay: maxDelaySeconds(c.minutes.value) },
+        { recipient: c.recipient.value, amount: c.amount.value, event: eventBytes(m.event), maxDelay: maxDelaySeconds(c.minutes.value), refundAt: BigInt(c.row.dueAt + REFUND_AFTER) },
         (text) => (out.textContent = text),
       );
       noteTx(r.id, "lock", r.hash);

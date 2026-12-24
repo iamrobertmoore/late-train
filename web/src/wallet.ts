@@ -110,6 +110,8 @@ export interface LockArgs {
   event: test.LockArgs["event"];
   /** Pay the recipient if the train arrives at most this many seconds after its timetable. */
   maxDelay: bigint;
+  /** When a deal with no outcome refunds the sender, unix seconds. */
+  refundAt: bigint;
 }
 
 /** Locks testnet USDC in the arrival escrow: one passkey prompt (the sponsor pays the fee), or the test account. */
@@ -130,6 +132,8 @@ const ESCROW_WORDS: Record<string, string> = {
   "2": "There is no such deal on the escrow contract.",
   "3": "The oracle has not written this train's arrival yet, so the escrow cannot release.",
   "4": "This deal has already been released.",
+  "5": "The refund time must be in the next 30 days.",
+  "6": "The recipient cannot receive testnet USDC yet. If that is not fixed by the refund time, the payer gets it back.",
 };
 
 /** An arrival escrow error in words. Balance errors come first: the USDC contract's own codes overlap the escrow's. */

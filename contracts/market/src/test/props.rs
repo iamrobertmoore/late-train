@@ -73,6 +73,10 @@ enum Op {
     Expire {
         market: usize,
     },
+    /// The admin stops new stakes early.
+    Close {
+        market: usize,
+    },
     Wait(u64),
 }
 
@@ -87,6 +91,7 @@ fn op() -> impl Strategy<Value = Op> {
         2 => (0usize..6, delay).prop_map(|(market, delay)| Op::Decide { market, delay }),
         2 => (0usize..6).prop_map(|market| Op::Settle { market }),
         1 => (0usize..6).prop_map(|market| Op::Expire { market }),
+        1 => (0usize..6).prop_map(|market| Op::Close { market }),
         2 => prop_oneof![1u64..900, 1u64..(2 * EXPIRE_AFTER)].prop_map(Op::Wait),
     ]
 }
@@ -182,7 +187,8 @@ impl Play {
             Op::Deposit { lp, amount } => {
                 let who = &self.lps[lp];
                 let (total, value) = (s.pool.total_shares(), s.pool.pool_value());
-                let expected = if total == 0 || value <= 0 { amount } else { amount * total / value };
+                let best = value + s.pool.reserved();
+                let expected = if total == 0 { amount } else { amount * total / best };
                 let before = self.balance(who);
                 match s.pool.try_deposit(who, &amount) {
                     Ok(Ok(shares)) => {
@@ -198,7 +204,9 @@ impl Play {
                         let unowned = if total == 0 { value } else { 0 };
                         self.unowned = false;
                         prop_assert!(worth <= amount + unowned);
-                        prop_assert!(worth >= amount - (value + amount) / (total + shares) - 1);
+                        // And the depositor loses only rounding if every open market goes the pool's way.
+                        let at_best = shares * (best + amount) / s.pool.total_shares();
+                        prop_assert!(at_best >= amount - (best + amount) / (total + shares) - 1);
                     }
                     other => {
                         prop_assert!(expected <= 0, "{:?}", other);
@@ -372,6 +380,21 @@ impl Play {
                     prop_assert_eq!(s.pool.reserved(), reserved - worst(&m));
                     prop_assert_eq!(s.pool.market(&id).status, MarketStatus::Void);
                 }
+            }
+            Op::Close { market } => {
+                let Some((id, _)) = self.markets.get(market).cloned() else { return Ok(()) };
+                let m = s.pool.market(&id);
+                let (reserved, value) = (s.pool.reserved(), s.pool.pool_value());
+                let r = s.pool.try_close(&id);
+                let after = s.pool.market(&id);
+                if m.status != MarketStatus::Open || self.now() >= m.closes_at {
+                    prop_assert_eq!(r, Err(Ok(Error::MarketClosed.into())));
+                    prop_assert_eq!(after, m);
+                } else {
+                    // Only the closing time moves, and only to now.
+                    prop_assert_eq!(after, Market { closes_at: self.now(), ..m });
+                }
+                prop_assert_eq!((s.pool.reserved(), s.pool.pool_value()), (reserved, value));
             }
             Op::Wait(dt) => at(s, self.now() + dt),
         }

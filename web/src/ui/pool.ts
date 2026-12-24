@@ -86,7 +86,7 @@ function lpForm(): Html {
     </div>
     <button class="btn" type="submit" name="act" value="deposit" ${ready ? "" : "disabled"}>Deposit</button>
     <button class="btn" type="submit" name="act" value="withdraw" ${ready ? "" : "disabled"}>Withdraw</button>
-    <p class="stake__note" data-lp-note role="status">${ready ? "Deposits buy shares at the pool's value. Withdrawals pay out at it; money open markets could owe stays in." : "Setting up your account…"}</p>
+    <p class="stake__note" data-lp-note role="status">${ready ? "Withdrawals pay out at the pool's value; money open markets could owe stays in. Deposits are priced as if the pool wins every open market, so nobody can buy into a result that is already known." : "Setting up your account…"}</p>
   </form>`;
 }
 

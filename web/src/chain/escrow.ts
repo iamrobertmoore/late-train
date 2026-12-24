@@ -2,10 +2,10 @@
  * The arrival escrow on testnet: read a deal, find the transactions that locked and released it,
  * and release a decided deal through the sponsor relay (release needs no signature, so anyone can).
  */
-import { eventBytes } from "./ledger";
+import { readEntries, storageKey, u64 } from "./ledger";
 import { Client as EscrowClient, type Deal } from "arrival-escrow-client";
 import { Address, Horizon, StrKey, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
-import { CONTRACTS, HORIZON_URL, TESTNET, USDC_ISSUER } from "../config";
+import { CONTRACTS, HORIZON_URL, TESTNET, USDC_ISSUER, escrowOf } from "../config";
 import type { DealRecord } from "../lib/escrow";
 
 export const escrow = new EscrowClient({ contractId: CONTRACTS.escrow, ...TESTNET });
@@ -14,7 +14,12 @@ function hex(b: Uint8Array): string {
   return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-export function toDealRecord(id: number, d: Deal): DealRecord {
+/** Where a deal is stored: on the escrow in use, or on the first one for the earliest deals. */
+export const dealKey = (id: number): xdr.LedgerKey => storageKey(escrowOf(id), "Deal", u64(id));
+
+/** A stored deal, from either escrow. The first one's deals have no refund time. */
+export function toDealRecord(id: number, val: xdr.ScVal): DealRecord {
+  const d = scValToNative(val) as Omit<Deal, "refund_at"> & { refund_at?: bigint };
   return {
     id,
     sender: d.sender,
@@ -24,26 +29,22 @@ export function toDealRecord(id: number, d: Deal): DealRecord {
     oracle: d.oracle,
     event: hex(d.event),
     maxDelay: Number(d.max_delay),
+    ...(d.refund_at === undefined ? {} : { refundAt: Number(d.refund_at) }),
     released: d.released,
   };
 }
 
-/** One deal, or undefined when the contract has no deal with that id. */
-export async function readDeal(id: number): Promise<{ record: DealRecord; event: Deal["event"] } | undefined> {
-  try {
-    const d = (await escrow.deal({ id: BigInt(id) })).result;
-    return { record: toDealRecord(id, d), event: d.event };
-  } catch (err) {
-    if (/Error\(Contract, #2\)/.test(String(err instanceof Error ? err.message : err))) return undefined;
-    throw err;
-  }
+/** One deal, or undefined when there is none with that id. */
+export async function readDeal(id: number): Promise<DealRecord | undefined> {
+  const [val] = await readEntries([dealKey(id)]);
+  return val && toDealRecord(id, val);
 }
 
 const horizon = new Horizon.Server(HORIZON_URL);
 
 /**
  * Whether `address` can receive testnet USDC. A contract always can; a classic account needs a USDC
- * trustline, or `release` could never pay it and the money would stay locked.
+ * trustline, or `release` cannot pay it and the deal ends in a refund.
  */
 export async function canReceiveUsdc(address: string): Promise<boolean | "unknown"> {
   if (StrKey.isValidContract(address)) return true;
@@ -63,6 +64,7 @@ export interface DealTxs {
 
 const server = new rpc.Server(TESTNET.rpcUrl);
 const WEEK_LEDGERS = 115_000;
+const ESCROWS: string[] = [CONTRACTS.escrow, CONTRACTS.escrowV1];
 const found = new Map<number, DealTxs>();
 const seenTx = new Set<string>();
 let cursor: string | undefined;
@@ -76,7 +78,7 @@ async function inspect(hash: string): Promise<{ fn: string; arg?: unknown; ret?:
   const op = ("innerTransaction" in env ? env.innerTransaction : env).operations[0] as { type: string; func?: xdr.HostFunction };
   if (op?.type !== "invokeHostFunction" || !op.func || op.func.switch().name !== "hostFunctionTypeInvokeContract") return undefined;
   const call = op.func.invokeContract();
-  if (Address.fromScAddress(call.contractAddress()).toString() !== CONTRACTS.escrow) return undefined;
+  if (!ESCROWS.includes(Address.fromScAddress(call.contractAddress()).toString())) return undefined;
   const first = call.args()[0];
   return {
     fn: call.functionName().toString(),
@@ -92,7 +94,7 @@ const addr = (a: string) => new Address(a).toScVal().toXDR("base64");
 /** USDC transfers into the escrow (a lock) and out of it (a release), from the USDC contract's events. */
 async function scan(): Promise<void> {
   const filters = [
-    { type: "contract" as const, contractIds: [CONTRACTS.usdc], topics: [[sym("transfer"), "*", addr(CONTRACTS.escrow), "*"], [sym("transfer"), addr(CONTRACTS.escrow), "*", "*"]] },
+    { type: "contract" as const, contractIds: [CONTRACTS.usdc], topics: ESCROWS.flatMap((e) => [[sym("transfer"), "*", addr(e), "*"], [sym("transfer"), addr(e), "*", "*"]]) },
   ];
   for (let i = 0; i < 40; i++) {
     let r: rpc.Api.GetEventsResponse;

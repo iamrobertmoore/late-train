@@ -275,7 +275,7 @@ function market(): Promise<MarketCalls> {
 }
 
 interface EscrowCalls {
-  lock(a: { sender: string; recipient: string; token: string; amount: bigint; oracle: string; event: unknown; max_delay: bigint }): Promise<Assembled<bigint>>;
+  lock(a: { sender: string; recipient: string; token: string; amount: bigint; oracle: string; event: unknown; max_delay: bigint; refund_at: bigint }): Promise<Assembled<bigint>>;
 }
 
 let escrowPromise: Promise<EscrowCalls> | undefined;
@@ -323,10 +323,10 @@ export async function withdraw(shares: bigint, onStep: OnStep): Promise<{ amount
 }
 
 /** Locks testnet USDC in the arrival escrow for one train, with one passkey prompt. Returns the deal id. */
-export async function lock(a: { recipient: string; amount: bigint; event: unknown; maxDelay: bigint }, onStep: OnStep): Promise<{ id: number; hash: string }> {
+export async function lock(a: { recipient: string; amount: bigint; event: unknown; maxDelay: bigint; refundAt: bigint }, onStep: OnStep): Promise<{ id: number; hash: string }> {
   const { result, hash } = await signed(
     "Paid into escrow",
-    (e: EscrowCalls, who) => e.lock({ sender: who, recipient: a.recipient, token: CONTRACTS.usdc, amount: a.amount, oracle: CONTRACTS.oracle, event: a.event, max_delay: a.maxDelay }),
+    (e: EscrowCalls, who) => e.lock({ sender: who, recipient: a.recipient, token: CONTRACTS.usdc, amount: a.amount, oracle: CONTRACTS.oracle, event: a.event, max_delay: a.maxDelay, refund_at: a.refundAt }),
     onStep,
     escrow,
   );

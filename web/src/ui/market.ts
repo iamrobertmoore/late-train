@@ -1,7 +1,7 @@
 /** One market: the stake panel, the oracle's reads and decision, and links to every transaction. */
 import { CONTRACTS, REPORTERS } from "../config";
 import { dayLabel, delay, hhmm, hhmmss, parseUsdc, payout, priceExact, shortId, usd, usdcExact } from "../lib/format";
-import { didNotRun, toRow, type MarketRecord, type OracleRecord, type Row, type Side } from "../lib/model";
+import { closedEarly, didNotRun, toRow, type MarketRecord, type OracleRecord, type Row, type Side } from "../lib/model";
 import { oraclePanel, type OracleConfig } from "../lib/oracle";
 import * as wallet from "../wallet";
 import { act } from "./accountbar";
@@ -120,7 +120,8 @@ function closedBlock(r: Row): Html {
   if (r.refusals > 0) {
     return html`<div class="result result--closed"><b>Held: reads refused</b><p>The oracle turned down a read that was stale or did not match the other reporter's. They keep reading. If the two never agree, every stake is refunded.</p></div>`;
   }
-  return html`<div class="result result--closed"><b>Stakes are closed</b><p>The market settles once the oracle writes the arrival. ${r.expected.text === "Reading feed" ? "The reporters are reading the feed now." : ""}</p></div>`;
+  const early = closedEarly(r) ? `They closed early, at ${hhmm(r.closesAt)}, because the live feed no longer matched the price: the train was forecast late, cancelled or already in. Stakes placed before that keep their price. ` : "";
+  return html`<div class="result result--closed"><b>Stakes are closed</b><p>${early}The market settles once the oracle writes the arrival. ${r.expected.text === "Reading feed" ? "The reporters are reading the feed now." : ""}</p></div>`;
 }
 
 export function positionsTable(m: MarketRecord, index: TxIndex, none = "No one has backed this train yet."): Html {

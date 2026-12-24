@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { boardRows,
+  closedEarly,
   splitOpen, dueAt, expectedText, nextListingHint, paidOut, poolResult, resultText, toRow, VOID, type MarketRecord, type OracleRecord } from "./model";
 import { parseTrain } from "./label";
 
@@ -81,6 +82,15 @@ describe("due times", () => {
   it("take the closing date when there is no service date, across midnight too", () => {
     expect(dueAt(parseTrain("15:57 VIC-BTN"), at(15, 50))).toEqual({ at: at(15, 57), known: true });
     expect(dueAt(parseTrain("00:05 VIC-BTN"), at(23, 58))).toEqual({ at: at(23, 58) + 7 * 60, known: true });
+  });
+  it("survive an early close, before midnight as well", () => {
+    expect(dueAt(parseTrain("15:57 VIC-BTN"), at(15, 18))).toEqual({ at: at(15, 57), known: true });
+    expect(dueAt(parseTrain("00:05 VIC-BTN"), at(23, 26))).toEqual({ at: at(23, 26) + 39 * 60, known: true });
+  });
+  it("say whether stakes closed early or at the usual two minutes before", () => {
+    expect(closedEarly({ dueKnown: true, dueAt: 10_000, closesAt: 9_880 })).toBe(false);
+    expect(closedEarly({ dueKnown: true, dueAt: 10_000, closesAt: 9_000 })).toBe(true);
+    expect(closedEarly({ dueKnown: false, dueAt: 10_000, closesAt: 9_000 })).toBe(false);
   });
   it("fall back to the closing time when the label has none", () => {
     expect(dueAt(parseTrain("1W80 GX VIC-BTN"), at(15, 50))).toEqual({ at: at(15, 50), known: false });

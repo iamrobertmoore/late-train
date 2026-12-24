@@ -48,6 +48,8 @@ fn setup_in(env: Env, params: Params) -> S {
         (admin.clone(), vec![&env, a.clone(), b.clone()], Config { max_age: 120, tolerance: 60 }),
     );
     let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
+    // As with Circle's USDC, the issuer can freeze an account.
+    sac.issuer().set_flag(soroban_sdk::testutils::IssuerFlags::RevocableFlag);
     let pool_id = env.register(MarketPool, (admin.clone(), sac.address(), oracle_id.clone(), params));
     let lp = Address::generate(&env);
     let mint = token::StellarAssetClient::new(&env, &sac.address());
@@ -477,4 +479,153 @@ fn a_deposit_into_a_pool_worth_nothing_is_refused() {
 #[should_panic(expected = "Error(Contract, #1)")]
 fn a_market_cannot_risk_more_than_half_the_pool() {
     setup_with(Params { cap_bps: BPS / 2 + 1, ..params() });
+}
+
+#[test]
+fn closing_early_stops_new_stakes_and_keeps_placed_ones() {
+    let s = setup();
+    s.pool.deposit(&s.lp, &(1_000 * USDC));
+    let (m, ev) = listed(&s, "close-early");
+    let alice = user(&s, 10);
+    let pays = s.pool.back(&alice, &m, &Side::Late, &USDC);
+    let reserved = s.pool.reserved();
+
+    at(&s, T0 + 60);
+    s.pool.close(&m);
+    assert_eq!(s.pool.market(&m).closes_at, T0 + 60);
+    assert_eq!(s.pool.reserved(), reserved);
+    let bob = user(&s, 10);
+    assert_eq!(s.pool.try_back(&bob, &m, &Side::Late, &USDC), Err(Ok(Error::MarketClosed.into())));
+
+    at(&s, T0 + 900);
+    decide(&s, &ev, 400);
+    assert_eq!(s.pool.settle(&m), MarketStatus::SettledLate);
+    assert_eq!(s.usdc.balance(&alice), 9 * USDC + pays);
+    assert_eq!(s.pool.reserved(), 0);
+}
+
+#[test]
+fn a_market_closes_once_and_never_reopens() {
+    let s = setup();
+    s.pool.deposit(&s.lp, &(1_000 * USDC));
+    let closed = Err(Ok(Error::MarketClosed.into()));
+    let (m, _) = listed(&s, "close-once");
+    at(&s, T0 + 60);
+    s.pool.close(&m);
+    // A second close would move the closing time, and with it the refund deadline.
+    assert_eq!(s.pool.try_close(&m), closed);
+    at(&s, T0 + 90);
+    assert_eq!(s.pool.try_close(&m), closed);
+    assert_eq!(s.pool.market(&m).closes_at, T0 + 60);
+
+    // One that closed at its own time cannot be closed again, to the second.
+    let (on_time, _) = listed(&s, "close-own-time");
+    at(&s, T0 + 600);
+    assert_eq!(s.pool.try_close(&on_time), closed);
+
+    // Nor can one that has ended: this one is refunded, and its closing time stays put.
+    at(&s, T0 + 60 + EXPIRE_AFTER);
+    assert_eq!(s.pool.expire(&m), MarketStatus::Void);
+    assert_eq!(s.pool.try_close(&m), closed);
+}
+
+#[test]
+fn a_settled_market_cannot_be_closed_even_before_its_closing_time() {
+    let s = setup();
+    s.pool.deposit(&s.lp, &(1_000 * USDC));
+    let (m, ev) = listed(&s, "close-settled");
+    at(&s, T0 + 30);
+    decide(&s, &ev, 0);
+    s.pool.settle(&m);
+    assert_eq!(s.pool.try_close(&m), Err(Ok(Error::MarketClosed.into())));
+    assert_eq!(s.pool.market(&m).closes_at, T0 + 600);
+}
+
+/// Freezes an account the way the USDC issuer can. A removed trustline fails the same way.
+fn freeze(s: &S, who: &Address, frozen: bool) {
+    s.mint.set_authorized(who, &!frozen);
+}
+
+#[test]
+fn a_winner_that_cannot_be_paid_holds_nobody_up_and_claims_later() {
+    let s = setup();
+    s.pool.deposit(&s.lp, &(1_000 * USDC));
+    let (m, ev) = listed(&s, "unpayable");
+    let (good, bad) = (user(&s, 10), user(&s, 10));
+    let good_pays = s.pool.back(&good, &m, &Side::Late, &(5 * USDC));
+    let bad_pays = s.pool.back(&bad, &m, &Side::Late, &USDC);
+    freeze(&s, &bad, true);
+    at(&s, T0 + 700);
+    decide(&s, &ev, 900);
+
+    assert_eq!(s.pool.settle(&m), MarketStatus::SettledLate);
+    assert_eq!(s.usdc.balance(&good), 5 * USDC + good_pays);
+    assert_eq!((s.usdc.balance(&bad), s.pool.owed(&bad)), (9 * USDC, bad_pays));
+    // The debt is not the pool's money: providers cannot withdraw it.
+    assert_eq!(s.pool.reserved(), 0);
+    assert_eq!(s.pool.pool_value(), s.usdc.balance(&s.pool.address) - bad_pays);
+    s.pool.withdraw(&s.lp, &(1_000 * USDC));
+    assert_eq!(s.usdc.balance(&s.pool.address), bad_pays);
+
+    // Still frozen: the claim fails and the debt stays.
+    assert!(s.pool.try_claim(&bad).is_err());
+    assert_eq!(s.pool.owed(&bad), bad_pays);
+    freeze(&s, &bad, false);
+    s.env.mock_auths(&[]);
+    assert_eq!(s.pool.claim(&bad), bad_pays);
+    assert_eq!((s.usdc.balance(&bad), s.pool.owed(&bad)), (9 * USDC + bad_pays, 0));
+    assert_eq!((s.usdc.balance(&s.pool.address), s.pool.pool_value()), (0, 0));
+    assert_eq!(s.pool.try_claim(&bad), Err(Ok(Error::NothingOwed.into())));
+}
+
+#[test]
+fn debts_from_refunds_and_payouts_add_up_per_account() {
+    let s = setup();
+    s.pool.deposit(&s.lp, &(1_000 * USDC));
+    let (m1, ev1) = listed(&s, "debt-void");
+    let (m2, _) = listed(&s, "debt-expired");
+    let (x, y) = (user(&s, 10), user(&s, 10));
+    s.pool.back(&x, &m1, &Side::Late, &(2 * USDC));
+    s.pool.back(&x, &m2, &Side::OnTime, &(3 * USDC));
+    s.pool.back(&y, &m2, &Side::Late, &USDC);
+    freeze(&s, &x, true);
+    freeze(&s, &y, true);
+    at(&s, T0 + 700);
+    decide(&s, &ev1, VOID);
+    assert_eq!(s.pool.settle(&m1), MarketStatus::Void);
+    assert_eq!(s.pool.owed(&x), 2 * USDC);
+    at(&s, T0 + 600 + EXPIRE_AFTER);
+    assert_eq!(s.pool.expire(&m2), MarketStatus::Void);
+    assert_eq!((s.pool.owed(&x), s.pool.owed(&y)), (5 * USDC, USDC));
+    assert_eq!(s.pool.pool_value(), 1_000 * USDC);
+    // One claim leaves the other account's debt alone.
+    freeze(&s, &x, false);
+    assert_eq!(s.pool.claim(&x), 5 * USDC);
+    assert_eq!((s.pool.owed(&y), s.pool.pool_value()), (USDC, 1_000 * USDC));
+}
+
+#[test]
+fn a_late_deposit_takes_no_part_of_a_result_already_known() {
+    let s = setup();
+    let first = s.pool.deposit(&s.lp, &(10 * USDC));
+    let mut open = std::vec::Vec::new();
+    for n in 0..5 {
+        let (m, ev) = listed(&s, &std::format!("known-{n}"));
+        s.pool.back(&user(&s, 10), &m, &Side::OnTime, &(6 * USDC / 10));
+        open.push((m, ev));
+    }
+    at(&s, T0 + 700);
+    // Every train was late, the oracle has said so, and nobody has called `settle` yet.
+    for (_, ev) in &open {
+        decide(&s, ev, 900);
+    }
+    let latecomer = user(&s, 100);
+    let shares = s.pool.deposit(&latecomer, &(100 * USDC));
+    for (m, _) in &open {
+        s.pool.settle(m);
+    }
+    let out = s.pool.withdraw(&latecomer, &shares);
+    assert!((100 * USDC - 2..=100 * USDC).contains(&out), "took {out}");
+    // The five stakes belong to the provider who was there for them.
+    assert!(s.pool.withdraw(&s.lp, &first) >= 13 * USDC);
 }

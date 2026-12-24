@@ -2,13 +2,16 @@ import { BackedUpSource, MarketplaceSource, RelaySource, openTrust, trustEnv, ty
 import { ContractError, nativeOf, short, sleep, type Chain, type Decision } from './chain.ts';
 import { OPEN_DEFAULTS, STATIONS } from './config.ts';
 import { log } from './log.ts';
-import { describeRead, fmtUsdc, fmtValue, labelOf, pickTrains, repeatsRefused, routeOf, shouldReport, valueOf, type OwnRead } from './pick.ts';
+import { describeRead, fmtUsdc, fmtValue, labelOf, pickTrains, repeatsRefused, routeOf, shouldReport, valueOf, whyClose, type OwnRead } from './pick.ts';
 import { fmtPrice, loadPunctuality, operatorFor, pricesBps, seedPlan, type PunctualityTable, type RouteStats, type SeedPlan } from './prior.ts';
 import { keypair } from './secrets.ts';
 import { aggregateStats, type Stats, type StatsEvent } from './stats.ts';
 import { eventIdOf, openRecords, parseSubject, saveState, subjectFor, type MarketRecord, type Reporter, type State } from './state.ts';
 
 type Tagged = { tag: string };
+
+/** The parts of a pay-on-arrival deal the keeper reads. */
+type Deal = { oracle: string; token: string; event: Buffer; released: boolean; amount: bigint; recipient: string; sender: string; refund_at: bigint };
 
 export interface ChainReader {
   marketCount(): Promise<number>;
@@ -18,6 +21,9 @@ export interface ChainReader {
 
 /** Matches the market contract's `EXPIRE_AFTER`: a market with no outcome this long after closing is refunded. */
 export const EXPIRE_AFTER_S = 6 * 60 * 60;
+
+/** A market this close to closing on its own is left to do so. */
+const CLOSE_LEAD_S = 30;
 
 /** The price limit for opening trains: the env value when it is a positive number, else the default. */
 export function maxOpenXlm(env: string | undefined): number {
@@ -463,6 +469,39 @@ export class Keeper {
     this.save();
   }
 
+  // ----- close early -----
+
+  /**
+   * Stops new stakes on a train once its live forecast no longer matches the price it was listed at.
+   * Stakes already placed keep their price and settle as usual.
+   */
+  async closeEarly() {
+    const taking = Object.values(this.state.markets).filter((m) => m.status === 'open' && !m.tx.close && Date.now() / 1000 < m.closesAt - CLOSE_LEAD_S);
+    const admin = keypair('admin');
+    const feed = this.source('a');
+    const looks = await Promise.all(taking.map(async (rec) => {
+      try {
+        return { rec, why: whyClose(await feed.arrival(rec.rid, { destCrs: rec.destCrs, sta: rec.sta, fromCrs: rec.fromCrs, trainid: rec.trainid }), rec.sta) };
+      } catch (e) {
+        log(`close: market ${rec.market} forecast unread: ${short(e)}`);
+        return { rec, why: null };
+      }
+    }));
+    for (const { rec, why } of looks) {
+      if (!why) continue;
+      try {
+        const res = await this.chain.writeMarket(`close market ${rec.market}`, admin, (c) => c.close({ market: BigInt(rec.market) }));
+        const m = await this.chain.readMarket(`market ${rec.market}`, (c) => c.market({ market: BigInt(rec.market) }));
+        rec.tx.close = res.hash;
+        rec.closesAt = Number(m.closes_at);
+        this.save();
+        log(`close: market ${rec.market} "${rec.label}" ${why}; no new stakes, tx ${res.hash}`);
+      } catch (e) {
+        log(`close: market ${rec.market} failed: ${short(e)}`);
+      }
+    }
+  }
+
   // ----- report -----
 
   private async oracleMaxAge(): Promise<number> {
@@ -560,41 +599,55 @@ export class Keeper {
 
   // ----- pay on arrival -----
 
-  /** Releases every pay-on-arrival deal on our oracle whose outcome is final. Anyone may release; the keeper does it so no one has to. */
+  /** Deals not known to be released, by id. A deal's terms never change, so each is read from chain once. */
+  private readonly deals = new Map<number, Deal>();
+  private nextDeal?: number;
+
+  /**
+   * Releases every pay-on-arrival deal in testnet USDC on our oracle whose outcome is final, or whose refund
+   * time has come without one. Anyone may release; the keeper does it so no one has to. Deals in another
+   * token or on another oracle are left to the people who made them.
+   */
   async release() {
     if (!this.chain.dep.arrivalEscrow) return;
-    const admin = keypair('admin');
-    for (let id = this.state.escrowFrom ?? 0; ; id++) {
-      let deal: { oracle: string; event: Buffer; released: boolean; amount: bigint; recipient: string; sender: string };
+    this.nextDeal ??= this.state.escrowFrom ?? 0;
+    for (;; this.nextDeal++) {
+      const id: number = this.nextDeal;
       try {
-        deal = await this.chain.readEscrow(`deal ${id}`, (c) => c.deal({ id: BigInt(id) }));
+        const d = await this.chain.readEscrow(`deal ${id}`, (c) => c.deal({ id: BigInt(id) }));
+        if (!d.released && d.oracle === this.chain.dep.eventOracle && d.token === this.chain.dep.usdc) this.deals.set(id, d);
       } catch (e) {
-        if (e instanceof ContractError && e.code === 2) break; // no such deal yet
-        log(`release: deal ${id} unreadable: ${short(e)}`);
-        break;
+        if (!(e instanceof ContractError && e.code === 2)) log(`release: deal ${id} unreadable: ${short(e)}`);
+        break; // code 2: no such deal yet
       }
-      const head = id === (this.state.escrowFrom ?? 0);
-      if (deal.released) {
-        if (head) {
-          this.state.escrowFrom = id + 1;
-          this.save();
-        }
-        continue;
-      }
-      if (deal.oracle !== this.chain.dep.eventOracle) continue;
-      const out = await this.chain.readOracle('outcome', (o) => o.outcome({ event: deal.event }));
-      if (!out) continue;
+    }
+
+    const admin = keypair('admin');
+    // Many deals can wait on one train: ask the oracle once per event.
+    const outcomes = new Map<string, { value: bigint } | undefined>();
+    for (const [id, d] of [...this.deals]) {
       try {
-        const res = await this.chain.writeEscrow(`release deal ${id}`, admin, (c) => c.release({ id: BigInt(id) }));
-        const to = String(res.result);
-        log(`release: deal ${id} outcome ${fmtValue(BigInt(out.value))} paid ${fmtUsdc(deal.amount)} USDC to ${to === deal.recipient ? 'the recipient' : 'the sender (refund)'} ${to.slice(0, 8)}, tx ${res.hash}`);
-        if (head) {
-          this.state.escrowFrom = id + 1;
-          this.save();
+        const key = Buffer.from(d.event).toString('hex');
+        if (!outcomes.has(key)) outcomes.set(key, (await this.chain.readOracle('outcome', (o) => o.outcome({ event: d.event }))) ?? undefined);
+        const out = outcomes.get(key);
+        if (!out && Date.now() / 1000 < Number(d.refund_at)) continue;
+        if ((await this.chain.readEscrow(`deal ${id}`, (c) => c.deal({ id: BigInt(id) }))).released) {
+          this.deals.delete(id);
+          continue;
         }
+        const res = await this.chain.writeEscrow(`release deal ${id}`, admin, (c) => c.release({ id: BigInt(id) }));
+        this.deals.delete(id);
+        const to = String(res.result);
+        log(`release: deal ${id} ${out ? `outcome ${fmtValue(BigInt(out.value))}` : 'had no outcome by its refund time'}, paid ${fmtUsdc(d.amount)} USDC to ${to === d.recipient ? 'the recipient' : 'the sender (refund)'} ${to.slice(0, 8)}, tx ${res.hash}`);
       } catch (e) {
         log(`release: deal ${id} failed: ${short(e)}`);
       }
+    }
+    // A restart reads again from the oldest deal still waiting.
+    const from = Math.min(this.nextDeal, ...this.deals.keys());
+    if (from !== this.state.escrowFrom) {
+      this.state.escrowFrom = from;
+      this.save();
     }
   }
 
@@ -619,6 +672,7 @@ export class Keeper {
 
   async tick(max = OPEN_DEFAULTS.max) {
     for (const [name, step] of [
+      ['close', () => this.closeEarly()],
       ['open', () => this.open(max)],
       ['report a', () => this.report('a')],
       ['report b', () => this.report('b')],

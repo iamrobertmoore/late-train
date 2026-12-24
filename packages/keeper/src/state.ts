@@ -34,7 +34,7 @@ export interface MarketRecord {
   /** open: waiting for reads; decided: oracle final; settled/void: market paid out or refunded. */
   status: 'open' | 'decided' | 'settled-late' | 'settled-on-time' | 'void';
   outcome?: string;
-  tx: { open?: string; list?: string; reports: ReportTx[]; settle?: string; backs?: { hash: string; who: string; side: string; stake: string }[] };
+  tx: { open?: string; list?: string; close?: string; reports: ReportTx[]; settle?: string; backs?: { hash: string; who: string; side: string; stake: string }[] };
   notes?: string[];
 }
 

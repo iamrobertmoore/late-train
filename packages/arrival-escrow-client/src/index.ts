@@ -39,6 +39,8 @@ export const networks = {
 } as const
 
 
+
+
 export interface Deal {
   amount: i128;
   event: Buffer;
@@ -48,6 +50,10 @@ export interface Deal {
 max_delay: i128;
   oracle: string;
   recipient: string;
+  /**
+ * From this time a deal that still cannot pay the recipient refunds the sender.
+ */
+refund_at: u64;
   released: boolean;
   sender: string;
   token: string;
@@ -56,8 +62,19 @@ max_delay: i128;
 export const Errors = {
   1: {message:"BadAmount"},
   2: {message:"Unknown"},
+  /**
+   * No final outcome yet, and `refund_at` has not come.
+   */
   3: {message:"NotFinal"},
-  4: {message:"Released"}
+  4: {message:"Released"},
+  /**
+   * `refund_at` must be in the future and at most `MAX_WAIT` away.
+   */
+  5: {message:"BadDeadline"},
+  /**
+   * The recipient cannot receive the token yet. After `refund_at` the sender gets it back.
+   */
+  6: {message:"Unpayable"}
 }
 
 export interface Client {
@@ -68,20 +85,22 @@ export interface Client {
 
   /**
    * Construct and simulate a lock transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
-   * Locks `amount` from `sender` until `event` is decided. Returns the deal id.
+   * Locks `amount` from `sender` until `event` is decided or `refund_at` passes.
+   * Returns the deal id.
    */
-  lock: ({sender, recipient, token, amount, oracle, event, max_delay}: {sender: string, recipient: string, token: string, amount: i128, oracle: string, event: Buffer, max_delay: i128}, options?: MethodOptions) => Promise<AssembledTransaction<u64>>
+  lock: ({sender, recipient, token, amount, oracle, event, max_delay, refund_at}: {sender: string, recipient: string, token: string, amount: i128, oracle: string, event: Buffer, max_delay: i128, refund_at: u64}, options?: MethodOptions) => Promise<AssembledTransaction<u64>>
 
   /**
    * Construct and simulate a release transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
-   * Pays the recipient or refunds the sender, from the oracle's final outcome.
-   * Returns the address that was paid.
+   * Pays the recipient or refunds the sender. Anyone can call. Returns the address paid.
    */
   release: ({id}: {id: u64}, options?: MethodOptions) => Promise<AssembledTransaction<string>>
 
 }
 export class Client extends ContractClient {
   static async deploy<T = Client>(
+        /** Constructor/Initialization Args for the contract's `__constructor` method */
+        {first_id}: {first_id: u64},
     /** Options for initializing a Client as well as for calling a method, with extras specific to deploying. */
     options: MethodOptions &
       Omit<ContractClientOptions, "contractId"> & {
@@ -93,15 +112,16 @@ export class Client extends ContractClient {
         format?: "hex" | "base64";
       }
   ): Promise<AssembledTransaction<T>> {
-    return ContractClient.deploy(null, options)
+    return ContractClient.deploy({first_id}, options)
   }
   constructor(public readonly options: ContractClientOptions) {
     super(
-      new ContractSpec([ "AAAAAQAAAAAAAAAAAAAABERlYWwAAAAIAAAAAAAAAAZhbW91bnQAAAAAAAsAAAAAAAAABWV2ZW50AAAAAAAD7gAAACAAAAA8UGF5IHRoZSByZWNpcGllbnQgaWYgdGhlIGRlbGF5IGlzIGF0IG1vc3QgdGhpcyBtYW55IHNlY29uZHMuAAAACW1heF9kZWxheQAAAAAAAAsAAAAAAAAABm9yYWNsZQAAAAAAEwAAAAAAAAAJcmVjaXBpZW50AAAAAAAAEwAAAAAAAAAIcmVsZWFzZWQAAAABAAAAAAAAAAZzZW5kZXIAAAAAABMAAAAAAAAABXRva2VuAAAAAAAAEw==",
-        "AAAABAAAAAAAAAAAAAAABUVycm9yAAAAAAAABAAAAAAAAAAJQmFkQW1vdW50AAAAAAAAAQAAAAAAAAAHVW5rbm93bgAAAAACAAAAAAAAAAhOb3RGaW5hbAAAAAMAAAAAAAAACFJlbGVhc2VkAAAABA==",
+      new ContractSpec([ "AAAAAQAAAAAAAAAAAAAABERlYWwAAAAJAAAAAAAAAAZhbW91bnQAAAAAAAsAAAAAAAAABWV2ZW50AAAAAAAD7gAAACAAAAA8UGF5IHRoZSByZWNpcGllbnQgaWYgdGhlIGRlbGF5IGlzIGF0IG1vc3QgdGhpcyBtYW55IHNlY29uZHMuAAAACW1heF9kZWxheQAAAAAAAAsAAAAAAAAABm9yYWNsZQAAAAAAEwAAAAAAAAAJcmVjaXBpZW50AAAAAAAAEwAAAE1Gcm9tIHRoaXMgdGltZSBhIGRlYWwgdGhhdCBzdGlsbCBjYW5ub3QgcGF5IHRoZSByZWNpcGllbnQgcmVmdW5kcyB0aGUgc2VuZGVyLgAAAAAAAAlyZWZ1bmRfYXQAAAAAAAAGAAAAAAAAAAhyZWxlYXNlZAAAAAEAAAAAAAAABnNlbmRlcgAAAAAAEwAAAAAAAAAFdG9rZW4AAAAAAAAT",
+        "AAAABAAAAAAAAAAAAAAABUVycm9yAAAAAAAABgAAAAAAAAAJQmFkQW1vdW50AAAAAAAAAQAAAAAAAAAHVW5rbm93bgAAAAACAAAAM05vIGZpbmFsIG91dGNvbWUgeWV0LCBhbmQgYHJlZnVuZF9hdGAgaGFzIG5vdCBjb21lLgAAAAAITm90RmluYWwAAAADAAAAAAAAAAhSZWxlYXNlZAAAAAQAAAA+YHJlZnVuZF9hdGAgbXVzdCBiZSBpbiB0aGUgZnV0dXJlIGFuZCBhdCBtb3N0IGBNQVhfV0FJVGAgYXdheS4AAAAAAAtCYWREZWFkbGluZQAAAAAFAAAAVlRoZSByZWNpcGllbnQgY2Fubm90IHJlY2VpdmUgdGhlIHRva2VuIHlldC4gQWZ0ZXIgYHJlZnVuZF9hdGAgdGhlIHNlbmRlciBnZXRzIGl0IGJhY2suAAAAAAAJVW5wYXlhYmxlAAAAAAAABg==",
         "AAAAAAAAAAAAAAAEZGVhbAAAAAEAAAAAAAAAAmlkAAAAAAAGAAAAAQAAB9AAAAAERGVhbA==",
-        "AAAAAAAAAEtMb2NrcyBgYW1vdW50YCBmcm9tIGBzZW5kZXJgIHVudGlsIGBldmVudGAgaXMgZGVjaWRlZC4gUmV0dXJucyB0aGUgZGVhbCBpZC4AAAAABGxvY2sAAAAHAAAAAAAAAAZzZW5kZXIAAAAAABMAAAAAAAAACXJlY2lwaWVudAAAAAAAABMAAAAAAAAABXRva2VuAAAAAAAAEwAAAAAAAAAGYW1vdW50AAAAAAALAAAAAAAAAAZvcmFjbGUAAAAAABMAAAAAAAAABWV2ZW50AAAAAAAD7gAAACAAAAAAAAAACW1heF9kZWxheQAAAAAAAAsAAAABAAAABg==",
-        "AAAAAAAAAG1QYXlzIHRoZSByZWNpcGllbnQgb3IgcmVmdW5kcyB0aGUgc2VuZGVyLCBmcm9tIHRoZSBvcmFjbGUncyBmaW5hbCBvdXRjb21lLgpSZXR1cm5zIHRoZSBhZGRyZXNzIHRoYXQgd2FzIHBhaWQuAAAAAAAAB3JlbGVhc2UAAAAAAQAAAAAAAAACaWQAAAAAAAYAAAABAAAAEw==" ]),
+        "AAAAAAAAAGFMb2NrcyBgYW1vdW50YCBmcm9tIGBzZW5kZXJgIHVudGlsIGBldmVudGAgaXMgZGVjaWRlZCBvciBgcmVmdW5kX2F0YCBwYXNzZXMuClJldHVybnMgdGhlIGRlYWwgaWQuAAAAAAAABGxvY2sAAAAIAAAAAAAAAAZzZW5kZXIAAAAAABMAAAAAAAAACXJlY2lwaWVudAAAAAAAABMAAAAAAAAABXRva2VuAAAAAAAAEwAAAAAAAAAGYW1vdW50AAAAAAALAAAAAAAAAAZvcmFjbGUAAAAAABMAAAAAAAAABWV2ZW50AAAAAAAD7gAAACAAAAAAAAAACW1heF9kZWxheQAAAAAAAAsAAAAAAAAACXJlZnVuZF9hdAAAAAAAAAYAAAABAAAABg==",
+        "AAAAAAAAAFRQYXlzIHRoZSByZWNpcGllbnQgb3IgcmVmdW5kcyB0aGUgc2VuZGVyLiBBbnlvbmUgY2FuIGNhbGwuIFJldHVybnMgdGhlIGFkZHJlc3MgcGFpZC4AAAAHcmVsZWFzZQAAAAABAAAAAAAAAAJpZAAAAAAABgAAAAEAAAAT",
+        "AAAAAAAAAHNgZmlyc3RfaWRgIGlzIHRoZSBpZCBvZiB0aGUgZmlyc3QgZGVhbCwgc28gdGhhdCBhIG5ldyBkZXBsb3ltZW50IGNhbiBjYXJyeSBvbiBmcm9tIHRoZQpudW1iZXJzIGFuIGVhcmxpZXIgb25lIHVzZWQuAAAAAA1fX2NvbnN0cnVjdG9yAAAAAAAAAQAAAAAAAAAIZmlyc3RfaWQAAAAGAAAAAA==" ]),
       options
     )
   }

@@ -55,6 +55,7 @@ pub enum Error {
     NotExpired = 12,
     /// The pool is worth nothing while shares are outstanding: a deposit would be diluted.
     PoolEmpty = 13,
+    NothingOwed = 14,
 }
 
 #[contracttype]
@@ -140,6 +141,9 @@ enum Key {
     Market(u64),
     Route(String),
     Shares(Address),
+    /// What a winner is owed after a payment to it failed, and the sum of those.
+    Owed(Address),
+    TotalOwed,
 }
 
 #[contractevent]
@@ -162,12 +166,34 @@ pub struct Backed {
 }
 
 #[contractevent]
+pub struct Closed {
+    #[topic]
+    pub market: u64,
+    pub closes_at: u64,
+}
+
+#[contractevent]
 pub struct Settled {
     #[topic]
     pub market: u64,
     pub outcome: i128,
     pub status: MarketStatus,
     pub pool_result: i128,
+}
+
+/// A payment that failed (no trustline, or the issuer froze the account). It waits for `claim`.
+#[contractevent]
+pub struct Unpaid {
+    #[topic]
+    pub who: Address,
+    pub amount: i128,
+}
+
+#[contractevent]
+pub struct Claimed {
+    #[topic]
+    pub who: Address,
+    pub amount: i128,
 }
 
 #[contractevent]
@@ -197,7 +223,9 @@ impl MarketPool {
 
     // ----- liquidity -----
 
-    /// Adds `amount` to the pool for shares at the pool's current value.
+    /// Adds `amount` to the pool for shares. A deposit is priced as if every open market goes the
+    /// pool's way, and a withdrawal as if none does: otherwise a deposit made after a result is
+    /// known, and before it settles, would take part of a gain the other providers earned.
     pub fn deposit(env: Env, from: Address, amount: i128) -> i128 {
         from.require_auth();
         if amount <= 0 {
@@ -208,7 +236,7 @@ impl MarketPool {
         if total > 0 && value <= 0 {
             panic_with_error!(&env, Error::PoolEmpty);
         }
-        let shares = if total == 0 { amount } else { amount * total / value };
+        let shares = if total == 0 { amount } else { amount * total / (value + reserved(&env)) };
         if shares <= 0 {
             panic_with_error!(&env, Error::TooSmall);
         }
@@ -327,7 +355,23 @@ impl MarketPool {
         payout
     }
 
+    /// Stops new stakes on `market` from now. Admin only: the keeper calls it when the train's
+    /// live forecast moves, because the price was fixed at listing from the route's history.
+    /// Stakes already placed keep their price and settle as before.
+    pub fn close(env: Env, market: u64) {
+        admin(&env).require_auth();
+        let mut m = load_market(&env, market);
+        let now = env.ledger().timestamp();
+        if m.status != MarketStatus::Open || now >= m.closes_at {
+            panic_with_error!(&env, Error::MarketClosed);
+        }
+        m.closes_at = now;
+        save_market(&env, market, &m);
+        Closed { market, closes_at: now }.publish(&env);
+    }
+
     /// Settles `market` from the oracle's final outcome and pays winners. Anyone can call.
+    /// A winner that cannot be paid holds nobody else up: its money waits for `claim`.
     pub fn settle(env: Env, market: u64) -> MarketStatus {
         let mut m = load_market(&env, market);
         if m.status != MarketStatus::Open {
@@ -339,8 +383,6 @@ impl MarketPool {
         };
         // What this market held back, before its status stops it counting.
         let held_back = worst_case(&m);
-        let tok = token(&env);
-        let me = env.current_contract_address();
         let mut paid_out: i128 = 0;
         if outcome == VOID {
             paid_out = refund_all(&env, &m);
@@ -349,7 +391,7 @@ impl MarketPool {
             let winner = if outcome >= m.late_after { Side::Late } else { Side::OnTime };
             for pos in m.positions.iter() {
                 if pos.side == winner {
-                    tok.transfer(&me, &pos.who, &pos.payout);
+                    pay(&env, &pos.who, pos.payout);
                     paid_out += pos.payout;
                 }
             }
@@ -368,6 +410,18 @@ impl MarketPool {
         let pool_result = m.staked - paid_out;
         Settled { market, outcome, status: m.status, pool_result }.publish(&env);
         m.status
+    }
+
+    /// Pays `who` what an earlier settlement or refund could not. Anyone can call.
+    pub fn claim(env: Env, who: Address) -> i128 {
+        let amount = owed(&env, &who);
+        if amount == 0 {
+            panic_with_error!(&env, Error::NothingOwed);
+        }
+        set_owed(&env, &who, 0);
+        token(&env).transfer(&env.current_contract_address(), &who, &amount);
+        Claimed { who, amount }.publish(&env);
+        amount
     }
 
     /// Refunds every stake on a market whose event never got a final outcome (no arrival
@@ -419,13 +473,18 @@ impl MarketPool {
         prices(&route_stats(&env, &route), params(&env).margin_bps)
     }
 
-    /// Pool value: tokens held, less everything open markets could owe.
+    /// Pool value: tokens held, less everything open markets could owe and unclaimed payouts.
     pub fn pool_value(env: Env) -> i128 {
         pool_value(&env)
     }
 
     pub fn reserved(env: Env) -> i128 {
         reserved(&env)
+    }
+
+    /// What `who` can `claim`.
+    pub fn owed(env: Env, who: Address) -> i128 {
+        owed(&env, &who)
     }
 
     pub fn shares(env: Env, who: Address) -> i128 {
@@ -476,11 +535,40 @@ fn check_params(env: &Env, p: &Params) {
 }
 
 fn pool_value(env: &Env) -> i128 {
-    token(env).balance(&env.current_contract_address()) - reserved(env)
+    token(env).balance(&env.current_contract_address()) - reserved(env) - total_owed(env)
 }
 
 fn reserved(env: &Env) -> i128 {
     env.storage().instance().get(&Key::Reserved).unwrap()
+}
+
+/// Pays from the pool, or records the debt when the transfer is refused.
+fn pay(env: &Env, who: &Address, amount: i128) {
+    if token(env).try_transfer(&env.current_contract_address(), who, &amount).is_err() {
+        set_owed(env, who, owed(env, who) + amount);
+        Unpaid { who: who.clone(), amount }.publish(env);
+    }
+}
+
+fn owed(env: &Env, who: &Address) -> i128 {
+    env.storage().persistent().get(&Key::Owed(who.clone())).unwrap_or(0)
+}
+
+/// Zero before the first unpaid winner: the key did not exist when this pool was deployed.
+fn total_owed(env: &Env) -> i128 {
+    env.storage().instance().get(&Key::TotalOwed).unwrap_or(0)
+}
+
+fn set_owed(env: &Env, who: &Address, n: i128) {
+    let total = total_owed(env) - owed(env, who) + n;
+    env.storage().instance().set(&Key::TotalOwed, &total);
+    let key = Key::Owed(who.clone());
+    if n == 0 {
+        env.storage().persistent().remove(&key);
+        return;
+    }
+    env.storage().persistent().set(&key, &n);
+    env.storage().persistent().extend_ttl(&key, KEEP_LEDGERS / 2, KEEP_LEDGERS);
 }
 
 fn total_shares(env: &Env) -> i128 {
@@ -498,11 +586,9 @@ fn set_shares(env: &Env, who: &Address, n: i128) {
 }
 
 fn refund_all(env: &Env, m: &Market) -> i128 {
-    let tok = token(env);
-    let me = env.current_contract_address();
     let mut paid = 0;
     for pos in m.positions.iter() {
-        tok.transfer(&me, &pos.who, &pos.stake);
+        pay(env, &pos.who, pos.stake);
         paid += pos.stake;
     }
     paid

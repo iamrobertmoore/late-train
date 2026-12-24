@@ -146,3 +146,17 @@ fn settle_and_expire_need_no_signature() {
     at(&s, T0 + 600 + EXPIRE_AFTER);
     assert_eq!(s.pool.expire(&m2), MarketStatus::Void);
 }
+
+#[test]
+fn only_the_admin_closes_a_market_early() {
+    let s = setup();
+    let (m, _) = listed(&s, "auth-close");
+    let stranger = Address::generate(&s.env);
+    let args: Vec<Val> = (m,).into_val(&s.env);
+    signed_by(&s, &stranger, "close", args.clone());
+    refused(&s.pool.try_close(&m));
+    assert_eq!(s.pool.market(&m).closes_at, T0 + 600);
+    signed_by(&s, &s.admin, "close", args);
+    assert_eq!(s.pool.try_close(&m), Ok(Ok(())));
+    assert_eq!(s.pool.market(&m).closes_at, T0);
+}

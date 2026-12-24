@@ -3,10 +3,11 @@
  *
  * The arrival escrow holds testnet USDC for one train. Once the oracle's outcome is final,
  * anyone can release it: the recipient is paid if the train arrived within `max_delay`
- * seconds of its timetable, otherwise (late, or it did not run) the sender gets it back.
+ * seconds of its timetable, otherwise (late, or it did not run) the sender gets it back. If the
+ * oracle has no final outcome by the deal's refund time, the sender gets it back then.
  */
 import { StrKey } from "@stellar/stellar-sdk";
-import { delay, parseUsdc, shortId, usd } from "./format";
+import { delay, hhmm, parseUsdc, shortId, usd } from "./format";
 import { VOID, type OracleRecord } from "./model";
 import { effectiveStatus } from "./oracle";
 
@@ -47,6 +48,9 @@ export function checkMinutes(text: string): Check<number> {
   return { ok: true, value: n };
 }
 
+/** How long after the due time a deal waits for the oracle before the payer can have the money back. */
+export const REFUND_AFTER = 6 * 3600;
+
 /** The contract's `max_delay`, in seconds. */
 export const maxDelaySeconds = (minutes: number): bigint => BigInt(minutes * 60);
 
@@ -64,11 +68,13 @@ export interface Terms {
   /** "Wolverhampton". */
   to: string;
   maxDelay: number;
+  /** When an undecided deal refunds the payer, unix seconds. */
+  refundAt: number;
 }
 
 /** The one line the form shows before anyone signs. */
 export function termsLine(t: Terms): string {
-  return `Pays ${shortId(t.recipient)} ${usd(t.amount)} if the ${t.due} to ${t.to} arrives ${within(t.maxDelay)}. Otherwise you get it back. A cancelled train refunds you.`;
+  return `Pays ${shortId(t.recipient)} ${usd(t.amount)} if the ${t.due} to ${t.to} arrives ${within(t.maxDelay)}. Otherwise you get it back. A cancelled train refunds you, and so does one with no result by ${hhmm(t.refundAt)}.`;
 }
 
 /** The deal as the contract stores it, with plain JS types. */
@@ -82,7 +88,32 @@ export interface DealRecord {
   /** Hex of the oracle event id. */
   event: string;
   maxDelay: number;
+  /** When a deal with no final outcome refunds the sender, unix seconds. Absent on the first escrow. */
+  refundAt?: number;
   released: boolean;
+}
+
+/** Circle's testnet USDC and this project's oracle. */
+interface Ours {
+  usdc: string;
+  oracle: string;
+}
+
+/** Whether a deal is in testnet USDC and decided by this project's oracle, like every deal made on this site. */
+export const isOurs = (d: Pick<DealRecord, "token" | "oracle">, ours: Ours): boolean => d.token === ours.usdc && d.oracle === ours.oracle;
+
+/**
+ * What is wrong with a deal someone was sent a link to. Anyone can lock any token against any oracle, their
+ * own included, so the page must say so before the recipient relies on it. Empty when nothing is.
+ */
+export function dealWarnings(d: DealRecord, ours: Ours, dueAt?: number): string[] {
+  const out: string[] = [];
+  if (d.token !== ours.usdc) out.push(`It holds another token (${shortId(d.token)}), not Circle's testnet USDC.`);
+  if (d.oracle !== ours.oracle) out.push(`It asks another oracle (${shortId(d.oracle)}), which may answer to whoever made the deal.`);
+  if (d.refundAt !== undefined && dueAt !== undefined && d.refundAt < dueAt + 3600) {
+    out.push(`It refunds the payer from ${hhmm(d.refundAt)}, which leaves the oracle little or no time after the ${hhmm(dueAt)} is due.`);
+  }
+  return out;
 }
 
 export type DealState = "waiting" | "proposed" | "disputed" | "pay" | "refund" | "paid" | "refunded";
@@ -117,9 +148,13 @@ export function dealStatus(d: DealRecord, ev: OracleRecord | undefined, now: num
   const final = status === "Final" && ev !== undefined;
   const payee = final ? payeeFor(ev.value, d.maxDelay) : undefined;
   const why = final ? outcomeWhy(ev.value, d.maxDelay) : "";
+  // With no final outcome by the refund time, the contract refunds the sender.
+  const timedOut = !final && d.refundAt !== undefined && now >= d.refundAt;
+  const noAnswer = timedOut ? `The oracle had no final result by ${hhmm(d.refundAt!)}.` : "";
 
   if (d.released) {
-    // A released deal was paid from a final outcome; without the event read, say only that it is done.
+    if (timedOut && ev) return { state: "refunded", title: "Refunded the payer", text: `${noAnswer} The payer got ${usd(d.amount)} back.`, canRelease: false, payee: "sender" };
+    // Otherwise it was paid from a final outcome; without the event read, say only that it is done.
     if (!payee) return { state: "paid", title: "Released", text: "The escrow has paid out.", canRelease: false };
     return payee === "recipient"
       ? { state: "paid", title: "Paid the recipient", text: `${why} The recipient was paid ${usd(d.amount)}.`, canRelease: false, payee }
@@ -130,6 +165,9 @@ export function dealStatus(d: DealRecord, ev: OracleRecord | undefined, now: num
       ? { state: "pay", title: "Ready to pay the recipient", text: `${why} Anyone can release it now; it pays the recipient ${usd(d.amount)}.`, canRelease: true, payee }
       : { state: "refund", title: "Ready to refund the payer", text: `${why} Anyone can release it now; it refunds the payer ${usd(d.amount)}.`, canRelease: true, payee };
   }
+  if (timedOut) {
+    return { state: "refund", title: "Ready to refund the payer", text: `${noAnswer} Anyone can release it now; it refunds the payer ${usd(d.amount)}.`, canRelease: true, payee: "sender" };
+  }
   if (status === "Proposed") {
     return { state: "proposed", title: "Outcome proposed", text: `The oracle has an outcome and it becomes final at the end of its dispute window.`, canRelease: false };
   }
@@ -139,7 +177,9 @@ export function dealStatus(d: DealRecord, ev: OracleRecord | undefined, now: num
   return {
     state: "waiting",
     title: "Waiting for the train",
-    text: "The escrow holds the money until the oracle writes the arrival: both reporters must read the feed, fresh, and agree.",
+    text:
+      "The escrow holds the money until the oracle writes the arrival: both reporters must read the feed, fresh, and agree." +
+      (d.refundAt === undefined ? "" : ` With no result by ${hhmm(d.refundAt)}, the payer gets it back.`),
     canRelease: false,
   };
 }

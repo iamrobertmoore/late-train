@@ -96,7 +96,9 @@ for (let i = 0; i < count; i++) {
 const deals: Record<string, unknown> = {};
 for (let i = 0; i < 1000; i++) {
   try {
-    deals[i] = plain(await call(dep.arrivalEscrow as string, "deal", nativeToScVal(BigInt(i), { type: "u64" })));
+    // The first deals are on the first escrow; the one in use carried on from there.
+    const escrow = (i < Number(dep.arrivalEscrowFirstDeal) ? dep.arrivalEscrowV1 : dep.arrivalEscrow) as string;
+    deals[i] = plain(await call(escrow, "deal", nativeToScVal(BigInt(i), { type: "u64" })));
   } catch {
     break;
   }

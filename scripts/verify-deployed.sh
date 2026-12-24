@@ -40,6 +40,8 @@ rows=(
   "event-oracle|event_oracle|$(jq -r .eventOracle "$DEPLOY")|"
   "market (v2)|market|$(jq -r .market "$DEPLOY")|"
   "arrival-escrow|arrival_escrow|$(jq -r .arrivalEscrow "$DEPLOY")|"
+  "arrival-escrow (v1)|arrival_escrow|$(jq -r .arrivalEscrowV1 "$DEPLOY")|ae0e794"
+  "rehearsal|rehearsal|$(jq -r .rehearsal "$DEPLOY")|"
   "escrow|escrow|CDCJ7BFE374FHZWBTQYFY3U7O7354EVG6CNYCT2SMVUTKC4FGPGZNEC3|"
   "hello|hello|CDOO25M3NPBUHLYKXRFBYMJGCEV3PWETENSO42KLAXQDCQYKYQRF4PJX|"
   "market (v1, superseded)|market|$(jq -r .marketV1 "$DEPLOY")|1b814e9"

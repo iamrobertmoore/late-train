@@ -1,21 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { checkAmount, checkMinutes, checkRecipient, dealStatus, maxDelaySeconds, payeeFor, termsLine, type DealRecord } from "./escrow";
+import { checkAmount, checkMinutes, checkRecipient, dealStatus, dealWarnings, isOurs, maxDelaySeconds, payeeFor, termsLine, type DealRecord } from "./escrow";
 import { VOID, type OracleRecord } from "./model";
 
 const G = "GABCR2J27XZRA7BBBSFIFKFWA56XBFL5BXTWHIGDFY3V4WM7WIWOK3A2";
 const C = "CBZ3B2Z5XINTNRHCEZZF7KLV3PYPUXVQKTIVLFTIV6KFYJPD77UMPDXC";
 const ME = "GBPLC4UV4VLLKYB3DNLE5LX4SQCTZYA4KZTRUJGQUBL67CJDR7J3RWAI";
+/** 22:10 UK time on 21 Dec 2026, six hours after a 16:10. */
+const REFUND_AT = Date.UTC(2026, 11, 21, 22, 10) / 1000;
 
 describe("terms line", () => {
   it("says who is paid, how much, on which train, and what happens otherwise", () => {
-    expect(termsLine({ recipient: G, amount: 2_000_000n, due: "16:10", to: "Wolverhampton", maxDelay: 600 })).toBe(
-      "Pays GABC…K3A2 $0.20 if the 16:10 to Wolverhampton arrives within 10 minutes of its timetable. Otherwise you get it back. A cancelled train refunds you.",
+    expect(termsLine({ recipient: G, amount: 2_000_000n, due: "16:10", to: "Wolverhampton", maxDelay: 600, refundAt: REFUND_AT })).toBe(
+      "Pays GABC…K3A2 $0.20 if the 16:10 to Wolverhampton arrives within 10 minutes of its timetable. Otherwise you get it back. A cancelled train refunds you, and so does one with no result by 22:10.",
     );
   });
 
   it("reads one minute and zero minutes plainly", () => {
-    expect(termsLine({ recipient: C, amount: 10_000_000n, due: "09:02", to: "Leeds", maxDelay: 60 })).toContain("arrives within 1 minute of its timetable");
-    expect(termsLine({ recipient: C, amount: 10_000_000n, due: "09:02", to: "Leeds", maxDelay: 0 })).toContain("arrives no later than its timetable");
+    expect(termsLine({ recipient: C, amount: 10_000_000n, due: "09:02", to: "Leeds", maxDelay: 60, refundAt: REFUND_AT })).toContain("arrives within 1 minute of its timetable");
+    expect(termsLine({ recipient: C, amount: 10_000_000n, due: "09:02", to: "Leeds", maxDelay: 0, refundAt: REFUND_AT })).toContain("arrives no later than its timetable");
   });
 
   it("turns minutes into the contract's max_delay in seconds", () => {
@@ -147,5 +149,56 @@ describe("deal status", () => {
     expect(payeeFor(601n, 600)).toBe("sender");
     expect(payeeFor(VOID, 600)).toBe("sender");
     expect(payeeFor(0n, 0)).toBe("recipient");
+  });
+});
+
+describe("a deal the oracle never decides", () => {
+  const d = deal({ refundAt: REFUND_AT });
+
+  it("says when it will refund, then offers the refund from that second", () => {
+    const before = dealStatus(d, event(), REFUND_AT - 1);
+    expect(before).toMatchObject({ state: "waiting", canRelease: false });
+    expect(before.text).toContain("With no result by 22:10, the payer gets it back.");
+    expect(dealStatus(d, event(), REFUND_AT)).toMatchObject({ state: "refund", canRelease: true, payee: "sender" });
+    expect(dealStatus(d, undefined, REFUND_AT)).toMatchObject({ state: "refund", canRelease: true, payee: "sender" });
+    expect(dealStatus(d, event({ status: "Disputed" }), REFUND_AT)).toMatchObject({ state: "refund", canRelease: true });
+  });
+
+  it("still pays from a final outcome after the refund time, as the contract does", () => {
+    expect(dealStatus(d, event({ status: "Final", value: 0n }), REFUND_AT + 60)).toMatchObject({ state: "pay", payee: "recipient" });
+  });
+
+  it("says it was refunded once released", () => {
+    expect(dealStatus({ ...d, released: true }, event(), REFUND_AT + 60)).toMatchObject({ state: "refunded", payee: "sender", canRelease: false });
+  });
+
+  it("promises no refund time on the first escrow, which had none", () => {
+    const old = dealStatus(deal(), event(), REFUND_AT);
+    expect(old).toMatchObject({ state: "waiting", canRelease: false });
+    expect(old.text).not.toMatch(/no result/i);
+  });
+});
+
+describe("a deal someone was sent a link to", () => {
+  const ours = { usdc: "USDC", oracle: "ORACLE" };
+  const due = REFUND_AT - 6 * 3600;
+  const good = deal({ token: "USDC", oracle: "ORACLE", refundAt: REFUND_AT });
+
+  it("has nothing to warn about when it was made on this site", () => {
+    expect(dealWarnings(good, ours, due)).toEqual([]);
+    expect(isOurs(good, ours)).toBe(true);
+  });
+
+  it("warns about another token and another oracle", () => {
+    expect(dealWarnings({ ...good, token: C }, ours, due)).toEqual([expect.stringContaining("not Circle's testnet USDC")]);
+    expect(dealWarnings({ ...good, oracle: G }, ours, due)).toEqual([expect.stringContaining("another oracle")]);
+    expect(isOurs({ ...good, token: C }, ours)).toBe(false);
+    expect(isOurs({ ...good, oracle: G }, ours)).toBe(false);
+  });
+
+  it("warns when the refund time leaves the oracle under an hour", () => {
+    expect(dealWarnings({ ...good, refundAt: due + 3599 }, ours, due)).toEqual([expect.stringContaining("little or no time")]);
+    expect(dealWarnings({ ...good, refundAt: due + 3600 }, ours, due)).toEqual([]);
+    expect(dealWarnings({ ...good, refundAt: due }, ours, undefined)).toEqual([]);
   });
 });

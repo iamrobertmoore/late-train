@@ -10,11 +10,11 @@
 import { Client as MarketClient } from "market-client";
 import { rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { CONTRACTS, TESTNET } from "../config";
-import type { DealRecord } from "../lib/escrow";
+import { isOurs, type DealRecord } from "../lib/escrow";
 import type { MarketRecord, OracleRecord } from "../lib/model";
 import { decodeHistory, liveIds, mergeRecord, type History } from "../lib/history";
 import { aggregateRecord, type ContractTag, type RecordMarket, type RecordSummary, type SettleTx } from "../lib/record";
-import { escrow, toDealRecord } from "./escrow";
+import { dealKey, toDealRecord } from "./escrow";
 import { eventBytes, readEntries, storageKey, sym, u64, udt } from "./ledger";
 import { oracle, readOracleConfig, toMarketRecord, toOracleRecord } from "./reads";
 
@@ -95,10 +95,10 @@ async function readMarkets(tag: ContractTag): Promise<void> {
 async function readDeals(): Promise<void> {
   for (let from = 0; from < 100_000; from += DEAL_PROBE) {
     const ids = Array.from({ length: DEAL_PROBE }, (_, i) => from + i).filter((i) => !deals.get(i)?.released);
-    const vals = ids.length ? await readEntries(ids.map((i) => storageKey(CONTRACTS.escrow, "Deal", u64(i)))) : [];
+    const vals = ids.length ? await readEntries(ids.map(dealKey)) : [];
     let gap = false;
     vals.forEach((v, n) => {
-      if (v) deals.set(ids[n]!, toDealRecord(ids[n]!, escrow.spec.scValToNative(v, udt("Deal"))));
+      if (v) deals.set(ids[n]!, toDealRecord(ids[n]!, v));
       else gap = true;
     });
     if (gap) return;
@@ -146,7 +146,7 @@ async function read(): Promise<RecordData> {
   await readEvents();
   // Links are a bonus: a missing or slow event read never holds the record up.
   await readSettles().catch(() => undefined);
-  const live = aggregateRecord({ markets: [...markets.values()], events, deals: [...deals.values()], settleTx, tolerance });
+  const live = aggregateRecord({ markets: [...markets.values()], events, deals: [...deals.values()].filter((d) => isOurs(d, CONTRACTS)), settleTx, tolerance });
   last = {
     summary: history ? mergeRecord(history, live) : live,
     readAt: Math.floor(Date.now() / 1000),

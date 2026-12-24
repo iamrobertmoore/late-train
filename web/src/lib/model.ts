@@ -200,6 +200,9 @@ export function boardRows(rows: Row[]): { open: Row[]; settled: Row[] } {
   return { open, settled };
 }
 
+/** The keeper closes stakes two minutes before a train is due, or earlier when its live forecast moves. */
+export const closedEarly = (r: Pick<Row, "dueKnown" | "dueAt" | "closesAt">): boolean => r.dueKnown && r.dueAt - r.closesAt > 180;
+
 /** The live board's unsettled rows: the ones to back, soonest first, then those closed and waiting, latest first. */
 export function splitOpen(open: Row[]): { backable: Row[]; waiting: Row[] } {
   return { backable: open.filter((r) => r.state === "open"), waiting: open.filter((r) => r.state !== "open").reverse() };

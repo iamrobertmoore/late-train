@@ -58,6 +58,17 @@ export function pickTrains(cands: Candidate[], o: PickOptions): Candidate[] {
 /** Whether the feed already expects this train late enough that its history no longer prices it. */
 export const forecastLate = (c: Pick<Candidate, 'sta' | 'eta'>) => c.eta !== undefined && c.eta - c.sta >= OPEN_DEFAULTS.forecastLateSeconds;
 
+/**
+ * Why a train's price is out of date before its due time, or null while it still holds. The market fixed the
+ * price at listing; after any of these, someone watching the train would know more than the price does.
+ */
+export function whyClose(read: ArrivalRead, sta: number): string | null {
+  if (read.state === 'arrived') return 'already arrived';
+  if (read.state === 'did-not-happen') return read.reason;
+  if (forecastLate({ sta, eta: read.eta })) return `forecast ${fmtDelay(read.eta! - sta)}`;
+  return null;
+}
+
 /** The value a reporter sends for a read, or null when there is nothing to report yet. */
 export function valueOf(read: ArrivalRead): bigint | null {
   if (read.state === 'arrived') return BigInt(read.delaySeconds);

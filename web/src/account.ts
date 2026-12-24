@@ -192,6 +192,8 @@ export interface LockArgs {
   /** The oracle event id, as the contract client takes it. */
   event: Parameters<EscrowClient["lock"]>[0]["event"];
   maxDelay: bigint;
+  /** When a deal with no outcome refunds the sender, unix seconds. */
+  refundAt: bigint;
 }
 
 function escrowSigner() {
@@ -203,7 +205,7 @@ function escrowSigner() {
 /** Locks testnet USDC in the arrival escrow for one train. Returns the deal id. */
 export async function lock(a: LockArgs): Promise<{ id: number; hash: string }> {
   const { kp, client } = escrowSigner();
-  const tx = await client.lock({ sender: kp.publicKey(), recipient: a.recipient, token: CONTRACTS.usdc, amount: a.amount, oracle: CONTRACTS.oracle, event: a.event, max_delay: a.maxDelay });
+  const tx = await client.lock({ sender: kp.publicKey(), recipient: a.recipient, token: CONTRACTS.usdc, amount: a.amount, oracle: CONTRACTS.oracle, event: a.event, max_delay: a.maxDelay, refund_at: a.refundAt });
   const { result, hash } = await send(tx);
   return { id: Number(result), hash };
 }
