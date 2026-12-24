@@ -31,8 +31,69 @@ debug-assertions = true
 # the next redeploy.
 needless_borrows_for_generic_args = "allow"
 
-# Contract tests make thousands of calls through the Soroban host. Optimising the
-# dependencies (the host, not this workspace's crates) makes them about ten times faster.
-# It does not touch the release wasm.
+# Contract tests make thousands of calls through the Soroban host. Optimising the host and
+# what it leans on makes them about ten times faster. The other dependencies are left alone:
+# optimising all of them doubled the time a fresh clone takes to compile.
+# None of this touches the release wasm.
 [profile.dev.package."*"]
+debug = false
+
+[profile.dev.package.soroban-env-host]
 opt-level = 2
+debug = false
+
+[profile.dev.package.soroban-env-common]
+opt-level = 2
+debug = false
+
+[profile.dev.package.soroban-sdk]
+opt-level = 2
+debug = false
+
+[profile.dev.package.stellar-xdr]
+opt-level = 2
+debug = false
+
+[profile.dev.package.soroban-wasmi]
+opt-level = 2
+debug = false
+
+[profile.dev.package.wasmi_core]
+opt-level = 2
+debug = false
+
+[profile.dev.package.wasmi_arena]
+opt-level = 2
+debug = false
+
+[profile.dev.package.sha2]
+opt-level = 2
+debug = false
+
+[profile.dev.package.ed25519-dalek]
+opt-level = 2
+debug = false
+
+[profile.dev.package.curve25519-dalek]
+opt-level = 2
+debug = false
+
+[profile.dev.package.sha3]
+opt-level = 2
+debug = false
+
+[profile.dev.package.keccak]
+opt-level = 2
+debug = false
+
+[profile.dev.package.rand_chacha]
+opt-level = 2
+debug = false
+
+[profile.dev.package.num-bigint]
+opt-level = 2
+debug = false
+
+[profile.dev.package.hex-literal]
+opt-level = 2
+debug = false
