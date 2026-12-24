@@ -13,6 +13,8 @@ export interface Deployment {
   market: string;
   /** Pay-on-arrival escrow (optional): the keeper releases its decided deals. */
   arrivalEscrow?: string;
+  /** The first market contract, used until 16:36 UTC on 21 Dec 2026. Its market ids start from 0 too. */
+  marketV1?: string;
   reporters: string[];
   admin: string;
 }
@@ -36,6 +38,12 @@ export const OPEN_DEFAULTS = {
   max: 6,
   minMinutes: 10,
   maxMinutes: 40,
+  /** Markets kept open on trains due hours ahead, on top of `max`, and how far ahead those are looked for. */
+  later: 4,
+  laterMinMinutes: 120,
+  laterMaxMinutes: 480,
+  /** Trains hours ahead are searched for, and markets on them checked for early closing, at most this often. */
+  laterEverySeconds: 10 * 60,
   /** Oracle reads observed before scheduled arrival minus this are refused. */
   notBeforeSeconds: 15 * 60,
   /** Staking closes this long before scheduled arrival. */

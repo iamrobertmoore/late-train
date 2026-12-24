@@ -1,19 +1,29 @@
 # keeper
 
 The keeper runs Late Train's markets on testnet. It opens markets on real UK trains, sends
-each train's arrival to the oracle from two independent sources, and settles markets once
-the oracle's outcome is final.
+each train's arrival to the oracle from two reporters, and settles markets once the oracle's
+outcome is final.
 
-The train data comes from `packages/rail-feed`, which reads Darwin, National Rail's live
-feed, two ways:
+The train data comes from `packages/rail-feed`. Each reporter has its own key and its own source:
 
-- **Source A, the marketplace:** Rail Data Marketplace, "Live Departure Board - Staff
-  Version" (needs a key).
-- **Source B, the relay:** the public Huxley 2 relay at `national-rail-api.davwheat.dev`
-  (no key, run by someone else on other servers).
+- **Reporter A reads Darwin**, National Rail's live feed, through Rail Data Marketplace, "Live
+  Departure Board - Staff Version" (needs a key).
+- **Reporter B reads TRUST**, Network Rail's own train movement system, when the `TRUST_*`
+  settings below are all present. TRUST is a separate system and does not pass through Darwin.
+  The two do share trackside signalling data further up.
 
-Reporter A reads only source A, and reporter B reads only source B. The oracle writes an
-outcome only when both reads are fresh and agree.
+B has a backup: the public Huxley 2 relay of Darwin at `national-rail-api.davwheat.dev` (no key,
+run by someone else on other servers). B reads the relay instead of TRUST when TRUST cannot be
+read (for example no message for two minutes), or when TRUST still has no arrival or
+cancellation 15 minutes after the train was due. With any `TRUST_*` setting missing, B reads only
+the relay.
+
+**When B falls back to the relay, both reads come from the same data, Darwin.** Two matching reads
+then guard against a broken key, server or parser, but not against Darwin being wrong. The log
+names the source of every read sent, and `keeper sources` lists it for every settled market.
+Until 22 Dec 2026 (11:13 UTC) B read only the relay.
+
+The oracle writes an outcome only when both reads are fresh and agree.
 
 ## Run it
 
@@ -22,9 +32,9 @@ Needs Node 22.18 or newer (it runs the TypeScript directly) and pnpm.
 ```sh
 pnpm install
 pnpm build:clients
-export RDM_BOARD_URL=... RDM_BOARD_KEY=...   # source A; not needed for report --as b
+export RDM_BOARD_URL=... RDM_BOARD_KEY=...   # Darwin, for reporter A
 pnpm keeper scan        # what open would pick now, opens nothing
-pnpm keeper tick        # open, report a, report b, settle, once
+pnpm keeper tick        # everything the loop does, once
 pnpm keeper loop        # tick every 60 s until stopped
 ```
 
@@ -37,16 +47,17 @@ its hash on the next run, and everything else is on chain or in the state file.
 
 | Command | What it does |
 |---|---|
-| `open [--max 6]` | Keeps up to `--max` markets taking stakes. Picks trains due 10 to 40 minutes from now at a fixed set of large stations (`--stations` to change it), one per route, none that join or divide, and only trains both sources can see. For each: oracle `open` with subject `gb-rail:arr:<rid>:<CRS>`, `not_before` 15 minutes before the scheduled arrival and no dispute window; then, if the route has no record on the market contract yet, `seed_route` with its operator's published punctuality (see "Where prices start"); then market `list` with route `<origin>-<station>`, a label such as "16:15 Leicester from London St Pancras (Intl)", staking closing 2 minutes before the scheduled arrival, and "late" meaning 300 seconds or more. |
-| `report --as a` / `--as b` | For every open market whose scheduled arrival has passed, reads that reporter's source only. If the train has arrived it reports the delay in seconds (actual minus scheduled arrival, negative when early); if it was cancelled or will not call there it reports VOID (`-170141183460469231731687303715884105728`, i128::MIN). `observed_at` is the time the source answered. A read already on chain with the same value is left until it nears the oracle's 180 s freshness limit, then refreshed. A train with no outcome 6 hours after its scheduled arrival is no longer read. |
-| `open --dry-run [--max 6]` | Plans up to `--max` trains as `open` would, whatever is already open: for each, the route's record, the seed it would send and the prices the listing would fix. The seed is simulated as the admin but nothing is sent and no state file is written. |
+| `open [--max 6] [--later 4]` | Keeps up to `--max` markets taking stakes on trains due soon, and up to `--later` on trains due hours ahead (see "Trains hours ahead"). For the first, picks trains due 10 to 40 minutes from now at a fixed set of large stations (`--stations` to change it), one per route, none that join or divide, and only trains that both the marketplace and the relay know. For each: oracle `open` with subject `gb-rail:arr:<rid>:<CRS>`, `not_before` 15 minutes before the scheduled arrival and no dispute window; then, if the route has no record on the market contract yet, `seed_route` with its operator's published punctuality (see "Where prices start"); then market `list` with route `<origin>-<station>`, a label such as "16:15 Leicester from London St Pancras (Intl)", staking closing 2 minutes before the scheduled arrival, and "late" meaning 300 seconds or more. |
+| `report --as a` / `--as b` | For every open market whose scheduled arrival has passed, reads that reporter's source only (for B, TRUST or its backup as above). If the train has arrived it reports the delay in seconds (actual minus scheduled arrival, negative when early); if it was cancelled or will not call there it reports VOID (`-170141183460469231731687303715884105728`, i128::MIN). `observed_at` is the time the source answered. A read already on chain with the same value is left until it nears the oracle's 180 s freshness limit, then refreshed. A train with no outcome 6 hours after its scheduled arrival is no longer read. |
+| `open --dry-run [--max 6] [--later 4]` | Plans up to `--max` and `--later` trains as `open` would, whatever is already open: for each, the route's record, the seed it would send and the prices the listing would fix. The seed is simulated as the admin but nothing is sent and no state file is written. |
 | `settle` | Settles every market whose oracle outcome is final. Winners are paid in the settle transaction. |
-| `tick` | `open`, `report --as a`, `report --as b`, `settle`, once. |
-| `loop [--interval 60]` | `tick` every 60 seconds. |
-| `scan` | Shows what `open` would pick now. Sends nothing. |
+| `tick [--max 6] [--later 4]` | Once: close early, open, `report --as a`, `report --as b`, `settle`, release pay-on-arrival deals whose event is decided, then open later trains. A step that fails is logged and the rest go on. |
+| `loop [--interval 60] [--max 6] [--later 4]` | `tick` every 60 seconds. |
+| `scan [--max 6] [--later 4]` | Shows what `open` would pick now. Sends nothing. |
 | `rebuild` | Rebuilds the state file from chain (`market_count`, `market(i)` and each market's oracle subject). |
 | `status` | Lists the markets in the state file. |
 | `stats [--json]` | Totals for the current market contract, read from chain only: markets listed, open, settled late, settled on time, void (the train did not run) and expired; total staked; reads the oracle refused across those events; and, of the decided events, how many had two identical reads and how many differed but stayed inside the oracle's tolerance. `--json` prints the same as JSON on stdout (log lines go to stderr). |
+| `sources --out <file.csv> [--log <file>]` | Writes `contract,market,reporter_a,reporter_b` for every settled market: the feed behind the read that counted for each reporter, `darwin` (marketplace), `darwin-relay` (relay) or `trust`. It reads the state file (`KEEPER_STATE`), and the keeper's log for reads the file does not have. A market whose sources neither gives is left out and named; one refunded with no outcome has no read that counted and is only tallied. Prints the totals by reporter B's feed. Sends nothing. |
 | `back <market> <late\|on-time> <usdc>` | Stakes testnet USDC on a market, from identity `treasury` (or `BACKER_SECRET`). For demos. |
 
 ## Environment
@@ -57,8 +68,10 @@ its hash on the next run, and everything else is on chain or in the state file.
 | `REPORTER_A_SECRET` | Reporter A (identity `reporter-a`). |
 | `REPORTER_B_SECRET` | Reporter B (identity `reporter-b`). |
 | `BACKER_SECRET` | `keeper back` only (identity `treasury`). |
-| `RDM_BOARD_URL`, `RDM_BOARD_KEY` | Source A. The key is sent as the `x-apikey` header and never logged. |
-| `RELAY_URL` | Source B, if not the public relay. |
+| `RDM_BOARD_URL`, `RDM_BOARD_KEY` | Darwin through the marketplace: reporter A, finding trains, and early closing. The key is sent as the `x-apikey` header and never logged. |
+| `TRUST_BROKER`, `TRUST_TOPIC`, `TRUST_GROUP`, `TRUST_USERNAME`, `TRUST_PASSWORD` | TRUST, for reporter B. All five or none: with any missing, B reads only the relay. One keeper at a time can read the feed with one subscription. |
+| `RELAY_URL` | Reporter B's backup and the check before listing, if not the public relay. |
+| `KEEPER_MAX_OPEN_XLM` | Opens no train while an oracle event costs more than this many XLM. Default 40. |
 | `KEEPER_STATE` | State file path. Default `.keeper/testnet.json` (git-ignored). |
 | `ST_BIN` | Optional. A Stellar CLI to ask for a secret that is not set, for example `stellar`. Without it a missing secret is an error. (On my own machine it defaults to a wrapper outside this repository, which a clone does not have.) |
 
@@ -67,6 +80,32 @@ Secrets are read when a command needs them, from the variable or else from `ST_B
 never printed. `.env.example` lists the names.
 
 Contract ids and the RPC URL come from `deployments/testnet.json`.
+
+## Trains hours ahead
+
+A train due in 20 minutes is too soon to plan a deposit around, so the keeper also keeps up to
+`--later` markets (4 unless told otherwise, 0 for none) on trains due 2 to 8 hours from now.
+
+- **Counted apart.** `--max` counts open markets on trains due within 40 minutes, `--later` those
+  due after that. A later train becomes a near one when it gets there. A route may have one
+  market in each group, but one train never has two.
+- **Spread out.** The 2 to 8 hours are cut into as many equal parts as markets wanted. The next
+  train comes from the part with the fewest, then the station with the fewest, then it is the
+  soonest.
+- **Few feed calls.** It searches at most every 10 minutes and only when there is room: one
+  station's board for each 90 minutes of the window, and at most three rounds of that (12 boards).
+  When no train runs that far ahead, it logs nothing.
+- **Same checks as any other train.** TRUST is not asked, as it only knows a train once it is
+  activated, not long before it runs.
+- **Last in each tick**, and stopped after a minute, so it holds up no report or settlement.
+
+## Closing early
+
+Prices are fixed at listing. When a train's own forecast then says it will be 3 minutes late or
+more, or it is cancelled or has already arrived, the keeper calls `close` on its market: no new
+stakes, while those already placed keep their price and settle as usual. It checks trains due
+within the hour on every tick, and later ones every 10 minutes. A train already forecast 3 minutes
+late is not listed at all.
 
 ## Where prices start
 
@@ -116,13 +155,16 @@ contract allows a seed only before the first record.
 ## How the reads work
 
 The marketplace subscription has departure boards only, and a board with calling points
-stops at 10 trains. So source A reads a station's own departure board: every train that
+stops at 10 trains. So the marketplace source reads a station's own departure board: every train that
 calls there and goes on is listed with its scheduled, expected and actual arrival at that
 station, to the second. That is why the keeper only opens markets on trains that continue
-past the station. Source B looks the train up by its RID.
+past the station. The relay looks a train up by its RID. TRUST is a stream of messages, so B
+keeps the arrivals and cancellations at the watched stations as they come in, and matches a
+train by the timetable UID inside its RID, or else by headcode, day, station and due time. TRUST
+times are whole minutes.
 
 One case needs care. A train terminated short at the station shows on that station's
-departure board as cancelled, with no arrival time, though it did arrive. Source A then
+departure board as cancelled, with no arrival time, though it did arrive. Reporter A then
 checks the board at the train's origin, whose list of later stops says which it was.
 
 The oracle refuses a read time later than the ledger's clock. Right after a read the latest
