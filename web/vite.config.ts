@@ -34,14 +34,14 @@ function devApi(): Plugin {
 }
 
 /**
- * Locally, the drip and sponsor keys come from the project's Stellar CLI identities when the shell
- * has not set them. They are read once at startup, held in this process's memory, never written
- * to disk and never bundled for the browser.
+ * For my own machine only: I keep my testnet keys in a Stellar CLI wrapper outside this repository. In any
+ * other clone that file does not exist, so this does nothing and the keys come from web/.env.local or the
+ * shell. The value is held in this process's memory, never written to disk and never sent to the browser.
  */
 function loadDevSecret(envName: string, identity: string): void {
   if (process.env[envName]) return;
   const st = path.resolve(HERE, "../../working/bin/st");
-  if (!existsSync(st)) return;
+  if (!existsSync(st)) return; // everyone but me
   try {
     const secret = execFileSync(st, ["keys", "secret", identity], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     if (secret.startsWith("S")) process.env[envName] = secret;

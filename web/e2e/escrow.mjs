@@ -10,7 +10,7 @@ import path from "node:path";
 import { rpc, TransactionBuilder, Networks } from "sdk17";
 
 const RECIPIENT = process.argv[2];
-const BASE = process.argv[3] ?? "http://localhost:5177";
+const BASE = process.argv[3] ?? "http://localhost:5173";
 const OUT = process.argv[4];
 const SHOTS = process.argv[5];
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";

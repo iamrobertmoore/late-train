@@ -60,9 +60,9 @@ its hash on the next run, and everything else is on chain or in the state file.
 | `RDM_BOARD_URL`, `RDM_BOARD_KEY` | Source A. The key is sent as the `x-apikey` header and never logged. |
 | `RELAY_URL` | Source B, if not the public relay. |
 | `KEEPER_STATE` | State file path. Default `.keeper/testnet.json` (git-ignored). |
-| `ST_BIN` | Stellar CLI wrapper used when a secret is not set. Default `../working/bin/st`. |
+| `ST_BIN` | Optional. A Stellar CLI to ask for a secret that is not set, for example `stellar`. Without it a missing secret is an error. (On my own machine it defaults to a wrapper outside this repository, which a clone does not have.) |
 
-Secrets are read when a command needs them, from the variable or else from the Stellar CLI
+Secrets are read when a command needs them, from the variable or else from `ST_BIN`
 (`stellar keys secret <identity>`). They are kept in memory only, never written to disk and
 never printed. `.env.example` lists the names.
 

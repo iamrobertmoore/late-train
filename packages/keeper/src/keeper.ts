@@ -1,3 +1,5 @@
+import type { Event as OracleEvent } from 'event-oracle-client';
+import type { Market } from 'market-client';
 import { BackedUpSource, MarketplaceSource, RelaySource, openTrust, trustEnv, type ArrivalRead, type Candidate, type ArrivalSource, type TrustStream } from 'rail-feed';
 import { ContractError, nativeOf, short, sleep, type Chain, type Decision } from './chain.ts';
 import { OPEN_DEFAULTS, STATIONS } from './config.ts';
@@ -5,7 +7,8 @@ import { log } from './log.ts';
 import { describeRead, fmtUsdc, fmtValue, labelOf, pickTrains, repeatsRefused, routeOf, shouldReport, valueOf, whyClose, type OwnRead } from './pick.ts';
 import { fmtPrice, loadPunctuality, operatorFor, pricesBps, seedPlan, type PunctualityTable, type RouteStats, type SeedPlan } from './prior.ts';
 import { keypair } from './secrets.ts';
-import { aggregateStats, type Stats, type StatsEvent } from './stats.ts';
+import { aggregateStats, type Stats, type StatsEvent, type StatsMarket } from './stats.ts';
+import { BATCH, bytesKey, decodeAs, progress, readEntries, storageKey, u64Key } from './ledger.ts';
 import { eventIdOf, openRecords, parseSubject, saveState, subjectFor, type MarketRecord, type Reporter, type State } from './state.ts';
 
 type Tagged = { tag: string };
@@ -713,21 +716,38 @@ export class Keeper {
 
   // ----- stats -----
 
-  /** Totals for the current market contract, from chain only. */
+  /**
+   * Totals for the current market contract, from chain only. Markets and events are read as contract
+   * storage, 200 at a time. One the ledger read does not return is asked of the contract instead, which
+   * answers or throws, so no market is ever left out of the count.
+   */
   async stats(): Promise<Stats> {
+    const { market, eventOracle } = this.chain.dep;
     const n = Number(await this.chain.readMarket('market_count', (c) => c.market_count()));
     const tolerance = BigInt((await this.chain.readOracle('config', (o) => o.config())).tolerance);
-    const markets = [];
-    const events = new Map<string, StatsEvent>();
-    for (let i = 0; i < n; i++) {
-      const m = await this.chain.readMarket(`market ${i}`, (c) => c.market({ market: BigInt(i) }));
+    const ids = Array.from({ length: n }, (_, i) => i);
+    log(`reading ${n} markets and the oracle event behind each, ${BATCH} at a time`);
+
+    const marketSpec = this.chain.market().spec;
+    const stored = await readEntries(this.chain.server, ids.map((i) => storageKey(market, 'Market', u64Key(i))), progress('markets', n));
+    const markets: StatsMarket[] = [];
+    for (const i of ids) {
+      const v = stored[i];
+      const m = v ? decodeAs<Market>(marketSpec, 'Market', v) : await this.chain.readMarket(`market ${i}`, (c) => c.market({ market: BigInt(i) }));
       markets.push({ event: m.event, status: m.status, staked: BigInt(m.staked), outcome: m.outcome });
-      const hex = Buffer.from(m.event).toString('hex');
-      if (events.has(hex)) continue;
-      const ev = await this.chain.readOracle('event', (o) => o.event({ event: Buffer.from(m.event) }));
-      events.set(hex, { status: ev.status, refusals: Number(ev.refusals), reads: readsOf(ev.reads).map(([k, r]) => [k, { value: BigInt(r.value), observed_at: BigInt(r.observed_at) }]) });
     }
-    return aggregateStats({ market: this.chain.dep.market, oracle: this.chain.dep.eventOracle, tolerance, markets, events });
+
+    const oracleSpec = this.chain.oracle().spec;
+    const hexes = [...new Set(markets.map((m) => Buffer.from(m.event).toString('hex')))];
+    const keys = hexes.map((h) => storageKey(eventOracle, 'Event', bytesKey(Buffer.from(h, 'hex'))));
+    const found = await readEntries(this.chain.server, keys, progress('oracle events', hexes.length));
+    const events = new Map<string, StatsEvent>();
+    for (const [i, h] of hexes.entries()) {
+      const v = found[i];
+      const ev = v ? decodeAs<OracleEvent>(oracleSpec, 'Event', v) : await this.chain.readOracle('event', (o) => o.event({ event: Buffer.from(h, 'hex') }));
+      events.set(h, { status: ev.status, refusals: Number(ev.refusals), reads: readsOf(ev.reads).map(([k, r]) => [k, { value: BigInt(r.value), observed_at: BigInt(r.observed_at) }]) });
+    }
+    return aggregateStats({ market, oracle: eventOracle, tolerance, markets, events });
   }
 
   status() {

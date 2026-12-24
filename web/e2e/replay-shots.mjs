@@ -4,7 +4,7 @@
 import puppeteer from "puppeteer-core";
 import path from "node:path";
 
-const [BASE = "http://localhost:5176", DIR = ".", PREFIX = "replay"] = process.argv.slice(2);
+const [BASE = "http://localhost:5173", DIR = ".", PREFIX = "replay"] = process.argv.slice(2);
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const LABEL = "Replay of real trains recorded on 21 Dec 2026";
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--no-first-run"] });
