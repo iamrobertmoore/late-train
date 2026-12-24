@@ -30,7 +30,7 @@ export function pickTrains(cands: Candidate[], o: PickOptions): Candidate[] {
   const routes = new Set(o.takenRoutes ?? []);
   const rids = new Set(o.takenRids ?? []);
   const ok = cands
-    .filter((c) => !c.dividing && !c.cancelled && !c.terminates && c.sta >= lo && c.sta <= hi && c.fromCrs !== c.destCrs && !forecastLate(c))
+    .filter((c) => suits(c, lo, hi))
     .sort((a, b) => a.sta - b.sta || a.rid.localeCompare(b.rid));
   const byStation = new Map<string, Candidate[]>();
   for (const c of ok) {
@@ -53,6 +53,42 @@ export function pickTrains(cands: Candidate[], o: PickOptions): Candidate[] {
     }
   }
   return out;
+}
+
+/** A train a market can be opened on: due between `lo` and `hi`, running as planned, and going on in one piece. */
+const suits = (c: Candidate, lo: number, hi: number) =>
+  !c.dividing && !c.cancelled && !c.terminates && c.sta >= lo && c.sta <= hi && c.fromCrs !== c.destCrs && !forecastLate(c);
+
+/** Cuts a long window into equal pieces of at most `piece` minutes, as one board covers two hours at most. */
+export function spans(minMinutes: number, maxMinutes: number, piece = 90): [number, number][] {
+  const n = Math.max(0, Math.ceil((maxMinutes - minMinutes) / piece));
+  const edge = (i: number) => Math.round(minMinutes + ((maxMinutes - minMinutes) * i) / n);
+  return Array.from({ length: n }, (_, i) => [edge(i), edge(i + 1)]);
+}
+
+export interface LaterOptions {
+  now: number;
+  minMinutes: number;
+  maxMinutes: number;
+  /** How many later trains are wanted in all: the window is cut into this many equal parts. */
+  want: number;
+  takenRids?: Set<string>;
+}
+
+/**
+ * The next train to open hours ahead, given the later ones already `held`, or null. It comes from the part of
+ * the window with the fewest held, then the station with the fewest, then it is the soonest. One per route.
+ */
+export function pickLater(cands: Candidate[], held: Pick<Candidate, 'sta' | 'fromCrs' | 'destCrs'>[], o: LaterOptions): Candidate | null {
+  const lo = o.now + o.minMinutes * 60;
+  const hi = o.now + o.maxMinutes * 60;
+  // A held train that has come nearer than the window counts in its first part.
+  const part = (sta: number) => Math.min(o.want - 1, Math.max(0, Math.floor(((sta - lo) / (hi - lo)) * o.want)));
+  const routes = new Set(held.map(routeOf));
+  const inPart = (c: Candidate) => held.filter((h) => part(h.sta) === part(c.sta)).length;
+  const atStation = (c: Candidate) => held.filter((h) => h.destCrs === c.destCrs).length;
+  const ok = cands.filter((c) => suits(c, lo, hi) && !o.takenRids?.has(c.rid) && !routes.has(routeOf(c)));
+  return ok.sort((a, b) => inPart(a) - inPart(b) || atStation(a) - atStation(b) || a.sta - b.sta || a.rid.localeCompare(b.rid))[0] ?? null;
 }
 
 /** Whether the feed already expects this train late enough that its history no longer prices it. */

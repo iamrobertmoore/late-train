@@ -4,7 +4,7 @@ import { BackedUpSource, MarketplaceSource, RelaySource, openTrust, trustEnv, ty
 import { ContractError, nativeOf, short, sleep, type Chain, type Decision } from './chain.ts';
 import { OPEN_DEFAULTS, STATIONS } from './config.ts';
 import { log } from './log.ts';
-import { describeRead, fmtUsdc, fmtValue, labelOf, pickTrains, repeatsRefused, routeOf, shouldReport, valueOf, whyClose, type OwnRead } from './pick.ts';
+import { describeRead, fmtUsdc, fmtValue, labelOf, pickLater, pickTrains, repeatsRefused, routeOf, shouldReport, spans, valueOf, whyClose, type OwnRead } from './pick.ts';
 import { fmtPrice, loadPunctuality, operatorFor, pricesBps, seedPlan, type PunctualityTable, type RouteStats, type SeedPlan } from './prior.ts';
 import { keypair } from './secrets.ts';
 import { aggregateStats, type Stats, type StatsEvent, type StatsMarket } from './stats.ts';
@@ -27,6 +27,16 @@ export const EXPIRE_AFTER_S = 6 * 60 * 60;
 
 /** A market this close to closing on its own is left to do so. */
 const CLOSE_LEAD_S = 30;
+
+/** A train due sooner than this has its forecast checked every tick. */
+const NEAR_CHECK_S = 60 * 60;
+
+/** The most a search for later trains may ask of the feed and of a tick: stations per part of the window, seconds. */
+const LATER_ROUNDS = 3;
+const LATER_SEARCH_S = 60;
+
+/** Trains due within the near window or sooner, and those due beyond it. Each has its own number of markets to keep open. */
+type Pool = 'near' | 'later';
 
 /** The price limit for opening trains: the env value when it is a positive number, else the default. */
 export function maxOpenXlm(env: string | undefined): number {
@@ -127,6 +137,9 @@ export class Keeper {
   private maxAge?: number;
   private marginBps?: number;
   private punctuality?: PunctualityTable;
+  /** When later trains were last searched for, and when each market's forecast was last checked, Unix seconds. */
+  private searchedLater = 0;
+  private readonly checked = new Map<number, number>();
   readonly chain: Chain;
   readonly state: State;
   readonly path: string;
@@ -187,35 +200,59 @@ export class Keeper {
 
   // ----- open -----
 
+  private poolOf(sta: number): Pool {
+    return sta <= Date.now() / 1000 + (this.o.maxMinutes ?? OPEN_DEFAULTS.maxMinutes) * 60 ? 'near' : 'later';
+  }
+
+  /** Unsettled markets in one pool. A train opened hours ahead counts as near once it is due that soon. */
+  private inPool(pool: Pool): MarketRecord[] {
+    return openRecords(this.state).filter((m) => this.poolOf(m.sta) === pool);
+  }
+
+  private takingStakes(pool: Pool): MarketRecord[] {
+    return this.inPool(pool).filter((m) => m.closesAt > Date.now() / 1000);
+  }
+
+  private pendingIn(pool: Pool) {
+    return Object.entries(this.state.pending).filter(([, p]) => this.poolOf((p.candidate as Candidate).sta) === pool);
+  }
+
+  /** Every train that has a market, or a listing on its way. None is ever listed twice. */
+  private knownRids(): Set<string> {
+    return new Set([...Object.values(this.state.markets).map((m) => m.rid), ...Object.values(this.state.pending).map((p) => (p.candidate as Candidate).rid)]);
+  }
+
+  /** Whether to pay for new oracle events now. */
+  private async mayOpen(pool: Pool): Promise<boolean> {
+    // Every train opened pays for an oracle event before it is listed. While one of those is
+    // still unlisted, listing may be failing for all of them: pay for no more until it clears.
+    const waiting = this.pendingIn(pool).length;
+    if (waiting) {
+      log(`open: ${waiting} opened on the oracle but not listed yet; opening nothing new, still settling`);
+      return false;
+    }
+    const cap = maxOpenXlm(process.env.KEEPER_MAX_OPEN_XLM);
+    const cost = await this.chain.openCostXlm(keypair('admin'));
+    if (cost > cap) {
+      log(`open: an oracle event costs ${cost.toFixed(1)} XLM now, over the ${cap} XLM limit; opening nothing, still settling`);
+      return false;
+    }
+    return true;
+  }
+
   async open(max = OPEN_DEFAULTS.max) {
-    const now = Date.now() / 1000;
     const dry = !!this.o.dryRun;
-    const takingStakes = () => openRecords(this.state).filter((m) => m.closesAt > now);
-    if (!dry) await this.finishPending(max - takingStakes().length);
-    const backable = takingStakes();
+    if (!dry) await this.finishPending('near', max - this.takingStakes('near').length);
+    const backable = this.takingStakes('near');
     // A dry run plans up to `max` trains whatever is already open.
     const need = dry ? max : max - backable.length;
     if (need <= 0) {
       log(`open: ${backable.length} markets still taking stakes, none needed`);
       return [];
     }
-    if (!dry) {
-      // Every train opened pays for an oracle event before it is listed. While one of those is
-      // still unlisted, listing may be failing for all of them: pay for no more until it clears.
-      const waiting = Object.keys(this.state.pending).length;
-      if (waiting) {
-        log(`open: ${waiting} opened on the oracle but not listed yet; opening nothing new, still settling`);
-        return [];
-      }
-      const cap = maxOpenXlm(process.env.KEEPER_MAX_OPEN_XLM);
-      const cost = await this.chain.openCostXlm(keypair('admin'));
-      if (cost > cap) {
-        log(`open: an oracle event costs ${cost.toFixed(1)} XLM now, over the ${cap} XLM limit; opening nothing, still settling`);
-        return [];
-      }
-    }
-    const takenRoutes = new Set(openRecords(this.state).map((m) => m.route));
-    const takenRids = new Set(Object.values(this.state.markets).map((m) => m.rid));
+    if (!dry && !(await this.mayOpen('near'))) return [];
+    const takenRoutes = new Set(this.inPool('near').map((m) => m.route));
+    const takenRids = this.knownRids();
     const stations = shuffle(this.o.stations ?? STATIONS);
     const minMinutes = this.o.minMinutes ?? OPEN_DEFAULTS.minMinutes;
     const maxMinutes = this.o.maxMinutes ?? OPEN_DEFAULTS.maxMinutes;
@@ -270,6 +307,69 @@ export class Keeper {
     return opened;
   }
 
+  /**
+   * Keeps up to `max` markets open on trains due hours ahead, for anyone who wants to back or pay on a train
+   * before leaving home. Finding none, as in the evening, is normal and logs nothing.
+   */
+  async openLater(max = OPEN_DEFAULTS.later) {
+    const dry = !!this.o.dryRun;
+    if (!dry) await this.finishPending('later', max - this.takingStakes('later').length);
+    const held = dry ? [] : this.takingStakes('later');
+    const now = Date.now() / 1000;
+    if (held.length >= max || now - this.searchedLater < OPEN_DEFAULTS.laterEverySeconds) return [];
+    this.searchedLater = now;
+    if (!dry && !(await this.mayOpen('later'))) return [];
+    const opened: (MarketRecord | ListingPlan)[] = [];
+    await this.searchLater(max, held, async (c) => {
+      const why = await this.vet(c);
+      if (why) {
+        log(`open later: skip ${c.trainid} ${routeOf(c)}: ${why}`);
+        return false;
+      }
+      try {
+        const got = dry ? await this.planListing(c, true) : await this.openMarket(c);
+        if (!got) return false;
+        opened.push(got);
+        if (dry) log(`open later (dry run): would ${describePlan(got as ListingPlan)}`);
+        return true;
+      } catch (e) {
+        throw new Error(`${c.trainid} ${routeOf(c)} failed, stopping this search: ${short(e)}`);
+      }
+    });
+    if (dry) log(`open later (dry run): planned ${opened.length} of ${max}; nothing sent, no state written`);
+    else if (opened.length) log(`open later: opened ${opened.length} of ${max - held.length} wanted`);
+    return opened;
+  }
+
+  /**
+   * Offers trains due hours ahead to `take`, best first, until `max` are held with those in `held`. It reads one
+   * station's board for each part of the window, and another round of stations only while there is still room.
+   */
+  private async searchLater(max: number, held: Pick<Candidate, 'sta' | 'fromCrs' | 'destCrs'>[], take: (c: Candidate) => Promise<boolean>) {
+    const now = Date.now() / 1000;
+    const minMinutes = Math.max(OPEN_DEFAULTS.laterMinMinutes, this.o.maxMinutes ?? OPEN_DEFAULTS.maxMinutes);
+    const maxMinutes = OPEN_DEFAULTS.laterMaxMinutes;
+    const have = held.slice();
+    const takenRids = this.knownRids();
+    const stations = shuffle(this.o.stations ?? STATIONS);
+    const overTime = () => Date.now() / 1000 - now > LATER_SEARCH_S;
+    let tries = max - have.length + 6;
+    for (let round = 0; round < Math.min(LATER_ROUNDS, stations.length) && have.length < max; round++) {
+      const cands: Candidate[] = [];
+      for (const [i, [from, to]] of spans(minMinutes, maxMinutes).entries()) {
+        if (overTime()) return;
+        cands.push(...(await this.marketplace.upcomingArrivals({ stations: [stations[(round + i) % stations.length]], minMinutes: from, maxMinutes: to, now })));
+      }
+      while (have.length < max) {
+        const c = pickLater(cands, have, { now, minMinutes, maxMinutes, want: max, takenRids });
+        if (!c) break;
+        if (overTime() || tries-- <= 0) return;
+        takenRids.add(c.rid);
+        if (await take(c)) have.push(c);
+      }
+    }
+  }
+
   private async margin(): Promise<number> {
     this.marginBps ??= Number((await this.chain.readMarket('params', (c) => c.params())).margin_bps);
     return this.marginBps;
@@ -320,14 +420,21 @@ export class Keeper {
   }
 
   /** Lists what `open` would pick now, without opening anything. */
-  async scan(max = OPEN_DEFAULTS.max) {
+  async scan(max = OPEN_DEFAULTS.max, later = OPEN_DEFAULTS.later) {
     const now = Date.now() / 1000;
     const minMinutes = this.o.minMinutes ?? OPEN_DEFAULTS.minMinutes;
     const maxMinutes = this.o.maxMinutes ?? OPEN_DEFAULTS.maxMinutes;
     const cands = await this.marketplace.upcomingArrivals({ stations: this.o.stations ?? STATIONS, minMinutes, maxMinutes, now });
     const picks = pickTrains(cands, { max, now, minMinutes, maxMinutes });
     log(`scan: ${cands.length} trains call and go on at the watched stations in the window; would try:`);
-    for (const c of picks) log(`  ${labelOf(c)}  ${c.trainid} ${c.operator} rid ${c.rid} ${routeOf(c)} vet: ${(await this.vet(c)) ?? 'ok'}`);
+    const show = async (c: Candidate) => {
+      const why = await this.vet(c);
+      log(`  ${labelOf(c)}  ${c.trainid} ${c.operator} rid ${c.rid} ${routeOf(c)} vet: ${why ?? 'ok'}`);
+      return !why;
+    };
+    for (const c of picks) await show(c);
+    log(`scan: ${later} wanted ${OPEN_DEFAULTS.laterMinMinutes / 60} to ${OPEN_DEFAULTS.laterMaxMinutes / 60} hours ahead; would try:`);
+    await this.searchLater(later, [], show);
     return picks;
   }
 
@@ -420,9 +527,11 @@ export class Keeper {
     return rec;
   }
 
-  /** Lists events that were opened on the oracle but whose listing never confirmed. */
-  private async finishPending(room: number) {
-    for (const [hex, p] of Object.entries(this.state.pending)) {
+  /** Lists one pool's events that were opened on the oracle but whose listing never confirmed. */
+  private async finishPending(pool: Pool, room: number) {
+    const waiting = this.pendingIn(pool);
+    if (!waiting.length) return;
+    for (const [hex, p] of waiting) {
       const c = p.candidate as Candidate;
       if (Object.values(this.state.markets).some((m) => m.event === hex) || c.sta - OPEN_DEFAULTS.closeBeforeSeconds <= Date.now() / 1000 + 60) {
         delete this.state.pending[hex];
@@ -476,10 +585,14 @@ export class Keeper {
 
   /**
    * Stops new stakes on a train once its live forecast no longer matches the price it was listed at.
-   * Stakes already placed keep their price and settle as usual.
+   * Stakes already placed keep their price and settle as usual. A train more than an hour away is checked
+   * every ten minutes, a nearer one every time.
    */
   async closeEarly() {
-    const taking = Object.values(this.state.markets).filter((m) => m.status === 'open' && !m.tx.close && Date.now() / 1000 < m.closesAt - CLOSE_LEAD_S);
+    const now = Date.now() / 1000;
+    const due = (m: MarketRecord) => m.sta - now <= NEAR_CHECK_S || now - (this.checked.get(m.market) ?? 0) >= OPEN_DEFAULTS.laterEverySeconds;
+    const taking = Object.values(this.state.markets).filter((m) => m.status === 'open' && !m.tx.close && now < m.closesAt - CLOSE_LEAD_S && due(m));
+    for (const m of taking) this.checked.set(m.market, now);
     const admin = keypair('admin');
     const feed = this.source('a');
     const looks = await Promise.all(taking.map(async (rec) => {
@@ -673,7 +786,7 @@ export class Keeper {
 
   // ----- tick and loop -----
 
-  async tick(max = OPEN_DEFAULTS.max) {
+  async tick(max = OPEN_DEFAULTS.max, later = OPEN_DEFAULTS.later) {
     for (const [name, step] of [
       ['close', () => this.closeEarly()],
       ['open', () => this.open(max)],
@@ -681,6 +794,8 @@ export class Keeper {
       ['report b', () => this.report('b')],
       ['settle', () => this.settle()],
       ['release', () => this.release()],
+      // Last, so a slow or failing search holds up nothing above.
+      ['open later', () => this.openLater(later)],
     ] as const) {
       try {
         await step();
@@ -690,8 +805,8 @@ export class Keeper {
     }
   }
 
-  async loop(max = OPEN_DEFAULTS.max, intervalSec = 60) {
-    log(`loop: every ${intervalSec}s, keeping up to ${max} markets taking stakes; pid ${process.pid}`);
+  async loop(max = OPEN_DEFAULTS.max, intervalSec = 60, later = OPEN_DEFAULTS.later) {
+    log(`loop: every ${intervalSec}s, keeping up to ${max} markets taking stakes and ${later} more on later trains; pid ${process.pid}`);
     // SIGTERM or SIGINT stops after the tick in progress, never in the middle of a send.
     let stopping = false;
     let ticking = false;
@@ -705,7 +820,7 @@ export class Keeper {
     while (!stopping) {
       const t0 = Date.now();
       ticking = true;
-      await this.tick(max);
+      await this.tick(max, later);
       ticking = false;
       if (stopping) break;
       await sleep(Math.max(1000, intervalSec * 1000 - (Date.now() - t0)));

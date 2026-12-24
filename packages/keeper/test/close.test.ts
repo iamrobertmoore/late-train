@@ -78,6 +78,19 @@ describe('closing trains early', () => {
     expect(looked).toEqual(['r4']);
   });
 
+  it('checks a train over an hour away every ten minutes, and every time once it is nearer', async () => {
+    const due = (min: number) => ({ sta: now + min * 60, closesAt: now + min * 60 - 120 });
+    const { k, looked } = setup([rec(1, due(240)), rec(2, due(65)), rec(3, due(59))], () => pending());
+    const clock = vi.spyOn(Date, 'now');
+    for (const min of [0, 1, 6, 9.9, 10, 11]) {
+      clock.mockReturnValue((now + min * 60) * 1000);
+      await k.closeEarly();
+    }
+    clock.mockRestore();
+    const times = (rid: string) => looked.filter((r) => r === rid).length;
+    expect([times('r1'), times('r2'), times('r3')]).toEqual([2, 5, 6]);
+  });
+
   it('carries on past a feed error and a refused transaction, and tries again next time', async () => {
     const { k, state, closed } = setup([rec(8), rec(9), rec(10)], (rid) => {
       if (rid === 'r8') throw new Error('HTTP 500');

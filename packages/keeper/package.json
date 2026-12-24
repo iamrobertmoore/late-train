@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Opens Late Train markets on real trains, reports arrivals to the oracle from two independent sources, and settles.",
+  "description": "Opens Late Train markets on real trains, reports arrivals to the oracle from two reporters, and settles.",
   "bin": { "keeper": "./src/cli.ts" },
   "scripts": {
     "build": "tsc --noEmit",

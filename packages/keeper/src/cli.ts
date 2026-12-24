@@ -1,31 +1,36 @@
 #!/usr/bin/env node
 // pnpm keeper <command> [options]. See packages/keeper/README.md.
+import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { Chain, short } from './chain.ts';
 import { OPEN_DEFAULTS, loadDeployment, statePath } from './config.ts';
 import { Keeper } from './keeper.ts';
 import { log, logOut } from './log.ts';
 import { parseUsdc } from './pick.ts';
-import { emptyState, loadState } from './state.ts';
+import { describeSources, sourcesCsv, sourcesOf } from './sources.ts';
+import { emptyState, loadState, type State } from './state.ts';
 import { formatStats } from './stats.ts';
 
 const USAGE = `usage: pnpm keeper <command> [options]
 
-  open                 open markets on trains due 10 to 40 min from now (up to --max taking stakes);
+  open                 open markets on trains due 10 to 40 min from now (up to --max taking stakes),
+                       and on up to --later trains due 2 to 8 hours from now;
                        a route with no record is first seeded from its operator's ORR punctuality
   open --dry-run       print what open would seed and list, and at what prices; sends nothing
-  report --as a|b      report arrivals: a reads only the marketplace, b only the relay
+  report --as a|b      report arrivals: a reads Darwin (marketplace); b reads TRUST when it is set up, else a Darwin relay
   settle               settle every market whose oracle outcome is final; refund any with no outcome 6 h after closing
-  tick                 open, report a, report b, settle, release deals, once
+  tick                 close early, open, report a, report b, settle, release deals, open later trains, once
   loop                 tick every --interval seconds until stopped
   scan                 show the trains open would pick now, without opening
   rebuild              rebuild the local state file from chain
   status               list the markets in the state file
   stats [--json]       totals for the market contract, from chain
+  sources --out F      write which feed was behind each reporter's read in every settled market, as CSV;
+                       --log <file> fills in from the keeper's log what the state file does not have
   back <market> <late|on-time> <usdc> [--identity treasury]
                        stake on a market (testnet USDC)
 
-options: --max N (default ${OPEN_DEFAULTS.max})  --interval S (default 60)  --stations BHM,MAN,...
+options: --max N (default ${OPEN_DEFAULTS.max})  --later N (default ${OPEN_DEFAULTS.later}, 0 for none)  --interval S (default 60)  --stations BHM,MAN,...
          --min M --max-minutes M (arrival window, default ${OPEN_DEFAULTS.minMinutes} to ${OPEN_DEFAULTS.maxMinutes})`;
 
 async function main() {
@@ -34,6 +39,9 @@ async function main() {
     options: {
       as: { type: 'string' },
       max: { type: 'string' },
+      later: { type: 'string' },
+      out: { type: 'string' },
+      log: { type: 'string' },
       interval: { type: 'string' },
       stations: { type: 'string' },
       min: { type: 'string' },
@@ -58,6 +66,16 @@ async function main() {
     process.stdout.write(`${values.json ? JSON.stringify(s, null, 2) : formatStats(s)}\n`);
     return;
   }
+  if (cmd === 'sources') {
+    if (!values.out) throw new Error('sources needs --out <file.csv>');
+    // The state file says which contract its ids belong to: the first one's overlap the current one's.
+    const s = JSON.parse(readFileSync(statePath(), 'utf8')) as State;
+    if (s.market !== dep.market && s.market !== dep.marketV1) throw new Error(`state file ${statePath()} is for a market contract not in deployments/testnet.json`);
+    const found = sourcesOf(s, values.log ? readFileSync(values.log, 'utf8') : '');
+    writeFileSync(values.out, sourcesCsv(s.market, found));
+    log(describeSources(found));
+    return;
+  }
   const dryRun = !!values['dry-run'];
   if (dryRun && cmd !== 'open') throw new Error('--dry-run is for open only');
   const path = statePath();
@@ -74,9 +92,11 @@ async function main() {
     await keeper.rebuild();
   }
   const max = values.max ? Number(values.max) : OPEN_DEFAULTS.max;
+  const later = values.later ? Number(values.later) : OPEN_DEFAULTS.later;
   switch (cmd) {
     case 'open':
       await keeper.open(max);
+      await keeper.openLater(later);
       break;
     case 'report': {
       const who = values.as;
@@ -88,13 +108,13 @@ async function main() {
       await keeper.settle();
       break;
     case 'tick':
-      await keeper.tick(max);
+      await keeper.tick(max, later);
       break;
     case 'loop':
-      await keeper.loop(max, values.interval ? Number(values.interval) : 60);
+      await keeper.loop(max, values.interval ? Number(values.interval) : 60, later);
       break;
     case 'scan':
-      await keeper.scan(max);
+      await keeper.scan(max, later);
       break;
     case 'rebuild':
       await keeper.rebuild();
