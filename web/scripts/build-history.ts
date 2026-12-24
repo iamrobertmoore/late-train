@@ -5,10 +5,10 @@
  * Everything comes from testnet; run it yourself and compare. The RPC forgets events after about a week, so
  * older transaction hashes come from the previous record.csv, when there is one.
  *
- * Which feed reporter B read is not on chain. It comes from the keeper's log (`keeper sources`), when given, and
- * from the previous record.csv otherwise.
+ * Which feed reporter B read is not on chain. It comes from the keeper's log (`keeper sources`) or another
+ * record.csv, when given, and from the previous record.csv otherwise.
  *
- *   node web/scripts/build-history.ts <out dir> [previous record.csv] [sources.csv]
+ *   node web/scripts/build-history.ts <out dir> [previous record.csv] [sources.csv or record.csv]
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -39,10 +39,13 @@ try {
 
   if (sources) {
     const [head, ...rows] = readFileSync(sources, "utf8").trim().split("\n");
-    if (head !== "contract,market,reporter_a,reporter_b") throw new Error(`${sources} is not from "keeper sources"`);
+    const at = (head ?? "").split(",").indexOf("reporter_b");
+    if (!head?.startsWith("contract,market,") || at < 0) throw new Error(`${sources} has no reporter_b column`);
     for (const row of rows) {
-      const [contract, id, , b] = row.split(",");
-      const tag = contract === CONTRACTS.market ? "v2" : contract === CONTRACTS.marketV1 ? "v1" : undefined;
+      const cells = row.split(",");
+      const [contract, id] = cells;
+      const b = cells[at];
+      const tag = contract === "v2" || contract === CONTRACTS.market ? "v2" : contract === "v1" || contract === CONTRACTS.marketV1 ? "v1" : undefined;
       if (tag && b) feedB.set(`${tag}:${id}`, b);
     }
   }

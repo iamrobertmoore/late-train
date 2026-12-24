@@ -34,7 +34,8 @@ jobs:
             git worktree add --orphan -b data out
             cp web/public/record.csv out/
           fi
-      - run: node web/scripts/build-history.ts out out/record.csv
+      # The keeper's log is not here: which feed was read comes from the last record.csv it was written to.
+      - run: node web/scripts/build-history.ts out out/record.csv web/public/record.csv
       - name: Publish to the data branch
         working-directory: out
         run: |
