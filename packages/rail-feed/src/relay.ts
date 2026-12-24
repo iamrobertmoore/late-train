@@ -89,6 +89,7 @@ export class RelaySource implements RailSource {
 function candidateFrom(svc: DarwinService, board: DarwinBoard, crs: string): Candidate | null {
   if (svc.isPassengerService === false) return null;
   const sta = darwinTime(svc.sta);
+  const eta = darwinTime(svc.eta);
   const origin = svc.origin?.[0];
   if (!sta || !origin?.crs || origin.crs === crs) return null;
   const stdHere = darwinTime(svc.std);
@@ -103,6 +104,7 @@ function candidateFrom(svc: DarwinService, board: DarwinBoard, crs: string): Can
     destName: board.locationName ?? crs,
     staLocal: sta,
     sta: londonToEpoch(sta),
+    eta: eta ? londonToEpoch(eta) : undefined,
     std: stdHere ? londonToEpoch(stdHere) : undefined,
     terminusCrs: svc.destination?.[0]?.crs ?? '',
     terminates: !stdHere,

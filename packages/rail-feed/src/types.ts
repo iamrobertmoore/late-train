@@ -16,6 +16,8 @@ export interface Candidate {
   /** Scheduled arrival at `destCrs`, as a Darwin local time and as Unix seconds. */
   staLocal: string;
   sta: number;
+  /** The feed's forecast of that arrival when the board was read, Unix seconds, when it gives one. */
+  eta?: number;
   /** Where the train itself ends, for information. */
   terminusCrs: string;
   /** The train joins or divides somewhere: avoided, as far stops can sit under another RID. */

@@ -42,6 +42,11 @@ export const OPEN_DEFAULTS = {
   closeBeforeSeconds: 2 * 60,
   /** "Late" means at least this many seconds after the scheduled arrival. */
   lateAfterSeconds: 300,
+  /**
+   * List no train already forecast this late. Prices come from the route's history and are fixed at listing,
+   * so a train known to be running late would be on sale at the price of an ordinary one.
+   */
+  forecastLateSeconds: 3 * 60,
   /** Stop reading a train this long after its scheduled arrival if no source has an outcome. */
   giveUpSeconds: 6 * 3600,
   /**

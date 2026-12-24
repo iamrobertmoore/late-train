@@ -21,7 +21,7 @@ export interface PickOptions {
 
 /**
  * Up to `max` trains, at most one per route, never one that joins, divides, ends at the
- * station or is already cancelled. Spread across stations: the soonest train at each
+ * station, is already cancelled or is already forecast late. Spread across stations: the soonest train at each
  * station first, then the next, and so on.
  */
 export function pickTrains(cands: Candidate[], o: PickOptions): Candidate[] {
@@ -30,7 +30,7 @@ export function pickTrains(cands: Candidate[], o: PickOptions): Candidate[] {
   const routes = new Set(o.takenRoutes ?? []);
   const rids = new Set(o.takenRids ?? []);
   const ok = cands
-    .filter((c) => !c.dividing && !c.cancelled && !c.terminates && c.sta >= lo && c.sta <= hi && c.fromCrs !== c.destCrs)
+    .filter((c) => !c.dividing && !c.cancelled && !c.terminates && c.sta >= lo && c.sta <= hi && c.fromCrs !== c.destCrs && !forecastLate(c))
     .sort((a, b) => a.sta - b.sta || a.rid.localeCompare(b.rid));
   const byStation = new Map<string, Candidate[]>();
   for (const c of ok) {
@@ -54,6 +54,9 @@ export function pickTrains(cands: Candidate[], o: PickOptions): Candidate[] {
   }
   return out;
 }
+
+/** Whether the feed already expects this train late enough that its history no longer prices it. */
+export const forecastLate = (c: Pick<Candidate, 'sta' | 'eta'>) => c.eta !== undefined && c.eta - c.sta >= OPEN_DEFAULTS.forecastLateSeconds;
 
 /** The value a reporter sends for a read, or null when there is nothing to report yet. */
 export function valueOf(read: ArrivalRead): bigint | null {

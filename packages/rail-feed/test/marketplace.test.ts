@@ -88,6 +88,8 @@ describe('marketplace upcoming arrivals', () => {
     }
     const plymouth = cs.find((c) => c.trainid === '2P43');
     expect(plymouth).toMatchObject({ fromCrs: 'BMV', destName: 'Birmingham New Street', staLocal: '2026-12-21T16:03:00', operatorCode: 'LM' });
+    // The recorded board forecasts it on time, to the minute.
+    expect(plymouth?.eta).toBe(utc('2026-12-21T16:03:00'));
     // Ordered by arrival.
     expect(cs.map((c) => c.sta)).toEqual(cs.map((c) => c.sta).slice().sort((a, b) => a - b));
   });

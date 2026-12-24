@@ -43,6 +43,15 @@ describe('picking trains', () => {
     expect(pickTrains([a, c, d], { max: 6, now: NOW, takenRoutes: new Set(['NCL-BHM']), takenRids: new Set([d.rid]) })).toEqual([c]);
   });
 
+  it('lists no train already forecast three minutes late or more', () => {
+    const sta = NOW + 20 * 60;
+    const early = cand({ fromCrs: 'A', eta: sta - 60 });
+    const slight = cand({ fromCrs: 'B', eta: sta + 179 });
+    const late = cand({ fromCrs: 'C', eta: sta + 180 });
+    const unknown = cand({ fromCrs: 'D' });
+    expect(pickTrains([early, slight, late, unknown], { max: 9, now: NOW }).map((c) => c.fromCrs).sort()).toEqual(['A', 'B', 'D']);
+  });
+
   it('spreads across stations before taking a second train at one', () => {
     const bhm1 = cand({ fromCrs: 'X1', sta: NOW + 11 * 60 });
     const bhm2 = cand({ fromCrs: 'X2', sta: NOW + 12 * 60 });

@@ -144,6 +144,7 @@ function candidateFrom(svc: DarwinService, board: DarwinBoard, crs: string): Can
   if (svc.isPassengerService === false) return null;
   const sta = darwinTime(svc.sta);
   const stdHere = darwinTime(svc.std);
+  const eta = darwinTime(svc.eta);
   const origin = svc.origin?.[0];
   if (!sta || !stdHere || !origin?.crs || origin.crs === crs) return null;
   return {
@@ -157,6 +158,7 @@ function candidateFrom(svc: DarwinService, board: DarwinBoard, crs: string): Can
     destName: board.locationName ?? crs,
     staLocal: sta,
     sta: londonToEpoch(sta),
+    eta: eta ? londonToEpoch(eta) : undefined,
     std: londonToEpoch(stdHere),
     terminusCrs: svc.destination?.[0]?.crs ?? '',
     terminates: false,
