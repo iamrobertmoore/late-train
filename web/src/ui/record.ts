@@ -123,7 +123,7 @@ export function mountRecord(main: HTMLElement): View {
     <div class="head">
       <div>
         <h1 tabindex="-1">The record</h1>
-        <p>Every train the oracle settled on testnet, counted from the contracts.</p>
+        <p>Every train the oracle settled on testnet, counted from the contracts. <a href="#/fool">Try to fool the oracle</a>.</p>
       </div>
       <p class="sync" data-region="sync" aria-live="polite"></p>
     </div>
@@ -210,6 +210,6 @@ export function mountRecord(main: HTMLElement): View {
 /** The line on the board, once the record has been read. */
 export function recordLine(d: RecordData | undefined): Html {
   if (!d) return html``;
-  return html`<p class="record-strip">${recordStrip(d.summary)} <a href="#/record">See the record</a></p>`;
+  return html`<p class="record-strip">${recordStrip(d.summary)} <a href="#/record">See the record</a> or <a href="#/fool">try to fool the oracle</a>.</p>`;
 }
 

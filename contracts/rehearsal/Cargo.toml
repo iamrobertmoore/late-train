@@ -1,0 +1,21 @@
+[package]
+name = "rehearsal"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Replays made-up reads against a deployed event oracle in one simulated call, so anyone can try to fool it."
+
+[lib]
+crate-type = ["lib", "cdylib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+event-oracle-interface = { path = "../event-oracle-interface" }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+event-oracle = { path = "../event-oracle" }
+
+[lints]
+workspace = true

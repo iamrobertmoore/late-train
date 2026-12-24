@@ -10,6 +10,7 @@ import { mountPool } from "./ui/pool";
 import { mountRecord } from "./ui/record";
 import { mountPay } from "./ui/pay";
 import { mountDeal } from "./ui/deal";
+import { mountFool } from "./ui/fool";
 import { mountReplayMarket } from "./ui/replaymarket";
 import * as player from "./replay/player";
 import { parseAt } from "./replay/timeline";
@@ -40,10 +41,12 @@ function route(): void {
               ? mountPay(main, r.market)
               : r.name === "deal"
                 ? mountDeal(main, r.id)
-                : mountBoard(main, { replay: r.name === "replay" });
+                : r.name === "fool"
+                  ? mountFool(main)
+                  : mountBoard(main, { replay: r.name === "replay" });
   if (r.name === "pool") document.title = "The pool: Late Train";
   else if (r.name === "board") document.title = "Late Train: arrivals you can back";
-  const nav = r.name === "pool" ? "pool" : r.name === "record" ? "record" : r.name === "pay" || r.name === "deal" ? "pay" : "board";
+  const nav = r.name === "pool" ? "pool" : r.name === "record" || r.name === "fool" ? "record" : r.name === "pay" || r.name === "deal" ? "pay" : "board";
   for (const a of document.querySelectorAll<HTMLAnchorElement>("[data-nav]")) {
     if (a.dataset.nav === nav) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
