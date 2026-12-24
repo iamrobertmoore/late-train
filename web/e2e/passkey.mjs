@@ -7,7 +7,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { rpc, TransactionBuilder, Networks } from "sdk17";
 
-const BASE = process.argv[2] ?? "http://localhost:5175";
+const BASE = process.argv[2] ?? "http://localhost:5173";
 const OUT = process.argv[3];
 const SHOTS = process.argv[4];
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";

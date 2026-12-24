@@ -1,8 +1,8 @@
 // Checks the board, market and pool screens for horizontal overflow at every width from 360 to 1600.
-// Usage: node e2e/widths.mjs [baseUrl]   (dev server running; default http://localhost:5175)
+// Usage: node e2e/widths.mjs [baseUrl]   (dev server running; default http://localhost:5173)
 import puppeteer from "puppeteer-core";
 
-const BASE = process.argv[2] ?? "http://localhost:5175";
+const BASE = process.argv[2] ?? "http://localhost:5173";
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--no-first-run"] });
 const page = await browser.newPage();

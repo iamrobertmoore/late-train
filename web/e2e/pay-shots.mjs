@@ -4,7 +4,7 @@
 import puppeteer from "puppeteer-core";
 import path from "node:path";
 
-const [BASE = "http://localhost:5177", DIR = ".", RECIPIENT, DEAL] = process.argv.slice(2);
+const [BASE = "http://localhost:5173", DIR = ".", RECIPIENT, DEAL] = process.argv.slice(2);
 if (!RECIPIENT) throw new Error("usage: node e2e/pay-shots.mjs <baseUrl> <dir> <recipient> [dealId]");
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--no-first-run"] });
