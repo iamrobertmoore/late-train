@@ -8,7 +8,7 @@
 
 [Check every claim](#check-every-claim) · [Pay on arrival](#pay-on-arrival) · [The oracle](#the-oracle) · [The market](#the-market-and-its-pool) · [For agents](#for-agents) · [Run it](#how-to-run)
 
-At 17:43 UTC on 21 Dec 2026 I locked 0.1 USDC on the 17:54 from Holyhead into Manchester Piccadilly, payable if it arrived within 10 minutes. It got in at 18:02:22, 8 min 22 s late. Both reporters posted that time, the oracle decided at 18:02:49, and the keeper released the deal at 18:02:58, 36 seconds after the train stopped ([tx](https://stellar.expert/explorer/testnet/tx/ec78670d940fff1d9212ec90a6e6e154a3c14b1c5d74892ec48a6a7da0176a94)).
+At 17:47 UTC on 21 Dec 2026 I locked 0.1 USDC on the 17:54 from Holyhead into Manchester Piccadilly, payable if it arrived within 10 minutes. It got in at 18:02:22, 8 min 22 s late. Both reporters posted that time, the oracle decided at 18:02:47, and the keeper released the deal at 18:02:57, 35 seconds after the train stopped ([tx](https://stellar.expert/explorer/testnet/tx/ec78670d940fff1d9212ec90a6e6e154a3c14b1c5d74892ec48a6a7da0176a94)).
 
 By 08:28 UTC on 24 Dec, under three days in, the same oracle had settled 1,123 real UK trains on testnet by itself: 209 late, 914 on time. The two reads were within 60 seconds of each other on every one, because the contract refuses anything wider. It had refused reads on 15 trains. The [record](https://late-train-uk.vercel.app/#/record) has the count now, and a button that recounts it from the contracts in your browser.
 
@@ -16,7 +16,7 @@ By 08:28 UTC on 24 Dec, under three days in, the same oracle had settled 1,123 r
 
 ## Check every claim
 
-`pnpm judge` runs all of this in one go, with no keys and no rail licence: it looks up every transaction below on Horizon, reads the current record from the contracts, and runs every test.
+`pnpm judge` runs all of this in one go, with no keys and no rail licence, in about 2 minutes on a fresh clone: it looks up every transaction below on Horizon, reads the current record from the contracts, and runs every test.
 
 | Claim | Evidence | How to check |
 |---|---|---|
@@ -60,15 +60,18 @@ Who reports today: two reporters, each with its own key, run by the keeper on on
 - **Reporter A** reads National Rail's staff departure board (Darwin) through the Rail Data Marketplace.
 - **Reporter B** reads Network Rail's own train movements (TRUST), a live stream that doesn't pass through Darwin. If that stream is down, or has nothing 15 minutes after the scheduled time, B reads a public relay of Darwin instead, and the keeper's log says which one answered.
 
-On 22 Dec I compared the two over about two hours at all 26 stations. TRUST had an answer for 851 of 855 arrivals. It was within the oracle's 60 seconds of Darwin on 824 of them, and gave the same late or on time result on 846. When the two are more than 60 seconds apart the oracle refuses to decide, and stakes go back if they never agree. Until 22 Dec, reporter B read only the relay.
+On 22 Dec I compared the two myself over about two hours at all 26 stations. TRUST had an answer for 851 of 855 arrivals. It was within the oracle's 60 seconds of Darwin on 824 of them, and gave the same late or on time result on 846. That was my own one-off measurement. The raw reads are not in this repository, so you can't reproduce it from here. What you can check from the chain is how close the two reporters were on every arrival the oracle has decided: `pnpm judge` compares them. When the two are more than 60 seconds apart the oracle refuses to decide, and stakes go back if they never agree. Until 22 Dec, reporter B read only the relay.
 
 What this doesn't fix yet: both systems start from Network Rail's trackside equipment, and one person runs both reporters. The contract takes 2 to 8 reporters, and `set_reporters` lets other operators join without a redeploy.
 
+**Build on it:** [the quickstart](contracts/event-oracle-interface/README.md) takes you from an empty folder to a tested contract that waits for a real train, in about ten minutes.
+
 Other contracts depend only on `contracts/event-oracle-interface`. `contracts/arrival-escrow` is a worked example: a sender locks tokens for someone ("pay the driver if the 14:04 arrives within 10 minutes") and `release` pays them or refunds the sender from the oracle's final outcome. It is about 100 lines and imports nothing from the oracle itself.
 
-Both contracts are in the Stellar Registry on testnet, as published Wasm and as named deployed contracts, so another project can find them by name rather than by address:
+Both contracts are in the Stellar Registry on testnet, as published Wasm and as named deployed contracts, so another project can find them by name rather than by address. `stellar registry` is a plugin for the Stellar CLI ([stellar-registry-cli](https://crates.io/crates/stellar-registry-cli)), installed once with cargo:
 
 ```sh
+cargo install --locked stellar-registry-cli
 stellar registry fetch-contract-id unverified/late-train-event-oracle     # CC72VZUD...
 stellar registry fetch-contract-id unverified/late-train-arrival-escrow   # CBZ3B2Z5...
 ```
@@ -105,7 +108,9 @@ pnpm install
 pnpm dev
 ```
 
-Then open http://localhost:5173. To sign in and back a train from your own clone, `pnpm setup:local` makes a fee sponsor and a USDC drip account on testnet and writes them to `web/.env.local` (see `web/.env.example`). Contract tests: `cargo test`. Everything else: `pnpm test`. Both, plus the chain checks: `pnpm judge`.
+Then open http://localhost:5173. To sign in and back a train from your own clone, run `pnpm setup:local`. It makes a fee sponsor and a USDC drip account on testnet and writes them to `web/.env.local` (see `web/.env.example`). Passkey sign-in works straight away. The drip account starts with 0 USDC, so before you can back a train, send it some from [Circle's testnet faucet](https://faucet.circle.com): choose USDC on Stellar Testnet and paste the drip address the script prints.
+
+Contract tests: `cargo test`. Everything else: `pnpm test`. Both, plus the chain checks: `pnpm judge`.
 
 ## On-chain evidence (testnet)
 
@@ -116,8 +121,8 @@ Then open http://localhost:5173. To sign in and back a train from your own clone
 | Pay on arrival on the 17:20 to Clapham Junction, within 10 min | [`520c44ed...c210`](https://stellar.expert/explorer/testnet/tx/520c44ed07b64d95d6ede3cae1c28ef7a97342dba9ac81a3e66e02100ec8c210) |
 | It arrived 12 min 44 s late: the payer is refunded | [`d20a971e...d655`](https://stellar.expert/explorer/testnet/tx/d20a971e8e728e3154b6194f3b7ae9b76b49dc9dc93e33777cc4fa034a35d655) |
 | Pay on arrival: 0.1 USDC locked on the 17:54 Manchester Piccadilly from Holyhead, within 10 min | [`2d181571...4a57`](https://stellar.expert/explorer/testnet/tx/2d1815715dff4cd574729abbd91837b6c2123ecf87c320c1d1201f1298974a57) |
-| Arrived 18:02:22, 8 min 22 s late by both sources; oracle decided at 18:02:49 | [`738ec152...7d42`](https://stellar.expert/explorer/testnet/tx/738ec15253689b40f083e0757417fff35baa7740960618736fdd37e7595c7d42) |
-| Keeper released the deal at 18:02:58, 36 s after arrival: recipient paid | [`ec78670d...6a94`](https://stellar.expert/explorer/testnet/tx/ec78670d940fff1d9212ec90a6e6e154a3c14b1c5d74892ec48a6a7da0176a94) |
+| Arrived 18:02:22, 8 min 22 s late by both sources; oracle decided at 18:02:47 | [`738ec152...7d42`](https://stellar.expert/explorer/testnet/tx/738ec15253689b40f083e0757417fff35baa7740960618736fdd37e7595c7d42) |
+| Keeper released the deal at 18:02:57, 35 s after arrival: recipient paid | [`ec78670d...6a94`](https://stellar.expert/explorer/testnet/tx/ec78670d940fff1d9212ec90a6e6e154a3c14b1c5d74892ec48a6a7da0176a94) |
 | Real train, 16:10 Wolverhampton from Birmingham New Street: listed | [`002f1ef9...a861`](https://stellar.expert/explorer/testnet/tx/002f1ef9747539524299007d73ae14848456f4dc0b8d1b057cee8bfaa19da861) |
 | Reporter A (Rail Data Marketplace): arrived 16:18:55, 535 s late | [`15ddb7d9...a6e5`](https://stellar.expert/explorer/testnet/tx/15ddb7d9819835f7b8b668a33928f3ba8f285791b6da3a235e52f116cfaea6e5) |
 | Reporter B (public relay): the same 535 s; oracle decided | [`46e097f4...72dc`](https://stellar.expert/explorer/testnet/tx/46e097f4fcef3486f5e9a3462950d9c09454de859af6fb8ad0800bc5267172dc) |
