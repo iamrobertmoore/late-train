@@ -44,7 +44,7 @@ Unit tests, with a fake chain: `pnpm --filter late-train-mcp test`.
 |---|---|---|
 | `LATE_TRAIN_SECRET` | unset | Testnet secret key `back` signs with. Without it, `back` refuses and the read tools still work. |
 | `LATE_TRAIN_RPC_URL` | `https://soroban-testnet.stellar.org` | Soroban RPC |
-| `LATE_TRAIN_MARKET_ID` | `CB3UFFLO...3OI3` | Market contract |
+| `LATE_TRAIN_MARKET_ID` | `CAOBLTO4...TWVF` | Market contract |
 | `LATE_TRAIN_ORACLE_ID` | `CC72VZUD...WNRV` | Event oracle contract |
 | `LATE_TRAIN_USDC_ID` | `CBIELTK6...DAMA` | Testnet USDC (7 decimals) |
 | `LATE_TRAIN_NETWORK_PASSPHRASE` | testnet | Anything else turns `back` off |
