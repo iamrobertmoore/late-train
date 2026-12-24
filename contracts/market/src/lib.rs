@@ -381,6 +381,7 @@ impl MarketPool {
             Some(o) => o.value,
             None => panic_with_error!(&env, Error::NotSettleable),
         };
+        token_answers(&env);
         // What this market held back, before its status stops it counting.
         let held_back = worst_case(&m);
         let mut paid_out: i128 = 0;
@@ -438,6 +439,7 @@ impl MarketPool {
         if env.ledger().timestamp() < m.closes_at + EXPIRE_AFTER {
             panic_with_error!(&env, Error::NotExpired);
         }
+        token_answers(&env);
         let held_back = worst_case(&m);
         let paid_out = refund_all(&env, &m);
         let reserved = reserved(&env) - held_back;
@@ -540,6 +542,12 @@ fn pool_value(env: &Env) -> i128 {
 
 fn reserved(env: &Env) -> i128 {
     env.storage().instance().get(&Key::Reserved).unwrap()
+}
+
+/// Stops the whole call when the token cannot be called at all: when it is already on the
+/// call stack, or the stack is full. Otherwise a caller could turn every payment into a debt.
+fn token_answers(env: &Env) {
+    token(env).balance(&env.current_contract_address());
 }
 
 /// Pays from the pool, or records the debt when the transfer is refused.

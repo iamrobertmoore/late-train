@@ -12,6 +12,7 @@ const LATE_AFTER: i128 = 300;
 mod auth;
 mod edges;
 mod props;
+mod reentry;
 
 struct S {
     env: Env,

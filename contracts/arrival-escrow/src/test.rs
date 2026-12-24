@@ -201,22 +201,62 @@ fn a_deal_the_oracle_never_decides_refunds_the_sender_at_its_deadline() {
 }
 
 #[test]
-fn a_deal_on_an_event_or_an_oracle_that_does_not_exist_is_refunded_too() {
+fn a_deal_on_an_event_that_does_not_exist_is_refunded_at_its_deadline() {
     let s = setup();
     let nowhere = BytesN::from_array(&s.env, &[9; 32]);
-    let no_event =
-        s.escrow.lock(&s.sender, &s.courier, &s.usdc.address, &1, &s.oracle.address, &nowhere, &0, &REFUND_AT);
-    // The token contract stands in for an oracle that cannot answer.
-    let no_oracle =
-        s.escrow.lock(&s.sender, &s.courier, &s.usdc.address, &2, &s.usdc.address, &nowhere, &0, &REFUND_AT);
-    for id in [no_event, no_oracle] {
-        assert_eq!(s.escrow.try_release(&id), Err(Ok(Error::NotFinal.into())));
-    }
+    let id = s.escrow.lock(&s.sender, &s.courier, &s.usdc.address, &1, &s.oracle.address, &nowhere, &0, &REFUND_AT);
+    assert_eq!(s.escrow.try_release(&id), Err(Ok(Error::NotFinal.into())));
     s.env.ledger().set_timestamp(REFUND_AT);
-    for id in [no_event, no_oracle] {
-        assert_eq!(s.escrow.release(&id), s.sender);
+    assert_eq!(s.escrow.release(&id), s.sender);
+}
+
+/// An oracle whose answer cannot even be read.
+#[contract]
+struct BadOracle;
+#[contractimpl]
+impl BadOracle {
+    pub fn outcome(env: Env, _event: BytesN<32>) -> soroban_sdk::Map<u32, u32> {
+        soroban_sdk::map![&env, (1, 1)]
+    }
+}
+
+/// The sender picks the oracle, so it can be anything. None of these may keep the money.
+#[test]
+fn a_broken_oracle_refunds_the_sender_after_the_grace_period() {
+    let s = setup();
+    let event = BytesN::from_array(&s.env, &[9; 32]);
+    let account = Address::from_str(&s.env, "GABCR2J27XZRA7BBBSFIFKFWA56XBFL5BXTWHIGDFY3V4WM7WIWOK3A2");
+    let oracles = [s.usdc.address.clone(), Address::generate(&s.env), account, s.env.register(BadOracle, ())];
+    for (i, oracle) in oracles.iter().enumerate() {
+        s.env.ledger().set_timestamp(T0);
+        let id = s.escrow.lock(&s.sender, &s.courier, &s.usdc.address, &5, oracle, &event, &0, &REFUND_AT);
+        for early in [T0, REFUND_AT, REFUND_AT + GRACE - 1] {
+            s.env.ledger().set_timestamp(early);
+            assert!(s.escrow.try_release(&id).is_err(), "oracle {i} at {early}");
+        }
+        s.env.ledger().set_timestamp(REFUND_AT + GRACE);
+        assert_eq!(s.escrow.release(&id), s.sender, "oracle {i}");
     }
     assert_eq!(s.usdc.balance(&s.sender), 1_000);
+    assert_eq!(GRACE, 604_800); // 7 days in seconds
+}
+
+#[test]
+fn an_unreleased_deal_goes_back_to_the_sender_after_the_grace_period() {
+    let s = setup();
+    let (id, ev) = deal(&s, 600);
+    decide(&s, &ev, 0);
+    s.env.ledger().set_timestamp(REFUND_AT + GRACE);
+    assert_eq!(s.escrow.release(&id), s.sender);
+}
+
+#[test]
+fn the_escrow_cannot_be_the_recipient() {
+    let s = setup();
+    let ev = BytesN::from_array(&s.env, &[9; 32]);
+    let me = &s.escrow.address;
+    let r = s.escrow.try_lock(&s.sender, me, &s.usdc.address, &1, &s.oracle.address, &ev, &0, &REFUND_AT);
+    assert_eq!(r, Err(Ok(Error::BadRecipient.into())));
 }
 
 /// The deadline is for a missing answer. A final one still counts after it.
@@ -225,7 +265,7 @@ fn a_decided_deal_pays_the_recipient_even_after_the_deadline() {
     let s = setup();
     let (id, ev) = deal(&s, 600);
     decide(&s, &ev, 600);
-    s.env.ledger().set_timestamp(REFUND_AT + 1);
+    s.env.ledger().set_timestamp(REFUND_AT + GRACE - 1);
     assert_eq!(s.escrow.release(&id), s.courier);
 }
 
@@ -279,7 +319,7 @@ fn a_deal_is_stored_for_longer_than_it_can_wait() {
     let s = setup();
     let (id, _) = deal(&s, 600);
     let own = s.env.as_contract(&s.escrow.address, || s.env.storage().instance().get_ttl());
-    assert!(own as u64 * 5 > MAX_WAIT, "the contract itself: {own} ledgers");
+    assert!(own as u64 * 5 > MAX_WAIT + GRACE, "the contract itself: {own} ledgers");
     let ttl = s.env.as_contract(&s.escrow.address, || s.env.storage().persistent().get_ttl(&Key::Deal(id)));
-    assert!(ttl as u64 * 5 > MAX_WAIT, "{ttl} ledgers");
+    assert!(ttl as u64 * 5 > MAX_WAIT + GRACE, "{ttl} ledgers");
 }

@@ -10,16 +10,19 @@
 //! outcomes.
 //!
 //! An oracle that waits for two sources to agree may never answer. So every deal has a
-//! `refund_at`: after it, a deal with no outcome goes back to the sender. There is no admin
-//! and no upgrade; nobody can move a deal's money any other way.
+//! `refund_at`: after it, a deal with no outcome goes back to the sender. `GRACE` later the
+//! oracle is not asked at all, so even one that is broken cannot hold the money. There is no
+//! admin and no upgrade; nobody can move a deal's money any other way.
 use event_oracle_interface::{EventOracleClient, VOID};
 use soroban_sdk::{contract, contracterror, contractimpl, contracttype, panic_with_error, token, Address, BytesN, Env};
 
 /// The longest a deal may wait for an outcome before the sender can have the money back.
 pub const MAX_WAIT: u64 = 30 * 24 * 60 * 60;
+/// This long after `refund_at` the sender is refunded without asking the oracle.
+pub const GRACE: u64 = 7 * 24 * 60 * 60;
 const DAY_LEDGERS: u32 = 17_280;
 /// Storage is bought for longer than the longest deal.
-const KEEP_LEDGERS: u32 = 37 * DAY_LEDGERS;
+const KEEP_LEDGERS: u32 = 45 * DAY_LEDGERS;
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -27,13 +30,15 @@ const KEEP_LEDGERS: u32 = 37 * DAY_LEDGERS;
 pub enum Error {
     BadAmount = 1,
     Unknown = 2,
-    /// No final outcome yet, and `refund_at` has not come.
+    /// No final outcome yet and `refund_at` has not come, or the oracle could not be asked.
     NotFinal = 3,
     Released = 4,
     /// `refund_at` must be in the future and at most `MAX_WAIT` away.
     BadDeadline = 5,
     /// The recipient cannot receive the token yet. After `refund_at` the sender gets it back.
     Unpayable = 6,
+    /// The escrow itself cannot be the recipient: nothing could move the money again.
+    BadRecipient = 7,
 }
 
 #[contracttype]
@@ -87,6 +92,9 @@ impl ArrivalEscrow {
         if amount <= 0 {
             panic_with_error!(&env, Error::BadAmount);
         }
+        if recipient == env.current_contract_address() {
+            panic_with_error!(&env, Error::BadRecipient);
+        }
         let now = env.ledger().timestamp();
         if refund_at <= now || refund_at > now + MAX_WAIT {
             panic_with_error!(&env, Error::BadDeadline);
@@ -111,13 +119,16 @@ impl ArrivalEscrow {
         deal.released = true;
         save(&env, id, &deal);
 
-        let expired = env.ledger().timestamp() >= deal.refund_at;
-        // An oracle that fails to answer counts as one with no outcome yet.
-        let in_time = match EventOracleClient::new(&env, &deal.oracle).try_outcome(&deal.event) {
-            Ok(Ok(Some(outcome))) => outcome.value != VOID && outcome.value <= deal.max_delay,
-            _ if expired => false,
-            _ => panic_with_error!(&env, Error::NotFinal),
-        };
+        let now = env.ledger().timestamp();
+        let expired = now >= deal.refund_at;
+        let in_time = now < deal.refund_at + GRACE
+            && match EventOracleClient::new(&env, &deal.oracle).try_outcome(&deal.event) {
+                Ok(Ok(Some(outcome))) => outcome.value != VOID && outcome.value <= deal.max_delay,
+                Ok(Ok(None)) if expired => false,
+                // No outcome yet, or a failed call. A caller could have forced the failure, so
+                // it is not taken as an answer.
+                _ => panic_with_error!(&env, Error::NotFinal),
+            };
         let token = token::Client::new(&env, &deal.token);
         let me = env.current_contract_address();
         if in_time {

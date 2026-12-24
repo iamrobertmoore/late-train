@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkAmount, checkMinutes, checkRecipient, dealStatus, dealWarnings, isOurs, maxDelaySeconds, payeeFor, termsLine, type DealRecord } from "./escrow";
+import { GRACE, checkAmount, checkMinutes, checkRecipient, dealStatus, dealWarnings, isOurs, maxDelaySeconds, payeeFor, termsLine, type DealRecord } from "./escrow";
 import { VOID, type OracleRecord } from "./model";
 
 const G = "GABCR2J27XZRA7BBBSFIFKFWA56XBFL5BXTWHIGDFY3V4WM7WIWOK3A2";
@@ -166,6 +166,12 @@ describe("a deal the oracle never decides", () => {
 
   it("still pays from a final outcome after the refund time, as the contract does", () => {
     expect(dealStatus(d, event({ status: "Final", value: 0n }), REFUND_AT + 60)).toMatchObject({ state: "pay", payee: "recipient" });
+  });
+
+  it("goes back 7 days after the refund time, even with an outcome that would have paid", () => {
+    const inTime = event({ status: "Final", value: 0n });
+    expect(dealStatus(d, inTime, REFUND_AT + GRACE - 1)).toMatchObject({ state: "pay" });
+    expect(dealStatus(d, inTime, REFUND_AT + GRACE)).toMatchObject({ state: "refund", canRelease: true, payee: "sender" });
   });
 
   it("says it was refunded once released", () => {

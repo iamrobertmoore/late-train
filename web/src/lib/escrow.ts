@@ -14,6 +14,8 @@ import { effectiveStatus } from "./oracle";
 /** The longest "within N minutes" the form takes. */
 export const MAX_MINUTES = 120;
 export const DEFAULT_MINUTES = 10;
+/** This long after its refund time the contract refunds an unreleased deal without asking the oracle. */
+export const GRACE = 7 * 86_400;
 
 export type Check<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -159,6 +161,9 @@ export function dealStatus(d: DealRecord, ev: OracleRecord | undefined, now: num
     return payee === "recipient"
       ? { state: "paid", title: "Paid the recipient", text: `${why} The recipient was paid ${usd(d.amount)}.`, canRelease: false, payee }
       : { state: "refunded", title: "Refunded the payer", text: `${why} The payer got ${usd(d.amount)} back.`, canRelease: false, payee };
+  }
+  if (d.refundAt !== undefined && now >= d.refundAt + GRACE) {
+    return { state: "refund", title: "Ready to refund the payer", text: `Nobody released it within 7 days of its refund time, so it goes back. Anyone can release it now; it refunds the payer ${usd(d.amount)}.`, canRelease: true, payee: "sender" };
   }
   if (final) {
     return payee === "recipient"
