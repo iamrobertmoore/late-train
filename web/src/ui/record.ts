@@ -1,6 +1,7 @@
 /**
- * The record (#/record): every train the oracle settled on testnet, read from the contracts in the browser.
- * Nothing here comes from the keeper or a server, so anyone can check it against stellar.expert.
+ * The record (#/record): every train the oracle settled on testnet. Settled markets come from a daily count of
+ * the contracts and the browser reads the rest. "Recount them all" ignores that count and reads every market here,
+ * so nobody has to trust the file.
  */
 import { CONTRACTS } from "../config";
 import { loadRecord, MARKET_CONTRACTS, recount, type RecordData } from "../chain/record";
