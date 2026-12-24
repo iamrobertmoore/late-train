@@ -1,0 +1,45 @@
+name: Daily count
+
+# Counts every settled market from the contracts once a day and writes history.json and record.csv to the
+# `data` branch, so the site reads only what has settled since. Needs no secret: it only reads testnet.
+on:
+  schedule:
+    - cron: '41 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: history
+
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:clients
+      - name: Fetch the last count, whose transaction hashes outlive the RPC's week of events
+        run: |
+          if git fetch --depth 1 origin data; then
+            git worktree add out FETCH_HEAD
+          else
+            git worktree add --orphan -b data out
+            cp web/public/record.csv out/
+          fi
+      - run: node web/scripts/build-history.ts out out/record.csv
+      - name: Publish to the data branch
+        working-directory: out
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add history.json record.csv
+          git commit -q -m "Count to $(date -u +%F)"
+          git push origin HEAD:refs/heads/data

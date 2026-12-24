@@ -2,7 +2,7 @@ import { BackedUpSource, MarketplaceSource, RelaySource, openTrust, trustEnv, ty
 import { ContractError, nativeOf, short, sleep, type Chain, type Decision } from './chain.ts';
 import { OPEN_DEFAULTS, STATIONS } from './config.ts';
 import { log } from './log.ts';
-import { describeRead, fmtUsdc, fmtValue, labelOf, pickTrains, routeOf, shouldReport, valueOf, type OwnRead } from './pick.ts';
+import { describeRead, fmtUsdc, fmtValue, labelOf, pickTrains, repeatsRefused, routeOf, shouldReport, valueOf, type OwnRead } from './pick.ts';
 import { fmtPrice, loadPunctuality, operatorFor, pricesBps, seedPlan, type PunctualityTable, type RouteStats, type SeedPlan } from './prior.ts';
 import { keypair } from './secrets.ts';
 import { aggregateStats, type Stats, type StatsEvent } from './stats.ts';
@@ -501,6 +501,7 @@ export class Keeper {
         const ownRaw = readsOf(ev.reads).find(([k]) => k === me)?.[1];
         const own: OwnRead | undefined = ownRaw ? { value: BigInt(ownRaw.value), observedAt: Number(ownRaw.observed_at) } : undefined;
         if (!shouldReport(value, own, Date.now() / 1000, maxAge)) continue;
+        if (repeatsRefused(rec.tx.reports, who, value)) continue;
         const check = (r: Tagged): Decision => (r.tag === 'RefusedFuture' ? 'wait' : r.tag === 'RefusedStale' || r.tag === 'RefusedEarly' ? 'skip' : 'send');
         const res = await this.chain.writeOracle(`report ${who} market ${rec.market}`, kp, (o) =>
           o.report({ reporter: me, event, value, observed_at: BigInt(read.readAt) }), check);

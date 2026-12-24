@@ -4,7 +4,7 @@
  * evening, labelled as a replay on every frame, with the clock on the recorded time and no price to press.
  */
 import { delay, hhmm, hhmmss, londonDate, priceColumn, shortId } from "../lib/format";
-import { boardRows, nextListingHint, toRow, type Row } from "../lib/model";
+import { boardRows, nextListingHint, splitOpen, toRow, type Row } from "../lib/model";
 import * as player from "../replay/player";
 import { snapshotAt, type WatchedRow } from "../replay/timeline";
 import type { State } from "../store";
@@ -175,13 +175,16 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
     const now = Math.floor(Date.now() / 1000);
     const recent = settled.slice(0, SETTLED_ON_BOARD).reverse();
     const items = settledRows(live, rows, recent, settled[0]?.id, false);
-    if (open.length === 0) {
+    const { backable, waiting } = splitOpen(open);
+    if (backable.length === 0) {
       items.push({
         key: "empty",
-        markup: html`<tr class="row row--note"><td colspan="${COLS}"><b>No trains are listed right now.</b> ${nextListingHint(now)}</td></tr>`,
+        markup: html`<tr class="row row--note"><td colspan="${COLS}"><b>No trains to back right now.</b> ${nextListingHint(now)}</td></tr>`,
       });
     }
-    for (const r of open) items.push({ key: `m${r.id}`, markup: rowMarkup(r, false) });
+    for (const r of backable) items.push({ key: `m${r.id}`, markup: rowMarkup(r, false) });
+    if (waiting.length > 0) items.push({ key: "waiting", markup: html`<tr class="row row--group"><th scope="rowgroup" colspan="${COLS}">Stakes closed, waiting for the train</th></tr>` });
+    for (const r of waiting) items.push({ key: `m${r.id}`, markup: rowMarkup(r, false) });
     patchKeyed(body, items);
     // Settlement links arrive from the event feed after the rows; filling them in place keeps the write-in running.
     for (const r of recent) {

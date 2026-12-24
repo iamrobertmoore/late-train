@@ -4,13 +4,13 @@
 
 *Recorded live on testnet, 22 Dec 2026: a $0.10 stake on a late train pays $0.37 ([settlement tx](https://stellar.expert/explorer/testnet/tx/86b5f866e4f70d3012a4a8212655d1c986c6140fc16f34e3103001e688469454)).*
 
-**Payments that wait for a real train.** Lock testnet USDC for something that starts when a train gets in. If the train arrives in time, the money goes to whoever you are paying. If it is late or cancelled, it comes back to you. Two reads of National Rail's live feed decide it on Stellar, with nobody in the loop.
+**Payments that wait for a real train.** Lock testnet USDC for something that starts when a train gets in. If the train arrives in time, the money goes to whoever you are paying. If it is late or cancelled, it comes back to you. Two separate rail systems have to agree on the arrival before the contract on Stellar moves anything, and nobody presses a button.
 
 [Check every claim](#check-every-claim) · [Pay on arrival](#pay-on-arrival) · [The oracle](#the-oracle) · [The market](#the-market-and-its-pool) · [For agents](#for-agents) · [Run it](#how-to-run)
 
 At 17:43 UTC on 21 Dec 2026 I locked 0.1 USDC on the 17:54 from Holyhead into Manchester Piccadilly, payable if it arrived within 10 minutes. It got in at 18:02:22, 8 min 22 s late. Both reporters posted that time, the oracle decided at 18:02:49, and the keeper released the deal at 18:02:58, 36 seconds after the train stopped ([tx](https://stellar.expert/explorer/testnet/tx/ec78670d940fff1d9212ec90a6e6e154a3c14b1c5d74892ec48a6a7da0176a94)).
 
-By 18:56 UTC that day, its first day running, the same oracle had settled 90 real UK trains on testnet by itself. Its two reporters posted the same arrival time, to the second, for every one of them.
+By 08:28 UTC on 24 Dec, under three days in, the same oracle had settled 1,123 real UK trains on testnet by itself: 209 late, 914 on time. The two reads were within 60 seconds of each other on every one, because the contract refuses anything wider. It had refused reads on 15 trains. The [record](https://late-train-uk.vercel.app/#/record) has the count now, and a button that recounts it from the contracts in your browser.
 
 > Testnet demonstration. Not a regulated product or a financial service.
 
@@ -22,7 +22,7 @@ By 18:56 UTC that day, its first day running, the same oracle had settled 90 rea
 |---|---|---|
 | A real train settled a payment by itself | Holyhead to Manchester: [locked](https://stellar.expert/explorer/testnet/tx/2d1815715dff4cd574729abbd91837b6c2123ecf87c320c1d1201f1298974a57), [decided](https://stellar.expert/explorer/testnet/tx/738ec15253689b40f083e0757417fff35baa7740960618736fdd37e7595c7d42), [paid](https://stellar.expert/explorer/testnet/tx/ec78670d940fff1d9212ec90a6e6e154a3c14b1c5d74892ec48a6a7da0176a94) | The three links |
 | A late train refunds the payer | 17:20 to Clapham Junction, 12 min 44 s late: [refunded](https://stellar.expert/explorer/testnet/tx/d20a971e8e728e3154b6194f3b7ae9b76b49dc9dc93e33777cc4fa034a35d655) | The link |
-| 90 real trains settled by 18:56 on day one, reads identical | `market` v2 held 74 of them then, `market` v1 the first 16; the count only grows | `pnpm judge`, section 2, or `#/record` on the site |
+| 1,123 real trains settled by 08:28 on 24 Dec | [`record.csv`](web/public/record.csv): every train with its settlement transaction, refunded ones included | "Recount them all" on [the record](https://late-train-uk.vercel.app/#/record), or `pnpm judge`, section 2 |
 | Bad reads are refused and logged on chain | [disagree](https://stellar.expert/explorer/testnet/tx/454632547e976027ed6b4c8ae0812035dd04536e35bb6300e5f99a7bbaada4fd), [stale](https://stellar.expert/explorer/testnet/tx/8e6db15da6fa483f6033e0b5f60cfe5a40efe1f05455c085457772448fd5aa1e), [from the future](https://stellar.expert/explorer/testnet/tx/7a6276058121641bd2b703df46d0f2d0a64db2cd0f08040c0914fc69d34e98b3) | The links |
 | Passkey sign-in, no XLM, fee paid by a sponsor | [a passkey account backs a real train](https://stellar.expert/explorer/testnet/tx/64219171a64ca953f761ebb8b04dd563614c94eaa8f474603814b43d98880700) | The transaction's source is the sponsor |
 | The deployed contracts are this code | All six match | `scripts/verify-deployed.sh` (Rust and stellar-cli) |
@@ -43,7 +43,7 @@ It signs with one passkey prompt, and the fee is sponsored. `contracts/arrival-e
 - The guarded oracle: an `event-oracle` contract and an `event-oracle-interface` crate other contracts can build on (below), with `arrival-escrow` as the first consumer.
 - The `market` contract: anyone can back a train late or on time, with a pool on the other side (below). It is the public, always-on test of the oracle: a new market every few minutes, settled from the feed. New routes start at a price from the operator's published punctuality (ORR Table 3133), and each route's own settled trains take over.
 - The keeper (`packages/keeper`) with a two-source rail feed (`packages/rail-feed`): it lists real trains due in the next 10 to 40 minutes, two reporters each read one source, and it settles markets and releases pay-on-arrival deals when the oracle decides.
-- The site (`web/`): a departure board of open markets read live from testnet, a market page with the oracle's reads, a pool page, pay on arrival, and the record (`#/record`): every train the oracle has settled, with its settle transaction, read from the contracts in the browser. Sign in with a passkey (a sponsor pays the fees) or a throwaway test account. When no train is listed (at night, or on 25 Dec when none run), the board plays a replay of 77 minutes of the evening of 21 Dec (36 real trains at their route prices, real stakes and a pay-on-arrival deal paid), labelled as a replay, with no stake buttons.
+- The site (`web/`): a departure board of open markets read live from testnet, a market page with the oracle's reads, a pool page, pay on arrival, and the record (`#/record`): every train the oracle has settled, with its settle transaction. A daily job counts the settled markets from the contracts and the browser reads the rest; one button recounts everything in the browser. Sign in with a passkey (a sponsor pays the fees) or a throwaway test account. When no train is listed (at night, or on 25 Dec when none run), the board plays a replay of 77 minutes of the evening of 21 Dec (36 real trains at their route prices, real stakes and a pay-on-arrival deal paid), labelled as a replay, with no stake buttons.
 - Agent access (`packages/mcp`, `packages/oracle-api`): an MCP server for the market, and an oracle read API paid per call over x402 (below).
 - Tests and CI. Toolchain checks (`hello`, `escrow`) from the first hour are kept.
 

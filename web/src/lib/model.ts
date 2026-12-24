@@ -200,6 +200,11 @@ export function boardRows(rows: Row[]): { open: Row[]; settled: Row[] } {
   return { open, settled };
 }
 
+/** The live board's unsettled rows: the ones to back, soonest first, then those closed and waiting, latest first. */
+export function splitOpen(open: Row[]): { backable: Row[]; waiting: Row[] } {
+  return { backable: open.filter((r) => r.state === "open"), waiting: open.filter((r) => r.state !== "open").reverse() };
+}
+
 /** When the board can expect new trains, in words, for the empty state. */
 export function nextListingHint(now: number): string {
   const t = londonDate(now);

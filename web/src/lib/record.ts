@@ -4,6 +4,7 @@
  * across both market contracts, plus the arrival escrow's deals. Pure: no network, no DOM.
  */
 import type { DealRecord } from "./escrow";
+import { count } from "./format";
 import { payeeFor } from "./escrow";
 import { isCheck, parseTrain } from "./label";
 import { dueAt, paidOut, VOID, type MarketRecord, type OracleRecord } from "./model";
@@ -95,6 +96,16 @@ export interface RecordSummary {
     /** Each deal, latest first. */
     rows: { id: number; amount: bigint; state: "paid" | "refunded" | "waiting" }[];
   };
+  /** The pool's side of it: market v2 only, where the pool is. */
+  pool: {
+    settled: number;
+    /** Settled markets someone backed. */
+    backed: number;
+    /** Stakes in, less payouts, over every settled market. */
+    result: bigint;
+    /** The backed ones, newest listing first. */
+    rows: RecordRow[];
+  };
   /** Every settled train, latest due first. */
   rows: RecordRow[];
 }
@@ -129,18 +140,45 @@ export function aggregateRecord(i: RecordInput): RecordSummary {
     refunded: 0n,
     oracle: { reads: 0, refusals: 0, eventsWithRefusals: 0, decided: 0, identical: 0, withinTolerance: 0, tolerance: i.tolerance, maxGap: null },
     deals: { total: i.deals.length, paid: 0, refunded: 0, waiting: 0, paidAmount: 0n, rows: [] },
+    pool: { settled: 0, backed: 0, result: 0n, rows: [] },
     rows: [],
   };
 
   // One train listed twice shows once: the later listing (v2 after v1, then the higher id) wins.
   const order = (r: RecordMarket) => (r.contract === "v2" ? 1e9 : 0) + r.market.id;
   const latest = new Map<string, RecordMarket>();
+  const toRow = (r: RecordMarket, st: RecordState): RecordRow => {
+    const m = r.market;
+    const train = parseTrain(m.label, m.route, i.events.get(m.event)?.subject);
+    const key = `${r.contract}:${m.id}`;
+    return {
+      key,
+      contract: r.contract,
+      id: m.id,
+      dueAt: dueAt(train, m.closesAt).at,
+      to: train.to ?? train.text,
+      from: train.from ?? "",
+      state: st,
+      ...(st === "late" || st === "ontime" ? { outcome: Number(m.outcome) } : {}),
+      staked: m.staked,
+      paid: paidOut(m),
+      ...(i.settleTx.has(key) ? { settleTx: i.settleTx.get(key)! } : {}),
+    };
+  };
   for (const r of i.markets) {
     const m = r.market;
     s.staked += m.staked;
     const st = stateOf(m);
     if (st === "late" || st === "ontime") s.paid += paidOut(m);
     else if (st) s.refunded += paidOut(m);
+    if (st && r.contract === "v2") {
+      s.pool.settled++;
+      s.pool.result += m.staked - paidOut(m);
+      if (m.staked > 0n) {
+        s.pool.backed++;
+        s.pool.rows.push(toRow(r, st));
+      }
+    }
     if (isCheck(m.label, m.route)) {
       s.checks++;
       continue;
@@ -162,22 +200,9 @@ export function aggregateRecord(i: RecordInput): RecordSummary {
     else s.expired++;
     s.trains++;
     s.byContract[r.contract]++;
-    const ev = i.events.get(m.event);
-    const train = parseTrain(m.label, m.route, ev?.subject);
-    s.rows.push({
-      key: `${r.contract}:${m.id}`,
-      contract: r.contract,
-      id: m.id,
-      dueAt: dueAt(train, m.closesAt).at,
-      to: train.to ?? train.text,
-      from: train.from ?? "",
-      state: st,
-      ...(st === "late" || st === "ontime" ? { outcome: Number(m.outcome) } : {}),
-      staked: m.staked,
-      paid: paidOut(m),
-      ...(i.settleTx.has(`${r.contract}:${m.id}`) ? { settleTx: i.settleTx.get(`${r.contract}:${m.id}`)! } : {}),
-    });
+    s.rows.push(toRow(r, st));
   }
+  s.pool.rows.sort((a, b) => b.id - a.id);
   s.rows.sort((a, b) => b.dueAt - a.dueAt || (a.key < b.key ? 1 : -1));
 
   // The oracle, once per event behind a market.
@@ -229,9 +254,15 @@ export function minSec(seconds: number): string {
   return seconds === 0 ? `${text} on time` : `${text} ${seconds > 0 ? "late" : "early"}`;
 }
 
+/** Trains the oracle gave an arrival for. Refunded ones (did not run, or no answer in time) are not in it. */
+export function decidedTrains(s: Pick<RecordSummary, "late" | "onTime">): number {
+  return s.late + s.onTime;
+}
+
 /** The one line on the board. */
-export function recordStrip(s: Pick<RecordSummary, "trains" | "deals">): string {
-  const trains = `${s.trains} ${s.trains === 1 ? "train" : "trains"} settled on testnet by the oracle`;
+export function recordStrip(s: Pick<RecordSummary, "late" | "onTime" | "deals">): string {
+  const n = decidedTrains(s);
+  const trains = `${count(n)} ${n === 1 ? "train" : "trains"} settled on testnet by the oracle`;
   const deals = `${s.deals.paid} ${s.deals.paid === 1 ? "deal" : "deals"} paid on arrival`;
   return `${trains}, ${deals}.`;
 }

@@ -126,3 +126,8 @@ export function ago(seconds: number): string {
 export function shortId(id: string, head = 4, tail = 4): string {
   return id.length <= head + tail + 1 ? id : `${id.slice(0, head)}…${id.slice(-tail)}`;
 }
+
+/** 1177 -> "1,177". */
+export function count(n: number): string {
+  return n.toLocaleString("en-GB");
+}

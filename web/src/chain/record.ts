@@ -1,21 +1,21 @@
 /**
- * Reads the record from testnet: every market on both market contracts, the oracle event behind each,
- * every arrival-escrow deal, and the settlement transactions the RPC still holds. No server, no keeper state.
+ * Reads the record from testnet: the markets on both market contracts, the oracle event behind each,
+ * every arrival-escrow deal, and the settlement transactions the RPC still holds.
  *
- * About a hundred markets would be a hundred simulations, so the markets, events and deals are read as
- * contract storage instead, up to 200 entries per `getLedgerEntries` call, and decoded with the generated
- * clients' own contract specs. Settled markets and decided events never change, so they are read once and
- * kept; a refresh reads only what was still open, plus any new market.
+ * Markets, events and deals are read as contract storage, up to 200 entries per `getLedgerEntries` call, and
+ * decoded with the generated clients' own contract specs. Settled markets never change, so those already in the
+ * daily count (`lib/history.ts`) are not read again: the page reads what has been listed since. `recount()`
+ * drops the daily count and reads every market from the contracts.
  */
 import { Client as MarketClient } from "market-client";
 import { rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { CONTRACTS, TESTNET } from "../config";
 import type { DealRecord } from "../lib/escrow";
 import type { MarketRecord, OracleRecord } from "../lib/model";
+import { decodeHistory, liveIds, mergeRecord, type History } from "../lib/history";
 import { aggregateRecord, type ContractTag, type RecordMarket, type RecordSummary, type SettleTx } from "../lib/record";
 import { escrow, toDealRecord } from "./escrow";
 import { eventBytes, readEntries, storageKey, sym, u64, udt } from "./ledger";
-import archive from "./settle-archive.json";
 import { oracle, readOracleConfig, toMarketRecord, toOracleRecord } from "./reads";
 
 const server = new rpc.Server(TESTNET.rpcUrl);
@@ -37,18 +37,41 @@ export interface RecordData {
   summary: RecordSummary;
   /** When this read finished, unix seconds. */
   readAt: number;
-  /** The oldest ledger the RPC still holds events for: settle links reach back only this far. */
-  eventsFrom?: number;
+  /** The daily count this builds on. Absent after a recount: then every number came from the contracts just now. */
+  countedTo?: number;
+  /** Every settled train as a CSV, from the same daily count. */
+  csv?: string;
+}
+
+/** The copy this build shipped with, and the branch the daily job writes to. */
+const SHIPPED = "/";
+const DAILY = "https://raw.githubusercontent.com/iamrobertmoore/late-train/data/";
+/** Past this age the shipped copy is worth replacing. */
+const DAY = 26 * 3600;
+let history: History | undefined;
+let csv: string | undefined;
+let wanted = true;
+
+async function historyAt(base: string): Promise<History | undefined> {
+  const res = await fetch(`${base}history.json`, { signal: AbortSignal.timeout(4000) }).catch(() => undefined);
+  if (!res?.ok) return undefined;
+  return decodeHistory(await res.text().catch(() => ""), { v2: CONTRACTS.market, v1: CONTRACTS.marketV1, oracle: CONTRACTS.oracle });
+}
+
+async function loadHistory(): Promise<void> {
+  const shipped = await historyAt(SHIPPED);
+  const daily = !shipped || Date.now() / 1000 - shipped.asOf > DAY ? await historyAt(DAILY) : undefined;
+  const newer = daily && (!shipped || daily.ledger > shipped.ledger);
+  history = newer ? daily : shipped;
+  csv = history && `${newer ? DAILY : SHIPPED}record.csv`;
 }
 
 const markets = new Map<string, RecordMarket>();
 const events = new Map<string, OracleRecord>();
 const deals = new Map<number, DealRecord>();
-// Settle transactions the keeper recorded, for rows older than the RPC's event window. Live events override them.
-const settleTx = new Map<string, SettleTx>(Object.entries(archive as Record<string, string>).map(([k, hash]) => [k, { hash }]));
+const settleTx = new Map<string, SettleTx>();
 let tolerance: number | undefined;
 let cursor: string | undefined;
-let eventsFrom: number | undefined;
 let last: RecordData | undefined;
 let running: Promise<RecordData> | undefined;
 
@@ -57,7 +80,7 @@ const decided = (e: OracleRecord) => e.status === "Final";
 
 async function readMarkets(tag: ContractTag): Promise<void> {
   const count = Number((await clients[tag].market_count()).result);
-  const ids = Array.from({ length: count }, (_, i) => i).filter((i) => {
+  const ids = liveIds(history, tag, count).filter((i) => {
     const known = markets.get(`${tag}:${i}`);
     return !known || !settled(known.market);
   });
@@ -102,8 +125,8 @@ async function readSettles(): Promise<void> {
     if (cursor) r = await server.getEvents({ cursor, filters, limit: 200 });
     else {
       const health = await server.getHealth();
-      eventsFrom = Math.max(FROM_LEDGER, health.oldestLedger + 1);
-      r = await server.getEvents({ startLedger: eventsFrom, filters, limit: 200 });
+      const from = Math.max(history?.ledger ?? FROM_LEDGER, health.oldestLedger + 1);
+      r = await server.getEvents({ startLedger: from, filters, limit: 200 });
     }
     for (const e of r.events) {
       const id = Number(e.topic[1] ? (scValToNative(e.topic[1]) as bigint) : -1);
@@ -117,15 +140,35 @@ async function readSettles(): Promise<void> {
 }
 
 async function read(): Promise<RecordData> {
+  if (wanted && !history) await loadHistory();
   tolerance ??= (await readOracleConfig()).tolerance;
   await Promise.all([readMarkets("v2"), readMarkets("v1"), readDeals()]);
   await readEvents();
   // Links are a bonus: a missing or slow event read never holds the record up.
   await readSettles().catch(() => undefined);
-  const summary = aggregateRecord({ markets: [...markets.values()], events, deals: [...deals.values()], settleTx, tolerance });
-  last = { summary, readAt: Math.floor(Date.now() / 1000), ...(eventsFrom !== undefined ? { eventsFrom } : {}) };
+  const live = aggregateRecord({ markets: [...markets.values()], events, deals: [...deals.values()], settleTx, tolerance });
+  last = {
+    summary: history ? mergeRecord(history, live) : live,
+    readAt: Math.floor(Date.now() / 1000),
+    ...(history ? { countedTo: history.asOf } : {}),
+    ...(csv ? { csv } : {}),
+  };
   return last;
 }
+
+/** Reads every market from the contracts, ignoring the daily count. The answer should not change. */
+export async function recount(): Promise<RecordData> {
+  await running?.catch(() => undefined);
+  // The daily count's transaction links are kept: the RPC forgets events after about a week.
+  for (const r of history?.summary.rows ?? []) if (r.settleTx && !settleTx.has(r.key)) settleTx.set(r.key, r.settleTx);
+  wanted = false;
+  history = undefined;
+  cursor = undefined;
+  return loadRecord(0);
+}
+
+/** What `scripts/build-history.ts` writes down: everything read, before any merging. */
+export const readings = { markets, events, settleTx };
 
 /** The record, read again when the last read is older than `maxAgeMs`. Calls in flight are shared. */
 export function loadRecord(maxAgeMs = 60_000): Promise<RecordData> {

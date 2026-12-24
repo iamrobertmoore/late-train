@@ -1,11 +1,12 @@
 /**
  * Finds the transactions behind each market (listed, backed, settled) and the pool's
  * deposits and withdrawals, from the market contract's events via RPC `getEvents`.
- * The RPC keeps about a week of events and scans 10,000 ledgers per page, so the first
- * read walks forward page by page from a week ago, then each poll continues from the cursor.
+ * The RPC keeps about a week of events and scans 10,000 ledgers per page, so a first read
+ * walks forward page by page, then each poll continues from the cursor.
  */
 import { rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { CONTRACTS, TESTNET } from "../config";
+import { sym, u64 } from "./ledger";
 import type { Side } from "../lib/model";
 
 export interface BackedTx {
@@ -77,8 +78,13 @@ export function cursorLedger(cursor: string): number {
 }
 
 const server = new rpc.Server(TESTNET.rpcUrl);
-const filters = [{ type: "contract" as const, contractIds: [CONTRACTS.market] }];
+/** About as far back as the RPC keeps events. */
 const WEEK_LEDGERS = 115_000;
+/** The board shows trains from the last few hours; their links are in the last eight or so. */
+const RECENT_LEDGERS = 6_000;
+/** Matches any value in a topic filter. */
+const ANY = Symbol("any");
+type Topic = xdr.ScVal | typeof ANY;
 
 function decode(e: rpc.Api.EventResponse): RawEvent {
   return {
@@ -89,28 +95,24 @@ function decode(e: rpc.Api.EventResponse): RawEvent {
   };
 }
 
-/** Keeps a TxIndex up to date. `sync()` reads whatever is new since the last call. */
-export class EventFeed {
-  readonly index = emptyIndex();
+/** One filtered walk along the market contract's events. `sync()` reads whatever is new since the last call. */
+class Walk {
   private cursor?: string;
-  private running?: Promise<void>;
-
-  sync(): Promise<void> {
-    this.running ??= this.walk().finally(() => (this.running = undefined));
-    return this.running;
-  }
+  constructor(
+    private readonly index: TxIndex,
+    private readonly back: number,
+    private readonly topics: Topic[][],
+  ) {}
 
   private async page(): Promise<rpc.Api.GetEventsResponse> {
+    const topics = this.topics.map((t) => t.map((v) => (v === ANY ? "*" : v.toXDR("base64"))));
+    const filters = [{ type: "contract" as const, contractIds: [CONTRACTS.market], topics }];
     if (this.cursor) return server.getEvents({ cursor: this.cursor, filters, limit: 200 });
-    const latest = (await server.getLatestLedger()).sequence;
-    try {
-      return await server.getEvents({ startLedger: latest - WEEK_LEDGERS, filters, limit: 200 });
-    } catch {
-      return server.getEvents({ startLedger: latest - 17_280, filters, limit: 200 });
-    }
+    const health = await server.getHealth();
+    return server.getEvents({ startLedger: Math.max(health.oldestLedger + 1, health.latestLedger - this.back), filters, limit: 200 });
   }
 
-  private async walk(): Promise<void> {
+  async sync(): Promise<void> {
     for (let i = 0; i < 40; i++) {
       const r = await this.page();
       for (const e of r.events) indexEvent(this.index, decode(e));
@@ -119,4 +121,48 @@ export class EventFeed {
       if (r.events.length < 200 && cursorLedger(r.cursor) >= r.latestLedger - 1) return;
     }
   }
+}
+
+/**
+ * Keeps a TxIndex up to date with what the open screen needs: always the last few hours, and, once a screen asks,
+ * one market's whole life or the week's deposits and withdrawals. Reading every event would grow with every train.
+ */
+export class EventFeed {
+  readonly index = emptyIndex();
+  /** The week's deposits and withdrawals are in. */
+  liquidityRead = false;
+  private readonly recent: Walk;
+  private readonly markets = new Map<number, Walk>();
+  private liquidity?: Walk;
+  private running?: Promise<void>;
+
+  constructor() {
+    this.recent = new Walk(this.index, RECENT_LEDGERS, ["listed", "backed", "settled"].map((name) => [sym(name), ANY]));
+  }
+
+  wantMarket(id: number): void {
+    if (!this.markets.has(id)) this.markets.set(id, new Walk(this.index, WEEK_LEDGERS, ["listed", "backed", "settled"].map((name) => [sym(name), u64(id)])));
+  }
+
+  wantLiquidity(): void {
+    this.liquidity ??= new Walk(this.index, WEEK_LEDGERS, [[sym("liquidity"), ANY]]);
+  }
+
+  sync(): Promise<void> {
+    this.running ??= this.walk().finally(() => (this.running = undefined));
+    return this.running;
+  }
+
+  private async walk(): Promise<void> {
+    const liquidity = this.liquidity;
+    // A market's past is read once; from then on the recent walk has whatever happens to it.
+    const past = [...this.markets].filter(([, w]) => !this.done.has(w));
+    await Promise.all([
+      this.recent.sync(),
+      liquidity?.sync().then(() => void (this.liquidityRead = true)),
+      ...past.map(([, w]) => w.sync().then(() => void this.done.add(w))),
+    ]);
+  }
+
+  private readonly done = new Set<Walk>();
 }

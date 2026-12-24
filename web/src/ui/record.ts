@@ -3,9 +3,9 @@
  * Nothing here comes from the keeper or a server, so anyone can check it against stellar.expert.
  */
 import { CONTRACTS } from "../config";
-import { loadRecord, MARKET_CONTRACTS, type RecordData } from "../chain/record";
-import { hhmm, hhmmss, shortId, usd } from "../lib/format";
-import { minSec, recordStrip, type RecordRow, type RecordSummary } from "../lib/record";
+import { loadRecord, MARKET_CONTRACTS, recount, type RecordData } from "../chain/record";
+import { count, dayLabel, hhmm, hhmmss, shortId, usd } from "../lib/format";
+import { decidedTrains, minSec, recordStrip, type RecordRow, type RecordSummary } from "../lib/record";
 import { html, patch, type Html } from "./dom";
 import { ATTRIBUTION, contractLink, NOTICE, txLink, type View } from "./parts";
 
@@ -14,18 +14,18 @@ const REFRESH_MS = 60_000;
 function plates(s: RecordSummary | undefined): Html {
   const v = (f: (s: RecordSummary) => string | number) => (s ? f(s) : "…");
   return html`<div class="plates plates--wide"${s ? "" : html` aria-busy="true"`}>
-      <div><small>Trains settled</small><b>${v((s) => s.trains)}</b></div>
+      <div><small>Trains settled</small><b>${v((s) => count(decidedTrains(s)))}</b></div>
       <div><small>Late, 5 min or more</small><b>${v((s) => s.late)}</b></div>
       <div><small>On time</small><b>${v((s) => s.onTime)}</b></div>
-      <div><small>Did not run or expired</small><b>${v((s) => s.void + s.expired)}</b></div>
+      <div><small>Refunded: no run or no answer</small><b>${v((s) => s.void + s.expired)}</b></div>
       <div><small>Deals paid on arrival</small><b>${v((s) => `${s.deals.paid} of ${s.deals.total}`)}</b></div>
     </div>
     <div class="plates plates--wide plates--second">
       <div><small>Staked</small><b>${v((s) => usd(s.staked))}</b></div>
       <div><small>Paid to backers</small><b>${v((s) => usd(s.paid))}</b></div>
-      <div><small>Reporter reads on chain</small><b>${v((s) => s.oracle.reads)}</b></div>
-      <div><small>Reads the oracle refused</small><b>${v((s) => s.oracle.refusals)}</b></div>
-      <div><small>Decided with identical reads</small><b>${v((s) => `${s.oracle.identical} of ${s.oracle.decided}`)}</b></div>
+      <div><small>Reporter reads on chain</small><b>${v((s) => count(s.oracle.reads))}</b></div>
+      <div><small>Trains it refused reads on</small><b>${v((s) => s.oracle.eventsWithRefusals)}</b></div>
+      <div><small>Decided with identical reads</small><b>${v((s) => `${count(s.oracle.identical)} of ${count(s.oracle.decided)}`)}</b></div>
     </div>`;
 }
 
@@ -57,17 +57,29 @@ function rowMarkup(r: RecordRow): Html {
 /** Rows shown before "Show all". */
 const FIRST_ROWS = 20;
 
-function trains(s: RecordSummary | undefined, error: string | undefined, all: boolean): Html {
+function trains(s: RecordSummary | undefined, error: string | undefined, all: boolean, csv?: string): Html {
   if (!s) {
     return html`<tr class="row row--note"><td colspan="6">${error ? html`<b>Testnet did not answer.</b> ${error}` : html`<b>Reading the contracts on testnet.</b> Market v2, market v1, the oracle and the escrow.`}</td></tr>`;
   }
   if (s.rows.length === 0) return html`<tr class="row row--note"><td colspan="6"><b>No train has settled yet.</b></td></tr>`;
   const shown = all ? s.rows : s.rows.slice(0, FIRST_ROWS);
+  const every = csv ? html` <a href="${csv}" download="late-train-record.csv">All ${count(s.trains)} as a CSV</a>` : "";
   const more =
     shown.length < s.rows.length
-      ? html`<tr class="row row--note"><td colspan="6"><button class="btn btn--small btn--board" type="button" data-act="all">Show all ${s.rows.length} trains</button> Latest ${shown.length} shown.</td></tr>`
-      : "";
-  return html`${shown.map(rowMarkup)}${more}`;
+      ? html`<tr class="row row--note"><td colspan="6"><button class="btn btn--small btn--board" type="button" data-act="all">Show ${s.rows.length < s.trains ? `the latest ${s.rows.length}` : `all ${s.rows.length} trains`}</button> Latest ${shown.length} shown.${every}</td></tr>`
+      : shown.length < s.trains
+        ? html`<tr class="row row--note"><td colspan="6">Latest ${shown.length} shown.${every}</td></tr>`
+        : "";
+  // A heading wherever the day changes: a time alone would not say which day.
+  const day = (r: RecordRow | undefined) => (r ? dayLabel(r.dueAt) : "");
+  return html`${shown.map((r, i) => html`${day(r) !== day(shown[i - 1]) ? html`<tr class="row row--group"><th scope="rowgroup" colspan="6">${day(r)}</th></tr>` : ""}${rowMarkup(r)}`)}${more}`;
+}
+
+/** Where the numbers come from, and the button that proves them. */
+function source(d: RecordData | undefined, counting: boolean): Html {
+  if (!d) return html``;
+  if (d.countedTo === undefined && !counting) return html`<p class="record-strip">Recounted: ${count(d.summary.trains)} trains, refunded ones included, read one by one from the contracts by your browser.</p>`;
+  return html`<p class="record-strip">Settled markets never change, so the ones up to ${hhmm(d.countedTo ?? d.readAt)} on ${dayLabel(d.countedTo ?? d.readAt)} come from a daily count of the contracts. Your browser reads the rest now. <button class="btn btn--small" type="button" data-act="recount" ${counting ? html`disabled aria-busy="true"` : ""}>${counting ? "Recounting…" : "Recount them all"}</button></p>`;
 }
 
 function checks(d: RecordData | undefined): Html {
@@ -96,10 +108,12 @@ function deals(s: RecordSummary | undefined): Html {
   </table>`;
 }
 
-function syncText(d: RecordData | undefined, error: string | undefined): Html {
+function syncText(d: RecordData | undefined, error: string | undefined, counting: boolean): Html {
   if (error && !d) return html`<span class="sync__err">Testnet did not answer. Trying again every minute.</span>`;
   if (!d) return html`Reading the contracts on testnet…`;
+  if (counting) return html`Reading every market from the contracts…`;
   if (error) return html`<span class="sync__err">Last read ${hhmmss(d.readAt)}. Testnet did not answer since; trying again.</span>`;
+  if (d.countedTo === undefined) return html`Every market read from the contracts, just now, by your browser.`;
   return html`Read from testnet at ${hhmmss(d.readAt)}. Updates every minute.`;
 }
 
@@ -108,11 +122,12 @@ export function mountRecord(main: HTMLElement): View {
     <div class="head">
       <div>
         <h1 tabindex="-1">The record</h1>
-        <p>Every train the oracle settled on testnet, read from the contracts in your browser. No server, no operator.</p>
+        <p>Every train the oracle settled on testnet, counted from the contracts.</p>
       </div>
       <p class="sync" data-region="sync" aria-live="polite"></p>
     </div>
     <div data-region="plates"></div>
+    <div data-region="source"></div>
     <section class="board board--record" aria-labelledby="trains-title">
       <h2 class="visually-hidden" id="trains-title">Every settled train</h2>
       <table>
@@ -137,7 +152,18 @@ export function mountRecord(main: HTMLElement): View {
   let error: string | undefined;
   let alive = true;
   let all = false;
+  let counting = false;
   main.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).closest("[data-act=recount]") && !counting) {
+      counting = true;
+      render();
+      void recount()
+        .then((d) => ((data = d), (error = undefined)), (err: unknown) => (error = err instanceof Error ? err.message : String(err)))
+        .finally(() => {
+          counting = false;
+          if (alive) render();
+        });
+    }
     if ((e.target as HTMLElement).closest("[data-act=all]")) {
       all = true;
       render();
@@ -146,9 +172,10 @@ export function mountRecord(main: HTMLElement): View {
 
   function render() {
     const s = data?.summary;
-    patch(region("sync"), syncText(data, error));
+    patch(region("sync"), syncText(data, error, counting));
     patch(region("plates"), plates(s));
-    patch(region("trains"), trains(s, error, all));
+    patch(region("source"), source(data, counting));
+    patch(region("trains"), trains(s, error, all, data?.csv));
     patch(region("checks"), checks(data));
     patch(region("deals"), deals(s));
   }

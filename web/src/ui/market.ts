@@ -1,6 +1,6 @@
 /** One market: the stake panel, the oracle's reads and decision, and links to every transaction. */
 import { CONTRACTS, REPORTERS } from "../config";
-import { delay, hhmm, hhmmss, parseUsdc, payout, priceExact, shortId, usd, usdcExact } from "../lib/format";
+import { dayLabel, delay, hhmm, hhmmss, parseUsdc, payout, priceExact, shortId, usd, usdcExact } from "../lib/format";
 import { didNotRun, toRow, type MarketRecord, type OracleRecord, type Row, type Side } from "../lib/model";
 import { oraclePanel, type OracleConfig } from "../lib/oracle";
 import * as wallet from "../wallet";
@@ -262,7 +262,7 @@ export function mountMarket(main: HTMLElement, id: number, side?: Side): View {
     update(s) {
       const m = s.markets.get(id);
       if (!m) {
-        patch(region("plates"), s.complete ? html`<p class="quiet">There is no market ${id} on this contract.</p>` : html`<p class="quiet">Reading the market contract on testnet…</p>`);
+        patch(region("plates"), s.count !== undefined && id >= s.count ? html`<p class="quiet">There is no market ${id} on this contract.</p>` : html`<p class="quiet">Reading the market contract on testnet…</p>`);
         return;
       }
       const now = Math.floor(Date.now() / 1000);
@@ -271,7 +271,7 @@ export function mountMarket(main: HTMLElement, id: number, side?: Side): View {
       document.title = `${names.to}, ${hhmm(row.dueAt)}: Late Train`;
       patch(
         region("head"),
-        html`<div><h1 id="market-title" tabindex="-1">${names.to}${names.from ? html`<br><span class="from-line">${row.train.check ? "Not a real train: a test of the contracts" : `from ${names.from}`}</span>` : ""}</h1></div><p>Market ${id}${row.train.headcode ? `, ${row.train.headcode}` : ""}${row.train.operator ? ` ${row.train.operator}` : ""}</p>`,
+        html`<div><h1 id="market-title" tabindex="-1">${names.to}${names.from ? html`<br><span class="from-line">${row.train.check ? "Not a real train: a test of the contracts" : `from ${names.from}`}</span>` : ""}</h1></div><p>Market ${id}, ${dayLabel(row.dueAt)}${row.train.headcode ? `, ${row.train.headcode}` : ""}${row.train.operator ? ` ${row.train.operator}` : ""}</p>`,
       );
       patch(region("replay"), replayBar(row.train));
       patch(region("plates"), plates(row, m));

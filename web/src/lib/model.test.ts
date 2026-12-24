@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { boardRows, dueAt, expectedText, nextListingHint, paidOut, poolResult, resultText, toRow, VOID, type MarketRecord, type OracleRecord } from "./model";
+import { boardRows,
+  splitOpen, dueAt, expectedText, nextListingHint, paidOut, poolResult, resultText, toRow, VOID, type MarketRecord, type OracleRecord } from "./model";
 import { parseTrain } from "./label";
 
 const at = (h: number, m: number, s = 0) => Date.UTC(2026, 11, 21, h, m, s) / 1000;
@@ -122,6 +123,13 @@ describe("the board", () => {
     // 22 Dec 2026: the 20:05 got in at 20:16, after the 20:07, 20:10 and 20:14
     const rows = [settled(500, [20, 5], 660n), settled(501, [20, 7], 0n), settled(502, [20, 10], 0n), settled(504, [20, 14], -97n)];
     expect(boardRows(rows).settled.map((r) => r.id)).toEqual([500, 504, 502, 501]);
+  });
+  it("puts trains you can back above ones already waiting on the oracle", () => {
+    const now = at(15, 55);
+    const row = (id: number, h: number, m: number) => toRow(market({ id, label: `${h}:${String(m).padStart(2, "0")} VIC-BTN`, closesAt: at(h, m - 2) }), now);
+    const { backable, waiting } = splitOpen(boardRows([row(1, 12, 10), row(2, 15, 56), row(3, 16, 20), row(4, 16, 5)]).open);
+    expect(backable.map((r) => r.id)).toEqual([4, 3]);
+    expect(waiting.map((r) => r.id)).toEqual([2, 1]);
   });
   it("closes a row at its closing time", () => {
     expect(toRow(market({}), at(15, 49)).state).toBe("open");

@@ -105,3 +105,12 @@ export const fmtUsdc = (u: bigint) => {
   const frac = String(a % 10_000_000n).padStart(7, '0').replace(/0+$/, '');
   return `${neg ? '-' : ''}${a / 10_000_000n}${frac ? `.${frac}` : ''}`;
 };
+
+/**
+ * The oracle refused this pair because the two reads disagree, and this reporter's feed still says the same.
+ * Sending it again would only be refused again, so it waits until its own feed, or the other reporter, says something new.
+ */
+export function repeatsRefused(reports: { by: string; value: string; result: string }[], who: string, value: bigint): boolean {
+  if (reports.at(-1)?.result !== 'RefusedDisagree') return false;
+  return reports.filter((r) => r.by === who).at(-1)?.value === String(value);
+}

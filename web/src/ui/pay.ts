@@ -243,7 +243,7 @@ export function mountPay(main: HTMLElement, market?: number): View {
       s0 = s;
       const now = Math.floor(Date.now() / 1000);
       rows = payableRows(s, now);
-      if (form.market !== undefined && !rows.some((r) => r.id === form.market) && s.complete && !s.markets.has(form.market)) form.market = undefined;
+      if (form.market !== undefined && !rows.some((r) => r.id === form.market) && s.count !== undefined && form.market >= s.count) form.market = undefined;
       patch(region("sync"), syncLine(s));
       const markup = payForm(rows, s, now);
       const before = region("form").dataset.html;

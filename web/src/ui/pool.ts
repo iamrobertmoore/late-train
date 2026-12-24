@@ -1,13 +1,13 @@
 /** The pool: what it holds, what it holds back, its shares, deposits and withdrawals, and its result per market. */
 import { CONTRACTS } from "../config";
-import { hhmm, parseUsdc, shortId, usd, usdcExact } from "../lib/format";
-import { boardRows, toRow } from "../lib/model";
+import { dayLabel, hhmm, parseUsdc, shortId, usd, usdcExact } from "../lib/format";
 import { readShares } from "../chain/reads";
+import { cachedRecord, loadRecord, type RecordData } from "../chain/record";
 import * as wallet from "../wallet";
 import { act } from "./accountbar";
-import { refresh, type State } from "../store";
+import { refresh, state, type State } from "../store";
 import { html, patch, type Html } from "./dom";
-import { accountLink, contractLink, NOTICE, ATTRIBUTION, syncLine, trainNames, txLink, type View } from "./parts";
+import { accountLink, contractLink, NOTICE, ATTRIBUTION, syncLine, txLink, type View } from "./parts";
 
 const BPS = 10_000n;
 
@@ -27,31 +27,28 @@ function figures(s: State, mine: bigint | undefined): Html {
 /** Rows shown in the results table: the latest markets someone backed. The total covers every settled market. */
 const RESULT_ROWS = 20;
 
-function results(s: State): Html {
-  if (!s.complete) return html`<p class="quiet">Reading every settled market on testnet…</p>`;
-  const now = Math.floor(Date.now() / 1000);
-  const { settled } = boardRows([...s.markets.values()].map((m) => toRow(m, now, s.oracle.get(m.id))));
-  if (settled.length === 0) return html`<p class="quiet">No market has settled yet.</p>`;
-  const total = settled.reduce((a, r) => a + (r.poolResult ?? 0n), 0n);
-  const backed = settled.filter((r) => r.staked > 0n).sort((a, b) => b.id - a.id);
-  const latest = backed.slice(0, RESULT_ROWS);
-  if (latest.length === 0) return html`<p class="quiet">${settled.length} markets have settled. No one has backed one yet, so the pool has neither made nor paid anything.</p>`;
+const OUTCOME = { late: "Late", ontime: "On time", void: "Cancelled", expired: "No result" };
+
+function results(d: RecordData | undefined): Html {
+  if (!d) return html`<p class="quiet">Reading the settled markets on testnet…</p>`;
+  const { settled, backed, result, rows } = d.summary.pool;
+  if (settled === 0) return html`<p class="quiet">No market has settled yet.</p>`;
+  const latest = rows.slice(0, RESULT_ROWS);
+  if (latest.length === 0) return html`<p class="quiet">${settled} markets have settled. No one has backed one yet, so the pool has neither made nor paid anything.</p>`;
   return html`<table class="data results">
     <caption class="visually-hidden">The pool's result on each market someone backed</caption>
     <thead><tr><th scope="col" class="opt">Due</th><th scope="col">Train</th><th scope="col">Outcome</th><th scope="col" class="num opt">Staked</th><th scope="col" class="num opt">Paid</th><th scope="col" class="num">Pool result</th></tr></thead>
     <tbody>${latest.map((r) => {
-      const names = trainNames(r.train);
-      const tx = s.events.index.settled.get(r.id);
       return html`<tr>
         <td class="opt">${hhmm(r.dueAt)}</td>
-        <td><a href="#/market/${r.id}">${names.to}</a>${names.from && !r.train.check ? html` <span class="quiet">from ${names.from}</span>` : ""}</td>
-        <td class="out">${r.result?.text.split(":")[0] ?? ""} ${txLink(tx?.hash, "tx")}</td>
+        <td><a href="#/market/${r.id}">${r.to}</a>${r.from ? html` <span class="quiet">from ${r.from},</span>` : ""} <span class="quiet">${dayLabel(r.dueAt).slice(4)}</span></td>
+        <td class="out">${OUTCOME[r.state]} ${txLink(r.settleTx?.hash, "tx")}</td>
         <td class="num opt">${usd(r.staked)}</td>
-        <td class="num opt">${usd(r.result?.paid ?? 0n)}</td>
-        <td class="num">${usd(r.poolResult ?? 0n, { sign: true })}</td>
+        <td class="num opt">${usd(r.paid)}</td>
+        <td class="num">${usd(r.staked - r.paid, { sign: true })}</td>
       </tr>`;
     })}</tbody>
-    <tfoot><tr><td class="opt"></td><th scope="row" colspan="2">${backed.length} backed of ${settled.length} settled${latest.length < backed.length ? html`, latest ${latest.length} shown` : ""}</th><td class="opt"></td><td class="opt"></td><td class="num">${usd(total, { sign: true })}</td></tr></tfoot>
+    <tfoot><tr><td class="opt"></td><th scope="row" colspan="2">${backed} backed of ${settled} settled${latest.length < backed ? html`, latest ${latest.length} shown` : ""}</th><td class="opt"></td><td class="opt"></td><td class="num">${usd(result, { sign: true })}</td></tr></tfoot>
   </table>`;
 }
 
@@ -122,6 +119,10 @@ export function mountPool(main: HTMLElement): View {
   const region = (name: string) => main.querySelector<HTMLElement>(`[data-region=${name}]`)!;
   let mine: bigint | undefined;
   let last: State | undefined;
+  state.events.wantLiquidity();
+  // The settled markets come from the record, read at most once a minute.
+  const showResults = () => patch(region("results"), results(cachedRecord()));
+  const readResults = () => void loadRecord().then(showResults, () => undefined);
 
   async function loadShares() {
     const a = wallet.get();
@@ -181,7 +182,8 @@ export function mountPool(main: HTMLElement): View {
       last = s;
       patch(region("sync"), syncLine(s));
       patch(region("figures"), figures(s, mine));
-      patch(region("results"), s.loaded ? results(s) : html`<p class="quiet">Reading the market contract on testnet…</p>`);
+      showResults();
+      readResults();
       patch(region("lp"), lpForm());
       patch(region("history"), history(s));
     },

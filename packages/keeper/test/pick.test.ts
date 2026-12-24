@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Candidate } from 'rail-feed';
 import { VOID } from '../src/config.ts';
-import { describeRead, fmtUsdc, labelOf, parseUsdc, pickTrains, routeOf, shouldReport, valueOf } from '../src/pick.ts';
+import { describeRead, fmtUsdc, labelOf, parseUsdc, pickTrains, repeatsRefused, routeOf, shouldReport, valueOf } from '../src/pick.ts';
 
 const NOW = Date.parse('2026-12-21T18:00:00Z') / 1000;
 let n = 0;
@@ -86,5 +86,24 @@ describe('USDC amounts', () => {
     expect(fmtUsdc(19_047_619n)).toBe('1.9047619');
     expect(fmtUsdc(2_000_000n)).toBe('0.2');
     expect(() => parseUsdc('0.12345678')).toThrow();
+  });
+});
+
+describe('a pair of reads the oracle refused', () => {
+  const sent = (by: string, value: string, result: string) => ({ by, value, result });
+  const refused = [sent('a', '68', 'Waiting'), sent('b', '0', 'RefusedDisagree')];
+  it('is not sent again while both feeds say the same', () => {
+    expect(repeatsRefused(refused, 'a', 68n)).toBe(true);
+    expect(repeatsRefused(refused, 'b', 0n)).toBe(true);
+  });
+  it('is sent when this feed changes its answer', () => {
+    expect(repeatsRefused(refused, 'b', 60n)).toBe(false);
+  });
+  it('is sent again once the other reporter has a new read waiting', () => {
+    expect(repeatsRefused([...refused, sent('b', '60', 'Waiting')], 'a', 68n)).toBe(false);
+  });
+  it('never holds back a first read', () => {
+    expect(repeatsRefused([], 'a', 68n)).toBe(false);
+    expect(repeatsRefused([sent('a', '68', 'Waiting')], 'b', 68n)).toBe(false);
   });
 });

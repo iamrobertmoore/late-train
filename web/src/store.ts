@@ -12,26 +12,27 @@ export interface State {
   pool?: PoolState;
   oracleCfg?: OracleConfig;
   events: EventFeed;
-  /** The event feed has been read at least once, so an empty list means there is nothing. */
+  /** The week's deposits and withdrawals have been read, so an empty list means there were none. */
   eventsRead?: boolean;
   /** When the last full read finished, unix seconds. */
   updatedAt?: number;
   error?: string;
   /** The newest markets are in: enough for the board. */
   loaded: boolean;
-  /** Every market is in: enough for totals. */
-  complete: boolean;
+  /** How many markets the contract has listed. */
+  count?: number;
 }
 
 type Listener = (s: State) => void;
 
 const events = new EventFeed();
-export const state: State = { markets: new Map(), oracle: new Map(), events, loaded: false, complete: false };
+export const state: State = { markets: new Map(), oracle: new Map(), events, loaded: false };
 
 const listeners = new Set<Listener>();
 let watched: number | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let polling = false;
+let again = false;
 
 export function subscribe(fn: Listener): () => void {
   listeners.add(fn);
@@ -45,7 +46,11 @@ function emit(): void {
 /** Asks the store to keep the oracle read fresh for one market (the open detail page). */
 export function watch(id: number | undefined): void {
   watched = id;
-  if (id !== undefined && !state.oracle.has(id)) void refresh();
+  if (id !== undefined) events.wantMarket(id);
+  if (id === undefined || state.oracle.has(id)) return;
+  // A read already under way was asked before this market was on screen, so another follows it.
+  if (polling) again = true;
+  else void refresh();
 }
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -66,12 +71,24 @@ async function readBatch(ids: number[]): Promise<void> {
   answers.forEach((e, i) => e && state.oracle.set(ask[i]!.id, e));
 }
 
+/** Stakes go back 6 hours after a market closes, so nothing listed long before that can still be open. */
+const LIVE_FOR = 8 * 3600;
+
+/** A batch, newest first, reaches back past everything that could still be open. */
+export function reachesHistory(batch: Pick<MarketRecord, "status" | "closesAt">[], at: number): boolean {
+  return batch.length > 0 && batch.every((m) => m.status !== "Open" && m.closesAt < at - LIVE_FOR);
+}
+
+/** Every id below this has settled and is history: the record counts it, the board does not read it. */
+let floor = 0;
+
 async function poll(): Promise<void> {
   const [count, pool, cfg] = await Promise.all([marketCount(), readPool(), state.oracleCfg ?? readOracleConfig()]);
+  state.count = count;
   state.pool = pool;
   state.oracleCfg = cfg;
-  // Newest first, with the market on screen, so the board never waits for history.
-  const wanted = Array.from({ length: count }, (_, i) => count - 1 - i).filter((i) => {
+  // Newest first, with the market on screen, so the board never waits for older ones.
+  const wanted = Array.from({ length: Math.max(0, count - floor) }, (_, i) => count - 1 - i).filter((i) => {
     const m = state.markets.get(i);
     return !m || m.status === "Open" || !state.oracle.has(i);
   });
@@ -83,8 +100,14 @@ async function poll(): Promise<void> {
     state.updatedAt = now();
     emit();
   }
-  await readBatch(ids.slice(BATCH));
-  state.complete = true;
+  for (let from = BATCH; from < ids.length; from += BATCH) {
+    const part = ids.slice(from, from + BATCH);
+    await readBatch(part);
+    if (reachesHistory(part.flatMap((i) => state.markets.get(i) ?? []), now())) {
+      floor = Math.max(floor, part[0]! + 1);
+      break;
+    }
+  }
 }
 
 export async function refresh(): Promise<void> {
@@ -101,9 +124,13 @@ export async function refresh(): Promise<void> {
     polling = false;
     emit();
   }
+  if (again) {
+    again = false;
+    void refresh();
+  }
   // Transaction links fill in behind the board; they never hold it up.
   events.sync().then(() => {
-    state.eventsRead = true;
+    state.eventsRead = events.liquidityRead;
     emit();
   }, () => undefined);
 }

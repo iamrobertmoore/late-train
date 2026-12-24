@@ -144,8 +144,8 @@ describe("record wording", () => {
   });
 
   it("writes the board strip in plain words, no joined meta", () => {
-    expect(recordStrip({ trains: 84, deals: { paid: 1 } as never })).toBe("84 trains settled on testnet by the oracle, 1 deal paid on arrival.");
-    expect(recordStrip({ trains: 1, deals: { paid: 2 } as never })).toBe("1 train settled on testnet by the oracle, 2 deals paid on arrival.");
-    expect(recordStrip({ trains: 3, deals: { paid: 0 } as never })).not.toMatch(/[\u2014\u00b7]|\bbet|odds|first/i);
+    expect(recordStrip({ late: 1000, onTime: 184, deals: { paid: 1 } as never })).toBe("1,184 trains settled on testnet by the oracle, 1 deal paid on arrival.");
+    expect(recordStrip({ late: 0, onTime: 1, deals: { paid: 2 } as never })).toBe("1 train settled on testnet by the oracle, 2 deals paid on arrival.");
+    expect(recordStrip({ late: 1, onTime: 2, deals: { paid: 0 } as never })).not.toMatch(/[\u2014\u00b7]|\bbet|odds|first/i);
   });
 });
