@@ -208,14 +208,18 @@ for i in 1 2 3 4 5 6 7 8 9 10; do read_market market --market $((count - i)); do
   jq -r 'select(.status == "Open") | "\(.event)  \(.label)  due \(.closes_at + 120 | todate)"'
 ```
 
-If it prints nothing, no train is listed. That is normal late at night, and on 25 December, when no trains run.
+If it prints nothing, no train is listed. That is normal late at night, and on 25 December, when no trains run. To try everything below without waiting, use a train that is already in. This one reached Reading 8 minutes late on 24 December 2026, inside the 10 minutes the deal allows, so `settle` pays `friend` straight away:
+
+```sh
+EVENT=9fedbd87600f80d759bf4373f8c7ae5ea74f416a522eb3866575c58b6239db64
+```
 
 An AI agent can get the same list from the MCP server in [`packages/mcp`](../../packages/mcp): call `list_markets` with `open_only`, and read `event_id`.
 
 To see what the oracle says about one, put its id in `EVENT`:
 
 ```sh
-EVENT=... # an id from the list above
+EVENT=${EVENT:-paste an id from the list above}
 ORACLE=CC72VZUDWJ4PSHMB6JQK4GPFKFJNFFM6YJ32QQXQJMK44GK5OU3ZWNRV
 stellar contract invoke --network testnet --source-account $READER --send=no --id $ORACLE -- outcome --event $EVENT
 ```
@@ -253,11 +257,11 @@ Once the train is in:
 stellar contract invoke --network testnet --source me --id meet-train -- settle
 ```
 
-It prints the address that was paid. Before the oracle has an answer the call fails and nothing moves.
+It prints the address that was paid. Before the oracle has an answer the call fails and nothing moves. I ran these steps on 24 December 2026 with two new accounts and the Reading train: the contract is [`CABJWLZD...RVMY`](https://stellar.expert/explorer/testnet/contract/CABJWLZDZCNVOIXQELI73UOIPGADRNHN4YCDIPUQ7SYZBZ255HFKRVMY).
 
 ## Two limits to design for
 
 - **Sometimes there is never an answer.** At 22:46 UTC on 24 December 2026, 62 of the 1,739 trains listed on the current market contract had ended with no answer (`pnpm judge` prints today's count as "expired"). It happens when a source never gives an arrival time, or the two reads never come within 60 seconds of each other. `outcome` then stays `None` for good. An id the oracle has never seen also reads `None`, so a typo looks the same as a slow train. Give every deal a deadline after which it refunds, as `settle` does here. The keeper stops reading a train six hours after it was due, so eight hours from the time you lock covers any train on the board.
 - **Only the oracle's admin can open events.** Today that is me. You can use any train the keeper lists, but you can't ask this oracle for another one. For your own trains, or any other event that two sources can report, deploy your own oracle from [`contracts/event-oracle`](../event-oracle). You choose the admin, the reporters (2 to 8), how old a read may be and how far apart two reads may be. The contract above works with it unchanged, because the oracle's address is part of the deal.
 
-[`contracts/arrival-escrow`](../arrival-escrow) is a larger example that holds many deals at once. The site's pay on arrival page uses it.
+[`contracts/arrival-escrow`](../arrival-escrow) is a larger example that holds many deals at once. It also refunds when the oracle itself is broken: this small one trusts the oracle to answer, so use it only with one you have checked. The site's pay on arrival page uses it.
