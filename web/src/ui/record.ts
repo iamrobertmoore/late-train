@@ -19,14 +19,14 @@ function plates(s: RecordSummary | undefined): Html {
       <div><small>Late, 5 min or more</small><b>${v((s) => s.late.toLocaleString("en-GB"))}</b></div>
       <div><small>On time</small><b>${v((s) => s.onTime.toLocaleString("en-GB"))}</b></div>
       <div><small>Refunded: no run or no answer</small><b>${v((s) => s.void + s.expired)}</b></div>
-      <div><small>Deals paid on arrival</small><b>${v((s) => `${s.deals.paid} of ${s.deals.total}`)}</b></div>
+      <div><small>Deals paid / refunded</small><b>${v((s) => `${s.deals.paid} / ${s.deals.refunded}`)}</b></div>
     </div>
     <div class="plates plates--wide plates--second">
-      <div><small>Staked</small><b>${v((s) => usd(s.staked))}</b></div>
-      <div><small>Paid to backers</small><b>${v((s) => usd(s.paid))}</b></div>
+      <div><small>Trains with a stake</small><b>${v((s) => s.stakedTrains)}</b></div>
+      <div><small>Staked / paid out</small><b>${v((s) => `${usd(s.staked)} / ${usd(s.paid)}`)}</b></div>
       <div><small>Reporter reads on chain</small><b>${v((s) => count(s.oracle.reads))}</b></div>
       <div><small>Trains it refused reads on</small><b>${v((s) => s.oracle.eventsWithRefusals)}</b></div>
-      <div><small>Decided with identical reads</small><b>${v((s) => `${count(s.oracle.identical)} of ${count(s.oracle.decided)}`)}</b></div>
+      <div><small>Both reads the same second</small><b>${v((s) => count(s.oracle.identical))}</b></div>
     </div>`;
 }
 
@@ -74,6 +74,14 @@ function trains(s: RecordSummary | undefined, error: string | undefined, all: bo
   // A heading wherever the day changes: a time alone would not say which day.
   const day = (r: RecordRow | undefined) => (r ? dayLabel(r.dueAt) : "");
   return html`${shown.map((r, i) => html`${day(r) !== day(shown[i - 1]) ? html`<tr class="row row--group"><th scope="rowgroup" colspan="6">${day(r)}</th></tr>` : ""}${rowMarkup(r)}`)}${more}`;
+}
+
+/** What the big number is and is not: nearly all of these trains had nothing riding on them. */
+function plainly(d: RecordData | undefined): Html {
+  if (!d) return html``;
+  const s = d.summary;
+  const f = d.feeds;
+  return html`<p class="record-strip">The keeper lists trains whether or not anyone backs them, so most settled with no money on them: ${count(s.stakedTrains)} had a stake, all testnet USDC.${f && f.trust + f.relay > 0 ? html` By the keeper's own log, ${count(f.trust)} were decided by two separate rail systems, Darwin and TRUST, and ${count(f.relay)} by Darwin read twice over two servers. TRUST joined on 22 December, and Darwin still stands in when TRUST has no arrival.` : ""}</p>`;
 }
 
 /** Where the numbers come from, and the button that proves them. */
@@ -175,7 +183,7 @@ export function mountRecord(main: HTMLElement): View {
     const s = data?.summary;
     patch(region("sync"), syncText(data, error, counting));
     patch(region("plates"), plates(s));
-    patch(region("source"), source(data, counting));
+    patch(region("source"), html`${plainly(data)}${source(data, counting)}`);
     patch(region("trains"), trains(s, error, all, data?.csv));
     patch(region("checks"), checks(data));
     patch(region("deals"), deals(s));

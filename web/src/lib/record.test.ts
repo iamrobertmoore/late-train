@@ -86,10 +86,11 @@ describe("the record across both market contracts", () => {
     expect(s.rows.filter((r) => r.contract === "v1").map((r) => r.id).sort()).toEqual([1, 3]);
   });
 
-  it("adds up what was staked, what was paid to winners and what was refunded, check markets included", () => {
+  it("adds up what was staked, what was paid to winners and what was refunded, on real trains only", () => {
     const s = aggregateRecord(fixture());
-    expect(s.staked).toBe(10_000_000n + 1_000_000n + 2_000_000n + 500_000n + 1_000_000n);
-    expect(s.paid).toBe(19_047_619n + 4_201_680n + 0n);
+    expect(s.staked).toBe(1_000_000n + 2_000_000n + 500_000n + 1_000_000n);
+    expect(s.stakedTrains).toBe(4);
+    expect(s.paid).toBe(4_201_680n);
     expect(s.refunded).toBe(500_000n + 1_000_000n);
   });
 

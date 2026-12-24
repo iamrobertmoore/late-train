@@ -134,12 +134,14 @@ describe("the board", () => {
     const rows = [settled(500, [20, 5], 660n), settled(501, [20, 7], 0n), settled(502, [20, 10], 0n), settled(504, [20, 14], -97n)];
     expect(boardRows(rows).settled.map((r) => r.id)).toEqual([500, 504, 502, 501]);
   });
-  it("puts trains you can back above ones already waiting on the oracle", () => {
+  it("puts trains you can back above ones already waiting, trains hours off apart, and only counts the stuck", () => {
     const now = at(15, 55);
     const row = (id: number, h: number, m: number) => toRow(market({ id, label: `${h}:${String(m).padStart(2, "0")} VIC-BTN`, closesAt: at(h, m - 2) }), now);
-    const { backable, waiting } = splitOpen(boardRows([row(1, 12, 10), row(2, 15, 56), row(3, 16, 20), row(4, 16, 5)]).open);
+    const { backable, later, waiting, stuck } = splitOpen(boardRows([row(1, 12, 10), row(2, 15, 56), row(3, 16, 20), row(4, 16, 5), row(5, 20, 10), row(6, 15, 40)]).open, now);
     expect(backable.map((r) => r.id)).toEqual([4, 3]);
-    expect(waiting.map((r) => r.id)).toEqual([2, 1]);
+    expect(later.map((r) => r.id)).toEqual([5]);
+    expect(waiting.map((r) => r.id)).toEqual([2, 6]);
+    expect(stuck).toBe(1);
   });
   it("closes a row at its closing time", () => {
     expect(toRow(market({}), at(15, 49)).state).toBe("open");

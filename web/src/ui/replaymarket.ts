@@ -49,7 +49,7 @@ function oracleTable(rm: ReplayMarket, t: number): Html {
       ${p.lines.map((l, i) => {
         const rep = rm.reports.find((x) => x.reporter === l.reporter && x.at <= t);
         const said = rep?.said ? html`<small class="said">${rep.source === "marketplace" ? "Rail Data Marketplace said " : rep.source === "relay" ? "The Darwin relay said " : "The source said "}${rep.said}. ${txLink(rep.tx, `Report tx ${shortId(rep.tx)}`)}</small>` : rep ? html`<small class="said">${txLink(rep.tx, `Report tx ${shortId(rep.tx)}`)}</small>` : "";
-        return html`<tr><td>Reporter ${i + 1} ${accountLink(l.reporter)}</td><td>${l.reading}${said}</td><td class="${tone(l.state)}">${l.state}</td></tr>`;
+        return html`<tr><td>Reporter ${"AB"[i] ?? i + 1} ${accountLink(l.reporter)}</td><td>${l.reading}${said}</td><td class="${tone(l.state)}">${l.state}</td></tr>`;
       })}
       <tr><td>Freshness</td><td>${p.freshness}</td><td class="${tone(p.freshState)}">${p.freshState}</td></tr>
       <tr><td>Agreement</td><td>${p.agreement.text}</td><td class="${tone(p.agreement.state)}">${p.agreement.state}</td></tr>

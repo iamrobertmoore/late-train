@@ -17,6 +17,8 @@ describe("attacks on the oracle", () => {
     expect(headline(attack("after"), 0).fooled).toBe(false);
     expect(headline(attack("both"), 1500)).toMatchObject({ fooled: true });
     expect(headline(ownAttack(20, 20.5, 5), 1200).fooled).toBe(false);
+    // One liar, inside the tolerance: 5:10 late becomes 4:20, which is on time.
+    expect(headline(attack("nudge"), 260)).toMatchObject({ title: expect.stringMatching(/^Fooled: 4 min/), fooled: true });
   });
 
   it("put the oracle's own limits in the refusals", () => {

@@ -568,6 +568,11 @@ fn a_winner_that_cannot_be_paid_holds_nobody_up_and_claims_later() {
     s.pool.withdraw(&s.lp, &(1_000 * USDC));
     assert_eq!(s.usdc.balance(&s.pool.address), bad_pays);
 
+    // The debt is kept as long as everything else, 60 days from its last write.
+    s.env.as_contract(&s.pool.address, || {
+        use soroban_sdk::testutils::storage::Persistent as _;
+        assert_eq!(s.env.storage().persistent().get_ttl(&Key::Owed(bad.clone())), 60 * 17_280);
+    });
     // Still frozen: the claim fails and the debt stays.
     assert!(s.pool.try_claim(&bad).is_err());
     assert_eq!(s.pool.owed(&bad), bad_pays);

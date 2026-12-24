@@ -6,7 +6,8 @@ import { CONTRACTS } from "../config";
 import { canReceiveUsdc, noteTx } from "../chain/escrow";
 import { eventBytes } from "../chain/ledger";
 import { DEFAULT_MINUTES, MAX_MINUTES, REFUND_AFTER, checkAmount, checkMinutes, checkRecipient, maxDelaySeconds, termsLine } from "../lib/escrow";
-import { hhmm, shortId, usd } from "../lib/format";
+import { hhmm, shortId, usd, usdcExact } from "../lib/format";
+import type { DepositRequest } from "../lib/request";
 import { nextListingHint, toRow, type Row } from "../lib/model";
 import * as wallet from "../wallet";
 import { act } from "./accountbar";
@@ -60,12 +61,21 @@ function signerNote(acct: wallet.Wallet | undefined): string {
     : "A throwaway testnet account, kept in this browser, funded with test XLM and 0.5 testnet USDC.";
 }
 
-function payForm(rows: Row[], s: State, now: number): Html {
+/** What the link asks for, in place of the boxes. The words are the sender's, so the address is shown to check. */
+function requested(r: DepositRequest): Html {
+  return html`<div class="result pay__wide"><b>${r.what}</b>
+    <p>${usd(r.amount)} deposit to <code>${shortId(r.to, 6, 6)}</code>, kept if your train is no more than ${r.minutes} min late.</p>
+    <p>These words came with the link. Check the address with whoever sent it. <a href="#/pay">Fill it in yourself</a></p>
+  </div>`;
+}
+
+function payForm(rows: Row[], s: State, now: number, req?: DepositRequest): Html {
   const acct = wallet.get();
   const ready = acct?.status === "ready";
   return html`<form class="pay" data-pay novalidate>
+    ${req ? requested(req) : ""}
     ${trainPicker(rows, s, now)}
-    <div class="field pay__wide">
+    ${req ? "" : html`<div class="field pay__wide">
       <label for="pay-to">Pay to, a Stellar address</label>
       <input id="pay-to" name="recipient" autocomplete="off" spellcheck="false" placeholder="G… or C…" aria-describedby="pay-to-note">
       <small id="pay-to-note" data-note-for="recipient"></small>
@@ -79,7 +89,7 @@ function payForm(rows: Row[], s: State, now: number): Html {
       <label for="pay-minutes">Arrives within, minutes</label>
       <input id="pay-minutes" name="minutes" inputmode="numeric" autocomplete="off" aria-describedby="pay-minutes-note">
       <small id="pay-minutes-note" data-note-for="minutes"></small>
-    </div>
+    </div>`}
     <p class="terms pay__wide" data-terms aria-live="polite"></p>
     ${ready ? html`<button class="btn btn--primary pay__go" type="submit" data-go>Lock it</button>` : setupButtons(acct)}
     <p class="stake__note pay__wide">${signerNote(acct)}</p>
@@ -110,13 +120,14 @@ function syncForm(root: HTMLElement, rows: Row[], touched: Set<string>): void {
   if (!f) return;
   const c = check(rows);
   const note = (name: string, r: { ok: boolean; error?: string }, ok: string) => {
-    const el = f.querySelector<HTMLElement>(`[data-note-for=${name}]`)!;
-    const input = f.querySelector<HTMLInputElement>(`[name=${name}]`)!;
+    const el = f.querySelector<HTMLElement>(`[data-note-for=${name}]`);
+    const input = f.querySelector<HTMLInputElement>(`[name=${name}]`);
+    if (!el || !input) return;
     const show = touched.has(name) && !r.ok;
     el.textContent = show ? (r as { error: string }).error : ok;
     input.setAttribute("aria-invalid", String(show));
   };
-  note("recipient", c.recipient, "The account of whoever you are paying: the driver, the venue or the guide. A passkey account starts with C.");
+  note("recipient", c.recipient, "The account of whoever holds your booking. They can send you a link with this filled in.");
   note("amount", c.amount, "Held by the escrow contract until the train is decided.");
   note("minutes", c.minutes, `How late still counts as in time, up to ${MAX_MINUTES}.`);
   const terms = f.querySelector<HTMLElement>("[data-terms]")!;
@@ -126,7 +137,7 @@ function syncForm(root: HTMLElement, rows: Row[], touched: Set<string>): void {
     const n = trainNames(c.row.train);
     terms.textContent = termsLine({ recipient: c.recipient.value, amount: c.amount.value, due: hhmm(c.row.dueAt), to: n.to, maxDelay: c.minutes.value * 60, refundAt: c.row.dueAt + REFUND_AFTER });
   } else {
-    terms.textContent = !c.row ? "Pick a train above." : !c.recipient.ok ? (form.recipient.trim() === "" ? "Paste who to pay." : "Check the address to pay.") : "Check the amount and the minutes.";
+    terms.textContent = !c.amount.ok && c.recipient.ok && c.row ? c.amount.error : !c.row ? "Pick a train above." : !c.recipient.ok ? (form.recipient.trim() === "" ? "Paste who to pay." : c.recipient.error) : "Check the amount and the minutes.";
   }
   if (go) {
     go.textContent = c.amount.ok && c.row ? `Lock ${usd(c.amount.value)} on the ${hhmm(c.row.dueAt)}` : "Lock it";
@@ -138,13 +149,14 @@ function aside(): Html {
   return html`<aside class="panel" aria-labelledby="who-title">
     <header class="panel__head"><h2 id="who-title">Who it is for</h2><p>Arrival escrow</p></header>
     <div class="panel__body">
-      <p>A traveller paying for something that starts when their train gets in.</p>
+      <p>Anyone holding a booking for someone who is coming by train: a table, a tour, a room. They want a deposit in case you don't turn up. You don't want to lose it because the train was late.</p>
       <ul class="uses">
-        <li><b>A driver</b> booked to meet you off the train.</li>
-        <li><b>A table or a tour</b> that starts when the train gets in.</li>
-        <li><b>A guide</b> meeting your group at the station.</li>
+        <li><b>In on time:</b> they keep the deposit.</li>
+        <li><b>Late or cancelled:</b> it comes back to you. Nobody has to agree it.</li>
+        <li><b>No answer in six hours:</b> it comes back to you.</li>
       </ul>
-      <p class="quiet">Late or cancelled, the money comes back to you, so a late train never costs you the booking. On time, the business is paid the minute you arrive, with nothing to chase. The oracle that settles the board decides, and anyone can release the deal once it has. If it has no result six hours after the train was due, the money comes back to you.</p>
+      <p>Holding the booking? <a href="#/ask">Ask for a deposit</a> with a link.</p>
+      <p class="quiet">The escrow asks the oracle that settles the board. Once it has an answer anyone can release the money, and my keeper does it within a minute or two. Nobody, me included, can send it anywhere else.</p>
       <dl class="facts">
         <div><dt>Escrow contract</dt><dd>${contractLink(CONTRACTS.escrow)}</dd></div>
         <div><dt>Oracle contract</dt><dd>${contractLink(CONTRACTS.oracle)}</dd></div>
@@ -154,8 +166,9 @@ function aside(): Html {
   </aside>`;
 }
 
-export function mountPay(main: HTMLElement, market?: number): View {
+export function mountPay(main: HTMLElement, market?: number, req?: DepositRequest): View {
   if (market !== undefined) form.market = market;
+  if (req) Object.assign(form, { recipient: req.to, amount: usdcExact(req.amount), minutes: String(req.minutes) });
   const touched = new Set<string>();
   main.innerHTML = html`
     <nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Board</a> <span aria-hidden="true">/</span> <span aria-current="page">Pay on arrival</span></nav>
@@ -163,7 +176,7 @@ export function mountPay(main: HTMLElement, market?: number): View {
       <section class="panel" aria-labelledby="pay-title">
         <header class="panel__head"><div><h1 id="pay-title" tabindex="-1">Pay on arrival</h1></div><p data-region="sync"></p></header>
         <div class="panel__body">
-          <p class="pay__lead">Pay for something booked off a train, only if the train gets in on time.</p>
+          <p class="pay__lead">Leave a deposit that comes back if your train is late.</p>
           <div data-region="form"></div>
         </div>
       </section>
@@ -245,7 +258,7 @@ export function mountPay(main: HTMLElement, market?: number): View {
       rows = payableRows(s, now);
       if (form.market !== undefined && !rows.some((r) => r.id === form.market) && s.count !== undefined && form.market >= s.count) form.market = undefined;
       patch(region("sync"), syncLine(s));
-      const markup = payForm(rows, s, now);
+      const markup = payForm(rows, s, now, req);
       const before = region("form").dataset.html;
       patch(region("form"), markup);
       if (before !== markup.value) {

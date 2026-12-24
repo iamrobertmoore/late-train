@@ -13,7 +13,7 @@ import { CONTRACTS, TESTNET } from "../config";
 import { isOurs, type DealRecord } from "../lib/escrow";
 import type { MarketRecord, OracleRecord } from "../lib/model";
 import { decodeHistory, liveIds, mergeRecord, type History } from "../lib/history";
-import { aggregateRecord, type ContractTag, type RecordMarket, type RecordSummary, type SettleTx } from "../lib/record";
+import { aggregateRecord, type ContractTag, type Feeds, type RecordMarket, type RecordSummary, type SettleTx } from "../lib/record";
 import { dealKey, toDealRecord } from "./escrow";
 import { eventBytes, readEntries, storageKey, sym, u64, udt } from "./ledger";
 import { oracle, readOracleConfig, toMarketRecord, toOracleRecord } from "./reads";
@@ -39,6 +39,8 @@ export interface RecordData {
   readAt: number;
   /** The daily count this builds on. Absent after a recount: then every number came from the contracts just now. */
   countedTo?: number;
+  /** Which feed reporter B read for the trains in the daily count. */
+  feeds?: Feeds;
   /** Every settled train as a CSV, from the same daily count. */
   csv?: string;
 }
@@ -150,7 +152,7 @@ async function read(): Promise<RecordData> {
   last = {
     summary: history ? mergeRecord(history, live) : live,
     readAt: Math.floor(Date.now() / 1000),
-    ...(history ? { countedTo: history.asOf } : {}),
+    ...(history ? { countedTo: history.asOf, ...(history.feeds ? { feeds: history.feeds } : {}) } : {}),
     ...(csv ? { csv } : {}),
   };
   return last;

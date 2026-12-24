@@ -9,6 +9,7 @@ import type { View } from "./ui/parts";
 import { mountPool } from "./ui/pool";
 import { mountRecord } from "./ui/record";
 import { mountPay } from "./ui/pay";
+import { mountAsk } from "./ui/ask";
 import { mountDeal } from "./ui/deal";
 import { mountFool } from "./ui/fool";
 import { mountReplayMarket } from "./ui/replaymarket";
@@ -38,15 +39,17 @@ function route(): void {
           : r.name === "record"
             ? mountRecord(main)
             : r.name === "pay"
-              ? mountPay(main, r.market)
+              ? mountPay(main, r.market, r.request)
               : r.name === "deal"
                 ? mountDeal(main, r.id)
-                : r.name === "fool"
-                  ? mountFool(main)
-                  : mountBoard(main, { replay: r.name === "replay" });
+                : r.name === "ask"
+                  ? mountAsk(main)
+                  : r.name === "fool"
+                    ? mountFool(main)
+                    : mountBoard(main, { replay: r.name === "replay" });
   if (r.name === "pool") document.title = "The pool: Late Train";
-  else if (r.name === "board") document.title = "Late Train: arrivals you can back";
-  const nav = r.name === "pool" ? "pool" : r.name === "record" || r.name === "fool" ? "record" : r.name === "pay" || r.name === "deal" ? "pay" : "board";
+  else if (r.name === "board") document.title = "Late Train: arrivals that pay out";
+  const nav = r.name === "pool" ? "pool" : r.name === "record" || r.name === "fool" ? "record" : r.name === "pay" || r.name === "deal" || r.name === "ask" ? "pay" : "board";
   for (const a of document.querySelectorAll<HTMLAnchorElement>("[data-nav]")) {
     if (a.dataset.nav === nav) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");

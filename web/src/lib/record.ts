@@ -65,6 +65,8 @@ export interface RecordSummary {
   expired: number;
   /** Real trains with a settled market, each arrival counted once. */
   trains: number;
+  /** Trains someone had put money on. */
+  stakedTrains: number;
   /** Trains settled on each contract. */
   byContract: Record<ContractTag, number>;
   staked: bigint;
@@ -134,6 +136,7 @@ export function aggregateRecord(i: RecordInput): RecordSummary {
     void: 0,
     expired: 0,
     trains: 0,
+    stakedTrains: 0,
     byContract: { v2: 0, v1: 0 },
     staked: 0n,
     paid: 0n,
@@ -167,10 +170,7 @@ export function aggregateRecord(i: RecordInput): RecordSummary {
   };
   for (const r of i.markets) {
     const m = r.market;
-    s.staked += m.staked;
     const st = stateOf(m);
-    if (st === "late" || st === "ontime") s.paid += paidOut(m);
-    else if (st) s.refunded += paidOut(m);
     if (st && r.contract === "v2") {
       s.pool.settled++;
       s.pool.result += m.staked - paidOut(m);
@@ -183,6 +183,10 @@ export function aggregateRecord(i: RecordInput): RecordSummary {
       s.checks++;
       continue;
     }
+    // Trains only: the check markets' money is not someone backing a train.
+    s.staked += m.staked;
+    if (st === "late" || st === "ontime") s.paid += paidOut(m);
+    else if (st) s.refunded += paidOut(m);
     if (!st) {
       s.open++;
       continue;
@@ -199,6 +203,7 @@ export function aggregateRecord(i: RecordInput): RecordSummary {
     else if (st === "void") s.void++;
     else s.expired++;
     s.trains++;
+    if (m.staked > 0n) s.stakedTrains++;
     s.byContract[r.contract]++;
     s.rows.push(toRow(r, st));
   }
@@ -257,6 +262,14 @@ export function minSec(seconds: number): string {
 /** Trains the oracle gave an arrival for. Refunded ones (did not run, or no answer in time) are not in it. */
 export function decidedTrains(s: Pick<RecordSummary, "late" | "onTime">): number {
   return s.late + s.onTime;
+}
+
+/** Which feed was behind reporter B's read. Not on chain: it comes from the keeper's own log. */
+export interface Feeds {
+  /** Darwin and TRUST, two separate systems. */
+  trust: number;
+  /** Darwin both times, once through a public relay. */
+  relay: number;
 }
 
 /** The one line on the board. */

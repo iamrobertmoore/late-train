@@ -5,15 +5,18 @@
  * Everything comes from testnet; run it yourself and compare. The RPC forgets events after about a week, so
  * older transaction hashes come from the previous record.csv, when there is one.
  *
- *   node web/scripts/build-history.ts <out dir> [previous record.csv]
+ * Which feed reporter B read is not on chain. It comes from the keeper's log (`keeper sources`), when given, and
+ * from the previous record.csv otherwise.
+ *
+ *   node web/scripts/build-history.ts <out dir> [previous record.csv] [sources.csv]
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 
-const [outDir, previous] = process.argv.slice(2);
-if (!outDir) throw new Error("usage: build-history.ts <out dir> [previous record.csv]");
+const [outDir, previous, sources] = process.argv.slice(2);
+if (!outDir) throw new Error("usage: build-history.ts <out dir> [previous record.csv] [sources.csv]");
 
 const vite = await createServer({ root: path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), configFile: false, logLevel: "error", define: { global: "globalThis" }, server: { middlewareMode: true, hmr: false, ws: false } });
 try {
@@ -21,13 +24,26 @@ try {
   const { encodeHistory, HISTORY_BACKED, HISTORY_ROWS } = (await vite.ssrLoadModule("/src/lib/history.ts")) as typeof import("../src/lib/history");
   const { CONTRACTS, TESTNET } = (await vite.ssrLoadModule("/src/config.ts")) as typeof import("../src/config");
 
+  const feedB = new Map<string, string>();
   if (previous && existsSync(previous)) {
     const [head, ...rows] = readFileSync(previous, "utf8").trim().split("\n");
     if (!head?.startsWith("contract,market,") || !head.endsWith(",settle_tx")) throw new Error(`${previous} is not a record.csv`);
+    const at = head.split(",").indexOf("reporter_b");
     for (const row of rows) {
       const cells = row.split(",");
       const hash = cells.at(-1) ?? "";
+      if (at > 0 && cells[at]) feedB.set(`${cells[0]}:${cells[1]}`, cells[at]);
       if (/^[0-9a-f]{64}$/.test(hash)) chain.readings.settleTx.set(`${cells[0]}:${cells[1]}`, { hash });
+    }
+  }
+
+  if (sources) {
+    const [head, ...rows] = readFileSync(sources, "utf8").trim().split("\n");
+    if (head !== "contract,market,reporter_a,reporter_b") throw new Error(`${sources} is not from "keeper sources"`);
+    for (const row of rows) {
+      const [contract, id, , b] = row.split(",");
+      const tag = contract === CONTRACTS.market ? "v2" : contract === CONTRACTS.marketV1 ? "v1" : undefined;
+      if (tag && b) feedB.set(`${tag}:${id}`, b);
     }
   }
 
@@ -51,14 +67,20 @@ try {
   mkdirSync(outDir, { recursive: true });
   const cell = (s: string) => s.replace(/[",\n]/g, " ").trim();
   const usdc = (n: bigint) => (Number(n) / 1e7).toFixed(7);
-  const csv = ["contract,market,due_utc,to,from,result,seconds_late,staked_usdc,paid_usdc,settle_tx"];
+  const csv = ["contract,market,due_utc,to,from,result,seconds_late,staked_usdc,paid_usdc,reporter_b,settle_tx"];
+  const decided = (r: { state: string }) => r.state === "late" || r.state === "ontime";
+  const feeds = { trust: 0, relay: 0 };
   for (const r of settled.rows) {
-    csv.push([r.contract, r.id, new Date(r.dueAt * 1000).toISOString(), cell(r.to), cell(r.from), r.state, r.outcome ?? "", usdc(r.staked), usdc(r.paid), r.settleTx?.hash ?? ""].join(","));
+    const b = decided(r) ? feedB.get(r.key) : undefined;
+    if (b === "trust") feeds.trust++;
+    else if (b === "darwin-relay") feeds.relay++;
+    csv.push([r.contract, r.id, new Date(r.dueAt * 1000).toISOString(), cell(r.to), cell(r.from), r.state, r.outcome ?? "", usdc(r.staked), usdc(r.paid), decided(r) ? (feedB.get(r.key) ?? "") : "", r.settleTx?.hash ?? ""].join(","));
   }
   writeFileSync(path.join(outDir, "record.csv"), csv.join("\n") + "\n");
   const brief = { ...settled, rows: settled.rows.slice(0, HISTORY_ROWS), pool: { ...settled.pool, rows: settled.pool.rows.slice(0, HISTORY_BACKED) } };
-  writeFileSync(path.join(outDir, "history.json"), encodeHistory({ version: 1, contracts: { v2: CONTRACTS.market, v1: CONTRACTS.marketV1, oracle: CONTRACTS.oracle }, asOf: readAt, ledger, upTo, pending, summary: brief }));
+  writeFileSync(path.join(outDir, "history.json"), encodeHistory({ version: 1, contracts: { v2: CONTRACTS.market, v1: CONTRACTS.marketV1, oracle: CONTRACTS.oracle }, asOf: readAt, ledger, upTo, pending, summary: brief, feeds }));
   const linked = settled.rows.filter((r) => r.settleTx).length;
+  console.log(`reporter B: ${feeds.trust} from TRUST, ${feeds.relay} from the Darwin relay`);
   console.log(`${settled.trains} settled trains to ledger ${ledger}, ${linked} with their settlement transaction, ${pending.length} left to the page`);
 } finally {
   await vite.close();

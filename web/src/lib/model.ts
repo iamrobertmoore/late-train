@@ -203,9 +203,25 @@ export function boardRows(rows: Row[]): { open: Row[]; settled: Row[] } {
 /** The keeper closes stakes two minutes before a train is due, or earlier when its live forecast moves. */
 export const closedEarly = (r: Pick<Row, "dueKnown" | "dueAt" | "closesAt">): boolean => r.dueKnown && r.dueAt - r.closesAt > 180;
 
-/** The live board's unsettled rows: the ones to back, soonest first, then those closed and waiting, latest first. */
-export function splitOpen(open: Row[]): { backable: Row[]; waiting: Row[] } {
-  return { backable: open.filter((r) => r.state === "open"), waiting: open.filter((r) => r.state !== "open").reverse() };
+/** Trains due further off than this are listed apart, under "Later". */
+export const LATER_AFTER = 60 * 60;
+/** A closed train still without an answer this long after it was due is only counted, not shown. */
+export const STUCK_AFTER = 45 * 60;
+
+/**
+ * The live board's unsettled rows: the ones to back, soonest first, those hours off, then the closed ones
+ * still waiting, latest first. `stuck` is how many have waited so long they would only push the rest down.
+ */
+export function splitOpen(open: Row[], now: number): { backable: Row[]; later: Row[]; waiting: Row[]; stuck: number } {
+  const taking = open.filter((r) => r.state === "open");
+  const closed = open.filter((r) => r.state !== "open").reverse();
+  const waiting = closed.filter((r) => now - r.dueAt < STUCK_AFTER);
+  return {
+    backable: taking.filter((r) => r.dueAt - now <= LATER_AFTER),
+    later: taking.filter((r) => r.dueAt - now > LATER_AFTER),
+    waiting,
+    stuck: closed.length - waiting.length,
+  };
 }
 
 /** When the board can expect new trains, in words, for the empty state. */

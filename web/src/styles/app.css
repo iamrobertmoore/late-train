@@ -359,6 +359,9 @@ h1[tabindex="-1"]:focus { outline: none; }
 /* pay on arrival: a train picked from the board, who to pay, how much, how late still counts */
 .pay { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-md) var(--space-lg); align-items: start; }
 .pay > .pick, .pay > .result, .pay > .quiet, .pay__wide, .pay .pay__go { grid-column: 1 / -1; }
+.head .btn { color: var(--color-accent-ink); }
+.field small:empty { display: none; }
+.result code, .field code { font-size: inherit; overflow-wrap: anywhere; }
 .pay__lead { font-size: var(--text-lg); font-weight: 500; max-width: 40ch; }
 .pick { border: 0; margin: 0; padding: 0; min-width: 0; }
 .pick legend { font-size: var(--text-sm); font-weight: 500; color: var(--color-muted); padding: 0; margin-bottom: var(--space-2xs); }

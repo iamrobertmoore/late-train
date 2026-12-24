@@ -4,15 +4,15 @@
 
 *Recorded live on testnet, 24 Dec 2026: a $0.10 stake on a late train pays $0.67 ([settlement tx](https://stellar.expert/explorer/testnet/tx/2d2de527bfe168cae7d751b494668d204cf0c2d015de87fb014a31e2a8ea339d)).*
 
-**Payments that wait for a real train.** Lock testnet USDC for something that starts when a train gets in. If the train arrives in time, the money goes to whoever you are paying. If it is late or cancelled, it comes back to you. Two separate rail systems have to agree on the arrival before the contract on Stellar moves anything, and nobody presses a button.
+**A deposit that comes back if your train is late.** You book a table, a tour or a room at the other end of a train ride, and lock a deposit in testnet USDC. If the train gets in within the agreed minutes, whoever holds the booking keeps it. If it is late or cancelled, it comes back to you, and nobody has to agree that it should. A contract on Stellar decides, by asking an oracle that needs two reporters to match on the arrival time.
 
 [Check every claim](#check-every-claim) · [Pay on arrival](#pay-on-arrival) · [The oracle](#the-oracle) · [The market](#the-market-and-its-pool) · [For agents](#for-agents) · [Run it](#how-to-run)
 
-At 17:47 UTC on 21 Dec 2026 I locked 0.1 USDC on the 17:54 from Holyhead into Manchester Piccadilly, payable if it arrived within 10 minutes. It got in at 18:02:22, 8 min 22 s late. Both reporters posted that time, the oracle decided at 18:02:47, and the keeper released the deal at 18:02:57, 35 seconds after the train stopped ([tx](https://stellar.expert/explorer/testnet/tx/ec78670d940fff1d9212ec90a6e6e154a3c14b1c5d74892ec48a6a7da0176a94)).
+On 22 Dec 2026 I locked 0.2 USDC on the 21:01 into Gatwick Airport from Brighton, payable if it was no more than 10 minutes late ([locked](https://stellar.expert/explorer/testnet/tx/f2b0d1bbcc6bd7c73862756d4cbeb7aa1753e4c4ad3a1d1bace6ae7324e065dc)). It got in at 21:00:55. National Rail's system had it 5 seconds early and Network Rail's had it a minute early, so the oracle [decided](https://stellar.expert/explorer/testnet/tx/feeb456ab26a6c30750699ce7d86efaf9783f5be400f609fa57a63db7867e6de) at 21:02:20 and the money was [paid](https://stellar.expert/explorer/testnet/tx/6d017fdb142a0d2c1bcdea48cf8ca4e5d8e3b27c53bdc4dbb6b0d63f52323e8d) at 21:02:37, 102 seconds after the train stopped. I pressed the release button that time, for the video. Anyone can, and if nobody does my keeper does it, usually within a minute or two.
 
-By 23:18 UTC on 24 Dec, three and a half days in, the same oracle had settled 1,682 real UK trains on testnet by itself: 224 late, 1,458 on time. The two reads were within 60 seconds of each other on every one, because the contract refuses anything wider. It had refused reads on 28 trains. Another 67 ended in refunds, 5 cancelled and 62 that never got two reads that agreed. The [record](https://late-train-uk.vercel.app/#/record) has the count now, and a button that recounts it from the contracts in your browser.
+By 23:41 UTC on 24 Dec the oracle had settled 1,684 real UK trains on testnet, 225 late and 1,459 on time. Nearly all of them had no money on them, because the keeper lists trains whether or not anyone backs them: 23 had a stake, and people had made 7 deposits. All of it is testnet USDC, and as far as I know every stake was mine. What the count shows is the oracle running unattended on live data for three days. Two separate rail systems decided 1,218 of those trains. Another 447 were one system read twice ([why](#the-oracle)). A further 67 ended in refunds: 5 cancelled, and 62 that never got two reads that agreed. The [record](https://late-train-uk.vercel.app/#/record) has the count now, and a button that recounts it from the contracts in your browser.
 
-**Try to cheat it:** [send the live oracle a lie, an old read or a read from a stranger](https://late-train-uk.vercel.app/#/fool). Testnet runs the real contract on it and answers in under a second. No wallet needed. One of the attacks works, and the page says why.
+**Try to cheat it:** [try a lie, an old read or a read from a stranger on the oracle](https://late-train-uk.vercel.app/#/fool). Testnet runs the live oracle's own code on a made-up train, as a simulation, and answers in under a second. No wallet needed. Two of the attacks work, and the page says why.
 
 > Testnet demonstration. Not a regulated product or a financial service.
 
@@ -22,41 +22,49 @@ By 23:18 UTC on 24 Dec, three and a half days in, the same oracle had settled 1,
 
 | Claim | Evidence | How to check |
 |---|---|---|
-| A real train settled a payment by itself | Holyhead to Manchester: [locked](https://stellar.expert/explorer/testnet/tx/2d1815715dff4cd574729abbd91837b6c2123ecf87c320c1d1201f1298974a57), [decided](https://stellar.expert/explorer/testnet/tx/738ec15253689b40f083e0757417fff35baa7740960618736fdd37e7595c7d42), [paid](https://stellar.expert/explorer/testnet/tx/ec78670d940fff1d9212ec90a6e6e154a3c14b1c5d74892ec48a6a7da0176a94) | The three links |
+| A real train released a payment, decided by two rail systems | Brighton to Gatwick Airport, 22 Dec: [locked](https://stellar.expert/explorer/testnet/tx/f2b0d1bbcc6bd7c73862756d4cbeb7aa1753e4c4ad3a1d1bace6ae7324e065dc), [decided](https://stellar.expert/explorer/testnet/tx/feeb456ab26a6c30750699ce7d86efaf9783f5be400f609fa57a63db7867e6de), [paid](https://stellar.expert/explorer/testnet/tx/6d017fdb142a0d2c1bcdea48cf8ca4e5d8e3b27c53bdc4dbb6b0d63f52323e8d) | The three links, or [the deal's page](https://late-train-uk.vercel.app/#/pay/5) |
+| The keeper releases a deal with nobody pressing anything | Holyhead to Manchester, 21 Dec, paid 35 s after it stopped: [paid](https://stellar.expert/explorer/testnet/tx/ec78670d940fff1d9212ec90a6e6e154a3c14b1c5d74892ec48a6a7da0176a94) | The link |
 | A late train refunds the payer | 17:20 to Clapham Junction, 12 min 44 s late: [refunded](https://stellar.expert/explorer/testnet/tx/d20a971e8e728e3154b6194f3b7ae9b76b49dc9dc93e33777cc4fa034a35d655) | The link |
-| 1,682 real trains settled by 23:18 on 24 Dec | [`record.csv`](web/public/record.csv): every train with its settlement transaction, refunded ones included | "Recount them all" on [the record](https://late-train-uk.vercel.app/#/record), or `pnpm judge`, section 2 |
-| A deal with no answer refunds the payer | 21:40 to Clapham Junction, cancelled, 24 Dec: [locked](https://stellar.expert/explorer/testnet/tx/5db645fba80a061acbba9dbcc4ebdd22468ef43f790f9a68a5db945e8e48eba6), then [refunded](https://stellar.expert/explorer/testnet/tx/028c8085c24ee0613b16ddfeba834fc43613f143e4f9f9f435c4f8baa424cb1a) once its refund time passed | The links, or [the deal's page](https://late-train-uk.vercel.app/#/pay/6) |
-| The oracle can't be fooled by one liar | [Try it](https://late-train-uk.vercel.app/#/fool): your numbers against the live contract | Pick an attack, or type your own |
+| 1,684 real trains settled by 23:41 on 24 Dec | [`record.csv`](web/public/record.csv): every train with its settlement transaction, what was staked, and which feed reporter B read | "Recount them all" on [the record](https://late-train-uk.vercel.app/#/record), or `pnpm judge`, section 2 |
+| A deal with no answer refunds the payer | 21:40 to Clapham Junction, cancelled, 24 Dec: [locked](https://stellar.expert/explorer/testnet/tx/5db645fba80a061acbba9dbcc4ebdd22468ef43f790f9a68a5db945e8e48eba6), then [refunded](https://stellar.expert/explorer/testnet/tx/028c8085c24ee0613b16ddfeba834fc43613f143e4f9f9f435c4f8baa424cb1a) once its refund time passed. A test with a short refund time; the site sets six hours | The links, or [the deal's page](https://late-train-uk.vercel.app/#/pay/6) |
+| One lying reporter can't make up a late train | [Try it](https://late-train-uk.vercel.app/#/fool): your numbers against the oracle's code. It can move a read by up to a minute, or block an answer, and the page shows both | Pick an attack, or type your own |
 | Bad reads are refused and logged on chain | [disagree](https://stellar.expert/explorer/testnet/tx/454632547e976027ed6b4c8ae0812035dd04536e35bb6300e5f99a7bbaada4fd), [stale](https://stellar.expert/explorer/testnet/tx/8e6db15da6fa483f6033e0b5f60cfe5a40efe1f05455c085457772448fd5aa1e), [from the future](https://stellar.expert/explorer/testnet/tx/7a6276058121641bd2b703df46d0f2d0a64db2cd0f08040c0914fc69d34e98b3) | The links |
 | Passkey sign-in, no XLM, fee paid by a sponsor | [a passkey account backs a real train](https://stellar.expert/explorer/testnet/tx/64219171a64ca953f761ebb8b04dd563614c94eaa8f474603814b43d98880700) | The transaction's source is the sponsor |
 | The deployed contracts are this code | All eight match | `scripts/verify-deployed.sh` (Rust and stellar-cli) |
 | The contracts are tested hard | 121 contract tests, property tests, mutation testing | `cargo test`; AGENTS.md, Quality |
 
-Every transaction is also in the [evidence table](#on-chain-evidence-testnet) at the end.
+More transactions are in the [evidence table](#on-chain-evidence-testnet) at the end.
 
 ## Pay on arrival
 
 Britain's trains are often a few minutes late: in July to September 2026, 81.7% of station stops were reached within three minutes of the timetable, the lowest for that quarter since the series began in 2014 ([ORR, 10 Dec 2026](https://dataportal.orr.gov.uk/statistics/performance/passenger-rail-performance/)). Passengers can claim part of their fare back through Delay Repay; 3.8 million claims closed in the 16 weeks to 25 July 2026 ([ORR factsheet](https://dataportal.orr.gov.uk/statistics/passenger-experience/delay-compensation-claims/)). That refunds the ticket. It does nothing for what you booked at the other end.
 
-Pay on arrival (`#/pay`) is for the traveller who pays for something timed to their train: a driver meeting them off it, a table or a tour that starts when it gets in, a guide meeting a group at the station. They lock the fee in USDC. The contract pays the business if the train arrives within the agreed minutes, and refunds the traveller if it is late or cancelled. A late train never costs the traveller the booking, the business is paid the minute they arrive, and nobody argues about whose fault the lateness was.
+A restaurant, a tour or a guest house holding a place for someone wants a deposit in case they don't turn up. The traveller doesn't want to lose it because a train was late. Pay on arrival is a deposit both can accept. If the train got in on time, whoever holds the booking keeps the deposit, whether or not the traveller appeared. If it was late or cancelled, the contract sends it back, and there is no form and no argument about whose fault it was. It does not keep the table: a late traveller gets the deposit back and may still have lost the place.
 
-Every deal has a refund time, six hours after the train is due when it's made on the site. If the oracle has no answer by then, the money goes back. A week after that the contract stops asking the oracle at all and refunds, so even a broken oracle can't keep it. There is no admin and no upgrade.
+1. The venue opens [Ask for a deposit](https://late-train-uk.vercel.app/#/ask), types what it's for, how much and how late still counts, and sends the link.
+2. The traveller opens it, picks their train and locks the deposit with one passkey prompt. The site pays the fee.
+3. They send back the deal's page. The venue can check the train, the amount and the terms on it.
+4. The train gets in, the oracle decides, and the money goes one way or the other.
 
-It signs with one passkey prompt, and the fee is sponsored. `contracts/arrival-escrow` is about 120 lines of code and imports only the oracle's interface crate.
+The link carries what the venue typed in the part of the address after the `#`, so no server sees it.
+
+Every deal has a refund time, six hours after the train is due when it's made on the site. If the oracle has no answer by then, the money goes back. A week after that the contract stops asking the oracle at all and refunds, so even a broken oracle can't keep it. The escrow has no admin and no upgrade. The oracle it asks does have an admin, who picks the reporters, and today that is me.
+
+`contracts/arrival-escrow` is about 120 lines of code and imports only the oracle's interface crate.
 
 ## What runs
 
 - The guarded oracle: an `event-oracle` contract and an `event-oracle-interface` crate other contracts can build on (below), with `arrival-escrow` as the first consumer.
 - The `market` contract: anyone can back a train late or on time, with a pool on the other side (below). It is the public, always-on test of the oracle: a new market every few minutes, settled from the feed. New routes start at a price from the operator's published punctuality (ORR Table 3133), and each route's own settled trains take over.
-- The keeper (`packages/keeper`) with a two-source rail feed (`packages/rail-feed`): it lists real trains due in the next 10 to 40 minutes, two reporters each read one source, and it settles markets and releases pay-on-arrival deals when the oracle decides.
+- The keeper (`packages/keeper`) with a two-source rail feed (`packages/rail-feed`): it lists real trains due in the next 10 to 40 minutes, and from 26 Dec a few due two to eight hours ahead so a deposit can be left earlier. Two reporters each read one source, and it settles markets and releases pay-on-arrival deals when the oracle decides.
 - The attack page (`#/fool`): made-up reads run through the live oracle's own code and settings in one simulated call, by a small `rehearsal` contract that opens a made-up train, sends the reads and returns the answers. Nothing is stored, and it fails if sent for real.
-- The site (`web/`): a departure board of open markets read live from testnet, a market page with the oracle's reads, a pool page, pay on arrival, and the record (`#/record`): every train the oracle has settled, with its settle transaction. A daily job counts the settled markets from the contracts and the browser reads the rest; one button recounts everything in the browser. Sign in with a passkey (a sponsor pays the fees) or a throwaway test account. When no train is listed (at night, or on 25 Dec when none run), the board plays a replay of 77 minutes of the evening of 21 Dec (36 real trains at their route prices, real stakes and a pay-on-arrival deal paid), labelled as a replay, with no stake buttons.
+- The site (`web/`): a departure board of open markets read live from testnet, a market page with the oracle's reads, a pool page, pay on arrival with deposit links, and the record (`#/record`): every train the oracle has settled, with its settle transaction. A daily job counts the settled markets from the contracts and the browser reads the rest; one button recounts everything in the browser. Sign in with a passkey (a sponsor pays the fees) or a throwaway test account. When no train is listed (at night, or on 25 Dec when none run), the board plays a replay of 77 minutes of the evening of 21 Dec (36 real trains at their route prices, real stakes and a pay-on-arrival deal paid), labelled as a replay, with no stake buttons.
 - Agent access (`packages/mcp`, `packages/oracle-api`): an MCP server for the market, and an oracle read API paid per call over x402 (below).
 - Tests and CI. Toolchain checks (`hello`, `escrow`) from the first hour are kept.
 
 Live on testnet: **https://late-train-uk.vercel.app**. Sign in with a passkey, no wallet or funds needed: the site pays the fee and hands you 0.5 testnet USDC. This README says only what runs.
 
-Any Soroban contract can import `event-oracle-interface` and act on a real-world event once two sources agree. On testnet no money of value moves. A version of the market with real money would need regulatory approval in the UK; pay on arrival is a payment condition between two parties who already have a deal.
+Any Soroban contract can import `event-oracle-interface` and act on an event once its reporters agree. On my oracle only I can open events, so that means the trains the keeper lists. For anything else, deploy your own copy and choose the reporters. On testnet no money of value moves. A version of the market with real money would need regulatory approval in the UK; pay on arrival is a payment condition between two parties who already have a deal.
 
 ## The oracle
 
@@ -65,15 +73,17 @@ Any Soroban contract can import `event-oracle-interface` and act on a real-world
 Who reports today: two reporters, each with its own key, run by the keeper on one machine that I operate.
 
 - **Reporter A** reads National Rail's staff departure board (Darwin) through the Rail Data Marketplace.
-- **Reporter B** reads Network Rail's own train movements (TRUST), a live stream that doesn't pass through Darwin. If that stream is down, or has nothing 15 minutes after the scheduled time, B reads a public relay of Darwin instead, and the keeper's log says which one answered.
+- **Reporter B** reads Network Rail's own train movements (TRUST), a live stream that doesn't pass through Darwin. If that stream is down, or has nothing 15 minutes after the scheduled time, B reads a public relay of Darwin instead. Then both reads come from one system, and agreeing only rules out a broken key, server or parser. `record.csv` has a `reporter_b` column, taken from the keeper's log, that says which it was for each train.
 
-On 22 Dec I compared the two myself over about two hours at all 26 stations. TRUST had an answer for 851 of 855 arrivals. It was within the oracle's 60 seconds of Darwin on 824 of them, and gave the same late or on time result on 846. That was my own one-off measurement. The raw reads are not in this repository, so you can't reproduce it from here. What you can check from the chain is how close the two reporters were on every arrival the oracle has decided: `pnpm judge` compares them. When the two are more than 60 seconds apart the oracle refuses to decide, and stakes go back if they never agree. Until 22 Dec, reporter B read only the relay.
+Of the 1,684 trains, B read TRUST for 1,218 and the relay for 447. TRUST joined on 22 Dec, and since the 23rd the relay has stood in on 10 of 1,110. The log has no entry for the other 19, all from the first two days. None of this is on chain: the contract sees two keys, not two feeds.
 
-What this doesn't fix yet: both systems start from Network Rail's trackside equipment, and one person runs both reporters. The contract takes 2 to 8 reporters, and `set_reporters` lets other operators join without a redeploy.
+On 22 Dec I compared the two myself over about two hours at all 26 stations. TRUST had an answer for 851 of 855 arrivals. It was within the oracle's 60 seconds of Darwin on 824 of them, and gave the same late or on time result on 846. That was my own one-off measurement. The raw reads are not in this repository, so you can't reproduce it from here. What you can check from the chain is how close the two reporters were on every arrival the oracle has decided: `pnpm judge` compares them. When the two are more than 60 seconds apart the oracle refuses to decide, and stakes go back if they never agree.
+
+What this doesn't fix yet: both systems start from Network Rail's trackside equipment, and I run both reporters. One bad reporter can block an answer, which sends the money back. It can also shave up to a minute off a delay, because reads may differ by 60 seconds and the lower one counts: 41 of the 1,684 trains were late by less than a minute over the line. Two bad reporters can say anything. The contract takes 2 to 8 reporters, and `set_reporters` lets other operators join without a redeploy.
 
 **Build on it:** [the quickstart](contracts/event-oracle-interface/README.md) takes you from an empty folder to a tested contract that waits for a real train, in about ten minutes.
 
-Other contracts depend only on `contracts/event-oracle-interface`. `contracts/arrival-escrow` is a worked example: a sender locks tokens for someone ("pay the driver if the 14:04 arrives within 10 minutes") and `release` pays them or refunds the sender from the oracle's final outcome. It is about 120 lines of code and imports nothing from the oracle itself.
+Other contracts depend only on `contracts/event-oracle-interface`. `contracts/arrival-escrow` is a worked example: a sender locks tokens for someone ("keep the deposit if the 14:04 arrives within 10 minutes") and `release` pays them or refunds the sender from the oracle's final outcome. It is about 120 lines of code and imports nothing from the oracle itself.
 
 Both contracts are in the Stellar Registry on testnet, as published Wasm and as named deployed contracts, so another project can find them by name rather than by address. `stellar registry` is a plugin for the Stellar CLI ([stellar-registry-cli](https://crates.io/crates/stellar-registry-cli)), installed once with cargo:
 
@@ -125,6 +135,11 @@ Contract tests: `cargo test`. Everything else: `pnpm test`. Both, plus the chain
 
 | What | ID |
 |---|---|
+| Pay on arrival, two rail systems: a passkey account locks 0.20 USDC on the 21:01 to Gatwick Airport from Brighton, within 10 min | [`f2b0d1bb...65dc`](https://stellar.expert/explorer/testnet/tx/f2b0d1bbcc6bd7c73862756d4cbeb7aa1753e4c4ad3a1d1bace6ae7324e065dc) |
+| Reporter B (TRUST): 60 s early | [`0f903a75...79ca`](https://stellar.expert/explorer/testnet/tx/0f903a757c74f83729e13d29e5fa5b9b7e5d25c957ff98230ed3fb89a6d579ca) |
+| Reporter A (Darwin): arrived 21:00:55, 5 s early; oracle decided | [`feeb456a...e6de`](https://stellar.expert/explorer/testnet/tx/feeb456ab26a6c30750699ce7d86efaf9783f5be400f609fa57a63db7867e6de) |
+| Released by anyone's button press, 102 s after arrival: the recipient is paid | [`6d017fdb...3e8d`](https://stellar.expert/explorer/testnet/tx/6d017fdb142a0d2c1bcdea48cf8ca4e5d8e3b27c53bdc4dbb6b0d63f52323e8d) |
+| Reading from London Paddington, 24 Dec, due 13:16: 8 min late by both systems; a 0.10 USDC stake paid 0.67 | [`2d2de527...339d`](https://stellar.expert/explorer/testnet/tx/2d2de527bfe168cae7d751b494668d204cf0c2d015de87fb014a31e2a8ea339d) |
 | Pay on arrival: a passkey account locks 0.20 USDC on the 17:41 to Watford Junction, within 10 min | [`fea13e9a...c919`](https://stellar.expert/explorer/testnet/tx/fea13e9a517e9d810ea25da99859488a460c62a7559029fa3c4db4d9e72dc919) |
 | It arrived 49 s late: the recipient is paid | [`c3bb3eeb...1ed9`](https://stellar.expert/explorer/testnet/tx/c3bb3eeb6b197242c8ee2edc2a294d5736e5c9040f3ed1e875e6a8c3da031ed9) |
 | Pay on arrival on the 17:20 to Clapham Junction, within 10 min | [`520c44ed...c210`](https://stellar.expert/explorer/testnet/tx/520c44ed07b64d95d6ede3cae1c28ef7a97342dba9ac81a3e66e02100ec8c210) |

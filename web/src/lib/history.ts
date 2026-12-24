@@ -4,7 +4,7 @@
  * adds whatever has settled since. "Recount" on the record page skips this file and reads every market.
  * Pure: no network, no DOM.
  */
-import type { ContractTag, RecordRow, RecordSummary } from "./record";
+import type { ContractTag, Feeds, RecordRow, RecordSummary } from "./record";
 
 /** Settled trains kept in the file for the table. The CSV beside it holds all of them. */
 export const HISTORY_ROWS = 100;
@@ -24,6 +24,8 @@ export interface History {
   pending: string[];
   /** Everything settled by then. Deals are always read live, so they are empty here. */
   summary: RecordSummary;
+  /** Trains by the feed behind reporter B, where the keeper's log says. */
+  feeds?: Feeds;
 }
 
 const big = (_: string, v: unknown) => (typeof v === "bigint" ? { $n: v.toString() } : v);
@@ -41,7 +43,7 @@ export function decodeHistory(text: string, contracts: History["contracts"]): Hi
   try {
     const h = JSON.parse(text, unbig) as History;
     const same = h.contracts.v2 === contracts.v2 && h.contracts.v1 === contracts.v1 && h.contracts.oracle === contracts.oracle;
-    const sound = h.version === 1 && same && h.ledger > 0 && Array.isArray(h.pending) && Array.isArray(h.summary.rows) && typeof h.summary.staked === "bigint";
+    const sound = h.version === 1 && same && h.ledger > 0 && Array.isArray(h.pending) && Array.isArray(h.summary.rows) && typeof h.summary.staked === "bigint" && typeof h.summary.stakedTrains === "number";
     return sound ? h : undefined;
   } catch {
     return undefined;
@@ -70,6 +72,7 @@ export function mergeRecord(h: History, live: RecordSummary): RecordSummary {
     void: a.void + live.void,
     expired: a.expired + live.expired,
     trains: a.trains + live.trains,
+    stakedTrains: a.stakedTrains + live.stakedTrains,
     byContract: { v2: a.byContract.v2 + live.byContract.v2, v1: a.byContract.v1 + live.byContract.v1 },
     staked: a.staked + live.staked,
     paid: a.paid + live.paid,

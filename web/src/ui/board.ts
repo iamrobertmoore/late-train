@@ -90,8 +90,9 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
   main.innerHTML = html`
     <div class="head">
       <div>
-        <h1 tabindex="-1">Arrivals you can back</h1>
-        <p>Back a train late or on time. It pays out the minute it arrives.</p>
+        <h1 tabindex="-1">Arrivals that pay out</h1>
+        <p>Leave a deposit that comes back if the train is late, or back the train itself.</p>
+        <p><a class="btn btn--primary" href="#/pay">Leave a deposit</a></p>
       </div>
       <div class="head__side">
         <p class="sync" data-region="sync" aria-live="polite"></p>
@@ -175,16 +176,19 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
     const now = Math.floor(Date.now() / 1000);
     const recent = settled.slice(0, SETTLED_ON_BOARD).reverse();
     const items = settledRows(live, rows, recent, settled[0]?.id, false);
-    const { backable, waiting } = splitOpen(open);
-    if (backable.length === 0) {
+    const { backable, later, waiting, stuck } = splitOpen(open, now);
+    if (backable.length + later.length === 0) {
       items.push({
         key: "empty",
         markup: html`<tr class="row row--note"><td colspan="${COLS}"><b>No trains to back right now.</b> ${nextListingHint(now)}</td></tr>`,
       });
     }
     for (const r of backable) items.push({ key: `m${r.id}`, markup: rowMarkup(r, false) });
+    if (later.length > 0) items.push({ key: "later", markup: html`<tr class="row row--group"><th scope="rowgroup" colspan="${COLS}">Later, to leave a deposit on or back</th></tr>` });
+    for (const r of later) items.push({ key: `m${r.id}`, markup: rowMarkup(r, false) });
     if (waiting.length > 0) items.push({ key: "waiting", markup: html`<tr class="row row--group"><th scope="rowgroup" colspan="${COLS}">Stakes closed, waiting for the train</th></tr>` });
     for (const r of waiting) items.push({ key: `m${r.id}`, markup: rowMarkup(r, false) });
+    if (stuck > 0) items.push({ key: "stuck", markup: html`<tr class="row row--note"><td colspan="${COLS}">${stuck} older ${stuck === 1 ? "train has" : "trains have"} no agreed answer yet. With none six hours after stakes closed, the money goes back.</td></tr>` });
     patchKeyed(body, items);
     // Settlement links arrive from the event feed after the rows; filling them in place keeps the write-in running.
     for (const r of recent) {

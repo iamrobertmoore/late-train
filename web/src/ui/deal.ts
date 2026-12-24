@@ -104,6 +104,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
       html`${warnings.length ? html`<div class="result result--warn" role="alert" data-deal-warning><b>Do not rely on this deal</b>${warnings.map((w) => html`<p>${w}</p>`)}</div>` : ""}${!isOurs(d, CONTRACTS) ? "" : html`<div class="result result--deal result--${st.state}" data-deal-state="${st.state}">
         <b>${st.title}</b>
         <p>${st.text}</p>
+        ${d.released ? "" : html`<p class="stake__note">Send this page to whoever holds your booking, so they can check it. <button class="btn btn--small" type="button" data-copy>Copy the link</button></p>`}
         ${st.canRelease
           ? html`<p><button class="btn btn--primary" type="button" data-release ${busy ? html`disabled aria-busy="true"` : ""}>${st.payee === "recipient" ? `Release: pay ${shortId(d.recipient)}` : `Release: refund ${shortId(d.sender)}`}</button></p>`
           : ""}
@@ -154,6 +155,8 @@ export function mountDeal(main: HTMLElement, id: number): View {
   void poll();
 
   main.addEventListener("click", async (e) => {
+    const copy = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-copy]");
+    if (copy) copy.textContent = await navigator.clipboard.writeText(location.href).then(() => "Copied", () => "Copy it from the address bar");
     if (!(e.target as HTMLElement).closest("[data-release]") || local.releasing) return;
     local.releaseError = undefined;
     local.releasing = "Releasing on testnet. Late Train pays the fee…";

@@ -152,7 +152,7 @@ export function oracleChecks(ev: OracleRecord | undefined, cfg: OracleConfig | u
     <caption>Oracle check <span class="quiet subject">${ev.subject}</span></caption>
     <thead><tr><th scope="col">Check</th><th scope="col">Reading</th><th scope="col">State</th></tr></thead>
     <tbody>
-      ${p.lines.map((l, i) => html`<tr><td>Reporter ${i + 1} ${accountLink(l.reporter)}</td><td>${l.reading}</td><td class="${tone(l.state)}">${l.state}</td></tr>`)}
+      ${p.lines.map((l, i) => html`<tr><td>Reporter ${"AB"[i] ?? i + 1} ${accountLink(l.reporter)}</td><td>${l.reading}</td><td class="${tone(l.state)}">${l.state}</td></tr>`)}
       <tr><td>Freshness</td><td>${p.freshness}</td><td class="${tone(p.freshState)}">${p.freshState}</td></tr>
       <tr><td>Agreement</td><td>${p.agreement.text}</td><td class="${tone(p.agreement.state)}">${p.agreement.state}</td></tr>
       <tr><td>Refusals on chain</td><td>${p.refusals === 0 ? "None" : `${p.refusals} refused ${p.refusals === 1 ? "read" : "reads"} (stale, early, from the future or disagreeing)`}</td><td class="${p.refusals ? "bad" : ""}">${p.refusals}</td></tr>

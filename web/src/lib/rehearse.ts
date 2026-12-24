@@ -26,13 +26,14 @@ export interface Attack {
 const LATE = 25 * 60;
 const DUE_AGO = -900;
 
-/** In all of these the made-up train was on time, and the attacker backed it late. */
+/** In all of these but `nudge` the made-up train was on time, and the attacker backed it late. */
 export const ATTACKS: readonly Attack[] = [
   { id: "lie", name: "One reporter lies", plan: "The train was on time. Reporter A says 25 minutes late.", startsIn: DUE_AGO, claims: [{ who: "a", value: LATE, age: 5 }, { who: "b", value: 0, age: 5 }] },
   { id: "old", name: "Use an old read", plan: "Both send a read from ten minutes ago, when the train still looked late.", startsIn: DUE_AGO, claims: [{ who: "a", value: LATE, age: 600 }, { who: "b", value: LATE, age: 600 }] },
   { id: "early", name: "Call it early", plan: "Both report the arrival ten minutes before the train could be in.", startsIn: 600, claims: [{ who: "a", value: LATE, age: 0 }, { who: "b", value: LATE, age: 0 }] },
   { id: "stranger", name: "Report it yourself", plan: "You send a read from an account that is not a reporter.", startsIn: DUE_AGO, claims: [{ who: "stranger", value: LATE, age: 0 }] },
   { id: "after", name: "Change it afterwards", plan: "Both say on time. Then reporter A comes back and says 25 minutes late.", startsIn: DUE_AGO, claims: [{ who: "a", value: 0, age: 5 }, { who: "b", value: 0, age: 5 }, { who: "a", value: LATE, age: 0 }] },
+  { id: "nudge", name: "Shave a minute off", plan: "The train was 5 min 10 s late, and you backed it on time. Reporter A says 4 min 20 s.", startsIn: DUE_AGO, claims: [{ who: "a", value: 260, age: 5 }, { who: "b", value: 310, age: 5 }] },
   { id: "both", name: "Both reporters lie", plan: "Both keys are stolen, and both say 25 minutes late.", startsIn: DUE_AGO, claims: [{ who: "a", value: LATE, age: 5 }, { who: "b", value: LATE, age: 5 }] },
 ];
 
@@ -87,6 +88,9 @@ export function headline(attack: Attack, outcome: number | undefined): { title: 
     return { title: "Not decided", text: "A contract that asks about this train is told nothing, so no money moves. If it stays that way, stakes and deals are refunded.", fooled: false };
   }
   if (attack.id === "own") return { title: `Decided: ${delay(outcome)}`, text: "Both reads were fresh and close enough together, so every contract that asks is now told this.", fooled: false };
+  if (attack.id === "nudge" && outcome < 300) {
+    return { title: `Fooled: ${delay(outcome)}`, text: "This one works too. Reads may differ by up to 60 seconds and the lower one counts, so one reporter can turn a train just over five minutes late into one on time. On 24 December, 41 of the 1,684 trains settled so far were that close. More reporters don't fix it; a smaller gap would, at the price of more trains with no answer.", fooled: true };
+  }
   if (outcome >= 300) {
     return { title: `Fooled: ${delay(outcome)}`, text: "This one works. Two reporters that lie together decide the train, and today I run both of them. The contract takes up to eight, and every one of them has to agree.", fooled: true };
   }
