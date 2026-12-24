@@ -178,6 +178,16 @@ describe("a deal the oracle never decides", () => {
     expect(dealStatus({ ...d, released: true }, event(), REFUND_AT + 60)).toMatchObject({ state: "refunded", payee: "sender", canRelease: false });
   });
 
+  it("still says refunded when the oracle answers after the refund", () => {
+    const answered = event({ status: "Final", value: 0n, decidedAt: REFUND_AT + 90 });
+    const now = REFUND_AT + 600;
+    // From the event alone it cannot tell, so it says only that the deal is done.
+    expect(dealStatus({ ...d, released: true }, answered, now)).toMatchObject({ title: "Released", canRelease: false });
+    // The release transaction settles it.
+    expect(dealStatus({ ...d, released: true }, answered, now, d.sender)).toMatchObject({ state: "refunded", payee: "sender" });
+    expect(dealStatus({ ...d, released: true }, answered, now, d.recipient)).toMatchObject({ state: "paid", payee: "recipient" });
+  });
+
   it("promises no refund time on the first escrow, which had none", () => {
     const old = dealStatus(deal(), event(), REFUND_AT);
     expect(old).toMatchObject({ state: "waiting", canRelease: false });

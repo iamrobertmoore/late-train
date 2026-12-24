@@ -115,6 +115,12 @@ describe("the record across both market contracts", () => {
     ]);
   });
 
+  it("does not count a deal refunded for want of an answer as paid, though an undecided event reads as zero", () => {
+    const f = fixture();
+    const refunded = deal(3, ev(13), { released: true, refundAt: T0 });
+    expect(aggregateRecord({ ...f, deals: [refunded] }).deals).toMatchObject({ total: 1, paid: 0, refunded: 1, paidAmount: 0n });
+  });
+
   it("lists every settled train latest first, with its outcome and the settle transaction when known", () => {
     const rows = aggregateRecord(fixture()).rows;
     const v2 = rows.find((r) => r.key === "v2:0")!;

@@ -136,6 +136,17 @@ export function payeeFor(value: bigint, maxDelay: number): "recipient" | "sender
   return value !== VOID && value <= BigInt(maxDelay) ? "recipient" : "sender";
 }
 
+/**
+ * Who a released deal went to, as far as the oracle's event shows. An undecided event reads as
+ * zero, so its value says nothing: the deal can only have been refunded. When the decision came
+ * after the refund time the release may have come first, so only a refund either way is certain.
+ */
+export function releasedTo(d: DealRecord, ev: OracleRecord): "recipient" | "sender" | undefined {
+  if (ev.status === "Open" || ev.status === "Disputed") return "sender";
+  const payee = payeeFor(ev.value, d.maxDelay);
+  return payee === "recipient" && d.refundAt !== undefined && ev.decidedAt >= d.refundAt ? undefined : payee;
+}
+
 /** "It arrived 4 min late, inside the 10 minute limit." */
 export function outcomeWhy(value: bigint, maxDelay: number): string {
   if (value === VOID) return "The train did not run.";
@@ -144,8 +155,8 @@ export function outcomeWhy(value: bigint, maxDelay: number): string {
   return `It arrived ${delay(Number(value))}, ${inside ? (maxDelay <= 0 ? "no later than" : "inside") : maxDelay <= 0 ? "later than" : "past"} ${limit}.`;
 }
 
-/** What the deal page says: from the deal and its oracle event, at `now`. */
-export function dealStatus(d: DealRecord, ev: OracleRecord | undefined, now: number): DealStatus {
+/** What the deal page says: from the deal, its oracle event and, once found, the address its release paid, at `now`. */
+export function dealStatus(d: DealRecord, ev: OracleRecord | undefined, now: number, paidTo?: string): DealStatus {
   const status = ev ? effectiveStatus(ev, now) : "Open";
   const final = status === "Final" && ev !== undefined;
   const payee = final ? payeeFor(ev.value, d.maxDelay) : undefined;
@@ -155,9 +166,13 @@ export function dealStatus(d: DealRecord, ev: OracleRecord | undefined, now: num
   const noAnswer = timedOut ? `The oracle had no final result by ${hhmm(d.refundAt!)}.` : "";
 
   if (d.released) {
+    const to = paidTo === d.recipient ? "recipient" : paidTo === d.sender ? "sender" : ev && releasedTo(d, ev);
+    if (to === "sender" && payee === "recipient") {
+      return { state: "refunded", title: "Refunded the payer", text: `The recipient had not been paid by ${hhmm(d.refundAt ?? now)}. The payer got ${usd(d.amount)} back.`, canRelease: false, payee: "sender" };
+    }
     if (timedOut && ev) return { state: "refunded", title: "Refunded the payer", text: `${noAnswer} The payer got ${usd(d.amount)} back.`, canRelease: false, payee: "sender" };
     // Otherwise it was paid from a final outcome; without the event read, say only that it is done.
-    if (!payee) return { state: "paid", title: "Released", text: "The escrow has paid out.", canRelease: false };
+    if (!payee || !to) return { state: "paid", title: "Released", text: "The escrow has paid out.", canRelease: false };
     return payee === "recipient"
       ? { state: "paid", title: "Paid the recipient", text: `${why} The recipient was paid ${usd(d.amount)}.`, canRelease: false, payee }
       : { state: "refunded", title: "Refunded the payer", text: `${why} The payer got ${usd(d.amount)} back.`, canRelease: false, payee };

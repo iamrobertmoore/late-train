@@ -5,7 +5,7 @@
  */
 import type { DealRecord } from "./escrow";
 import { count } from "./format";
-import { payeeFor } from "./escrow";
+import { releasedTo } from "./escrow";
 import { isCheck, parseTrain } from "./label";
 import { dueAt, paidOut, VOID, type MarketRecord, type OracleRecord } from "./model";
 
@@ -237,8 +237,8 @@ export function aggregateRecord(i: RecordInput): RecordSummary {
 
   for (const d of i.deals) {
     const ev = i.events.get(d.event);
-    // A released deal was paid from a final outcome; that outcome says who got the money.
-    const state = !d.released ? "waiting" : ev && payeeFor(ev.value, d.maxDelay) === "recipient" ? "paid" : "refunded";
+    // Counted as paid only when the outcome proves it: a deal that ran out of time was refunded.
+    const state = !d.released ? "waiting" : ev && releasedTo(d, ev) === "recipient" ? "paid" : "refunded";
     s.deals[state]++;
     if (state === "paid") s.deals.paidAmount += d.amount;
     s.deals.rows.push({ id: d.id, amount: d.amount, state });

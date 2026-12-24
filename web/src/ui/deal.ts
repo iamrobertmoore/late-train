@@ -77,7 +77,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
     const m = store ? [...store.markets.values()].find((x) => x.event === d.event) : undefined;
     const row = m ? toRow(m, now, local.event) : undefined;
     const names = row ? trainNames(row.train) : undefined;
-    const st = dealStatus(d, local.event, now);
+    const st = dealStatus(d, local.event, now, local.txs.release?.to);
     const warnings = dealWarnings(d, CONTRACTS, row?.dueKnown ? row.dueAt : undefined);
     const usdc = d.token === CONTRACTS.usdc;
     const amount = usdc ? usd(d.amount) : `${d.amount} units`;
