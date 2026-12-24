@@ -89,7 +89,7 @@ export function headline(attack: Attack, outcome: number | undefined): { title: 
   }
   if (attack.id === "own") return { title: `Decided: ${delay(outcome)}`, text: "Both reads were fresh and close enough together, so every contract that asks is now told this.", fooled: false };
   if (attack.id === "nudge" && outcome < 300) {
-    return { title: `Fooled: ${delay(outcome)}`, text: "This one works too. Reads may differ by up to 60 seconds and the lower one counts, so one reporter can turn a train just over five minutes late into one on time. On 24 December, 41 of the 1,684 trains settled so far were that close. More reporters don't fix it; a smaller gap would, at the price of more trains with no answer.", fooled: true };
+    return { title: `Fooled: ${delay(outcome)}`, text: "This one works too. Reads may differ by up to 60 seconds and the lower one counts, so one reporter can turn a train just over five minutes late into one on time. On 24 December, 41 of the 1,686 trains settled so far were that close. More reporters don't fix it; a smaller gap would, at the price of more trains with no answer.", fooled: true };
   }
   if (outcome >= 300) {
     return { title: `Fooled: ${delay(outcome)}`, text: "This one works. Two reporters that lie together decide the train, and today I run both of them. The contract takes up to eight, and every one of them has to agree.", fooled: true };

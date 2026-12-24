@@ -1,7 +1,7 @@
 /** The shape of a recorded evening, as build.ts writes it and the replay plays it. All times are unix seconds. */
 
 export interface ReplayReport {
-  /** Ledger close time of the report transaction: when the read landed on chain. */
+  /** Ledger close time of the report transaction: when the read reached the chain. */
   at: number;
   tx: string;
   reporter: string;

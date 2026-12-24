@@ -29,7 +29,7 @@ describe('recovering a listing signed before a stop', () => {
     return { k, state, writes };
   };
 
-  it('records the market from the landed transaction instead of listing again', async () => {
+  it('records the market from the confirmed transaction instead of listing again', async () => {
     const { k, state, writes } = setup(async () => ({ status: 'success', returnValue: nativeToScVal(14n, { type: 'u64' }) }));
     await k.open(0);
     expect(writes).toEqual([]);

@@ -51,13 +51,13 @@ function fixture() {
     // v1: a check market, a late train with a winning stake, the same train listed twice.
     { contract: "v1", market: market(0, { label: "Check market, not a real train", route: "check:LIV-MAN", status: "SettledLate", outcome: 365n, staked: 10_000_000n, paysIfLate: 19_047_619n }) },
     { contract: "v1", market: market(1, { label: "16:06 Preston from Barrow-in-Furness", route: "BIF-PRE", status: "SettledLate", outcome: 373n, staked: 1_000_000n, paysIfLate: 4_201_680n, paysIfOn: 0n }) },
-    { contract: "v1", market: market(2, { event: ev(3), status: "SettledOnTime", outcome: 20n }) },
+    { contract: "v1", market: market(2, { event: ev(3), status: "SettledOnTime", outcome: 20n, staked: 700_000n }) },
     { contract: "v1", market: market(3, { event: ev(3), status: "SettledOnTime", outcome: 20n }) },
     // v2: on time with a losing stake, did not run, expired, still open.
     { contract: "v2", market: market(0, { event: ev(10), status: "SettledOnTime", outcome: -43n, staked: 2_000_000n, paysIfLate: 8_403_361n }) },
     { contract: "v2", market: market(1, { event: ev(11), status: "Void", outcome: VOID, staked: 500_000n, paysIfOn: 600_000n }) },
     { contract: "v2", market: market(2, { event: ev(12), status: "Void", outcome: undefined, staked: 1_000_000n }) },
-    { contract: "v2", market: market(3, { event: ev(13), status: "Open", outcome: undefined }) },
+    { contract: "v2", market: market(3, { event: ev(13), status: "Open", outcome: undefined, staked: 300_000n }) },
   ];
   const events = new Map<string, OracleRecord>([
     [ev(1), event([[A, 365n], [B, 365n]])],
@@ -90,6 +90,9 @@ describe("the record across both market contracts", () => {
     const s = aggregateRecord(fixture());
     expect(s.staked).toBe(1_000_000n + 2_000_000n + 500_000n + 1_000_000n);
     expect(s.stakedTrains).toBe(4);
+    // record.csv is these rows, so its columns add up to the page: a train listed twice counts once, an open one not yet.
+    expect(s.rows.reduce((n, r) => n + r.staked, 0n)).toBe(s.staked);
+    expect(s.rows.reduce((n, r) => n + r.paid, 0n)).toBe(s.paid + s.refunded);
     expect(s.paid).toBe(4_201_680n);
     expect(s.refunded).toBe(500_000n + 1_000_000n);
   });

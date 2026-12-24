@@ -46,7 +46,7 @@ function chain(): ChainSnapshot {
 }
 
 describe("building the replay", () => {
-  it("keeps settled trains only, says why the rest are left out, and orders reports by when they landed", () => {
+  it("keeps settled trains only, says why the rest are left out, and orders reports by when they reached the chain", () => {
     const keeper = { markets: { "1": { trainid: "1J58", tx: { reports: [{ hash: H(11), read: "marketplace: arrived 16:18:55 (+8m55s)" }] } } } };
     const r = buildReplay({ recordedOn: "2026-12-21", chain: chain(), keeper });
     expect(r.title).toBe("Replay of real trains recorded on 21 Dec 2026");

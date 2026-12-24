@@ -184,7 +184,7 @@ export class Chain {
     return Number(sim.minResourceFee) / 1e7;
   }
 
-  /** Where a transaction stands, by hash: its return value once it has landed. */
+  /** Where a transaction stands, by hash: its return value once it is on chain. */
   async lookup(hash: string): Promise<{ status: 'success'; returnValue?: xdr.ScVal } | { status: 'failed' | 'not-found' }> {
     const r = await withRetry(`lookup ${hash.slice(0, 8)}`, () => this.server.getTransaction(hash));
     if (r.status === rpc.Api.GetTransactionStatus.SUCCESS) return { status: 'success', returnValue: r.returnValue };

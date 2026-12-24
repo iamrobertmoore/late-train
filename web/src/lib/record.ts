@@ -183,10 +183,6 @@ export function aggregateRecord(i: RecordInput): RecordSummary {
       s.checks++;
       continue;
     }
-    // Trains only: the check markets' money is not someone backing a train.
-    s.staked += m.staked;
-    if (st === "late" || st === "ontime") s.paid += paidOut(m);
-    else if (st) s.refunded += paidOut(m);
     if (!st) {
       s.open++;
       continue;
@@ -203,7 +199,11 @@ export function aggregateRecord(i: RecordInput): RecordSummary {
     else if (st === "void") s.void++;
     else s.expired++;
     s.trains++;
+    // Settled trains only, each counted once, so these are the sums of the columns in record.csv.
     if (m.staked > 0n) s.stakedTrains++;
+    s.staked += m.staked;
+    if (st === "late" || st === "ontime") s.paid += paidOut(m);
+    else s.refunded += paidOut(m);
     s.byContract[r.contract]++;
     s.rows.push(toRow(r, st));
   }

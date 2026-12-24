@@ -21,7 +21,7 @@ function statusBlock(r: Row, rm: ReplayMarket, t: number): Html {
   if (r.state === "open") {
     return html`<div class="result result--closed"><b>Backing is off in a replay</b><p>On the day this market took stakes until ${hhmm(rm.closesAt)}, at ${priceExact(BigInt(rm.priceLate))} for late and ${priceExact(BigInt(rm.priceOn))} for on time.</p></div>`;
   }
-  const waiting = rm.reports.some((x) => x.at <= t) ? "One read has landed; the oracle needs both to agree." : "The reporters are reading the feed for the arrival.";
+  const waiting = rm.reports.some((x) => x.at <= t) ? "One read is in; the oracle needs both to agree." : "The reporters are reading the feed for the arrival.";
   return html`<div class="result result--closed"><b>Stakes closed at ${hhmm(rm.closesAt)}</b><p>${waiting}</p></div>`;
 }
 
