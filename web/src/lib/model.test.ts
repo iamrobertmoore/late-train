@@ -79,6 +79,13 @@ describe("due times", () => {
   it("come from the label's time on the service date", () => {
     expect(dueAt(parseTrain("15:57 VIC-BTN", "", "gb-rail:arr:202612218840589:BTN"), 0)).toEqual({ at: at(15, 57), known: true });
   });
+  it("are on the next day when the service set off before midnight and gets in after it", () => {
+    const crossing = parseTrain("00:05 VIC-BTN", "", "gb-rail:arr:202612218840589:BTN");
+    expect(dueAt(crossing, at(23, 58) + 5 * 60)).toEqual({ at: at(23, 58) + 7 * 60, known: true });
+    expect(dueAt(crossing, at(23, 58) - 6 * 3600)).toEqual({ at: at(23, 58) + 7 * 60, known: true }); // closed hours early
+    // One that set off after midnight is dated the same day it arrives.
+    expect(dueAt(parseTrain("00:40 VIC-BTN", "", "gb-rail:arr:202612218840589:BTN"), at(0, 38))).toEqual({ at: at(0, 40), known: true });
+  });
   it("take the closing date when there is no service date, across midnight too", () => {
     expect(dueAt(parseTrain("15:57 VIC-BTN"), at(15, 50))).toEqual({ at: at(15, 57), known: true });
     expect(dueAt(parseTrain("00:05 VIC-BTN"), at(23, 58))).toEqual({ at: at(23, 58) + 7 * 60, known: true });

@@ -151,7 +151,7 @@ function aside(): Html {
     <div class="panel__body">
       <p>Anyone holding a booking for someone who is coming by train: a table, a tour, a room. They want a deposit in case you don't turn up. You don't want to lose it because the train was late.</p>
       <ul class="uses">
-        <li><b>In on time:</b> they keep the deposit.</li>
+        <li><b>In on time:</b> they get the deposit. If you turn up, it comes off your bill. That part is between you: the contract only checks the train.</li>
         <li><b>Late or cancelled:</b> it comes back to you. Nobody has to agree it.</li>
         <li><b>No answer in six hours:</b> it comes back to you.</li>
       </ul>

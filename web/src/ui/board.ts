@@ -90,15 +90,20 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
   main.innerHTML = html`
     <div class="head">
       <div>
-        <h1 tabindex="-1">Arrivals that pay out</h1>
-        <p>Leave a deposit that comes back if the train is late, or back the train itself.</p>
-        <p><a class="btn btn--primary" href="#/pay">Leave a deposit</a></p>
+        <h1 class="h1--wide" tabindex="-1">A deposit that comes back if your train is late</h1>
+        <p>For a table, a tour or a room at the other end of the line.</p>
+        <p class="head__go"><a class="btn btn--primary" href="#/pay">Leave a deposit</a><a class="btn btn--plain" href="#/ask">Ask for one</a></p>
       </div>
       <div class="head__side">
         <p class="sync" data-region="sync" aria-live="polite"></p>
         <p class="head__replay" data-region="replay-link"></p>
       </div>
     </div>
+    <ul class="outcomes">
+      <li><b>In on time</b> The venue gets it, to take off your bill when you turn up.</li>
+      <li><b>Late or cancelled</b> It comes back to you. A cancelled train can take six hours.</li>
+      <li><b>Who decides</b> A Stellar contract, once two reporters agree on the arrival.</li>
+    </ul>
     <div data-region="replay"></div>
     <div data-region="record"></div>
     <section class="board" aria-label="Arrivals board">
@@ -273,7 +278,7 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
         clock.setAttribute("aria-label", "UK time");
         clock.textContent = hhmmss(now);
       }
-      document.title = replay ? `${REPLAY.title}: Late Train` : "Late Train: arrivals you can back";
+      document.title = replay ? `${REPLAY.title}: Late Train` : "Late Train: a deposit that comes back if your train is late";
     }
     patch(region("replay-link"), replay ? html`` : replayLink(REPLAY));
     showRecord();

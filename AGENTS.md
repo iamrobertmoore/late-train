@@ -50,7 +50,7 @@ node scripts/verify-evidence.mjs
 
 It finds every transaction hash in `README.md`, looks each one up on Horizon testnet and
 prints whether it succeeded and when its ledger closed. It exits non-zero if any hash is
-missing or failed. Last run, 24 Dec 2026: 43 of 43 found and successful.
+missing or failed. Last run, 25 Dec 2026: 51 of 51 found and successful.
 
 | Check | Command | Last result (21 Dec 2026 unless dated) |
 |---|---|---|

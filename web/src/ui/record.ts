@@ -81,7 +81,7 @@ function plainly(d: RecordData | undefined): Html {
   if (!d) return html``;
   const s = d.summary;
   const f = d.feeds;
-  return html`<p class="record-strip">The keeper lists trains whether or not anyone backs them, so most settled with no money on them: ${count(s.stakedTrains)} had a stake, all testnet USDC.${f && f.trust + f.relay > 0 ? html` By the keeper's own log, ${count(f.trust)} were decided by two separate rail systems, Darwin and TRUST, and ${count(f.relay)} by Darwin read twice over two servers. TRUST joined on 22 December, and Darwin still stands in when TRUST has no arrival.` : ""}</p>`;
+  return html`<p class="record-strip">The keeper lists trains whether or not anyone backs them, so most had no money on them: ${count(s.stakedTrains)} had a stake, all testnet USDC.${f && f.trust + f.relay > 0 ? html` By the keeper's own log, ${count(f.trust)} were decided by two separate rail systems, Darwin and TRUST, and ${count(f.relay)} by Darwin read twice over two servers. TRUST joined on 22 December, and Darwin still stands in when TRUST has no arrival.` : ""}</p>`;
 }
 
 /** Where the numbers come from, and the button that proves them. */

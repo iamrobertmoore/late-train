@@ -42,10 +42,10 @@ export function mountAsk(main: HTMLElement): View {
           <ul class="uses">
             <li><b>They pick their train</b> and lock the deposit with a passkey.</li>
             <li><b>They send you the deal page.</b> Check the train and the amount on it.</li>
-            <li><b>The train gets in on time:</b> the deposit is yours.</li>
+            <li><b>The train gets in on time:</b> the deposit is yours. If they turn up, take it off their bill.</li>
             <li><b>The train is late or cancelled:</b> it goes back to them.</li>
           </ul>
-          <p class="quiet">The link holds what you typed and nothing else, and it is not stored anywhere. Someone who misses an on-time train has lost the deposit, as with any no-show.</p>
+          <p class="quiet">The link holds what you typed and nothing else, and it is not stored anywhere. The contract checks the train, not the person. Someone who misses an on-time train has lost the deposit, as with any no-show.</p>
         </div>
       </aside>
     </div>

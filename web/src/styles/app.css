@@ -360,6 +360,13 @@ h1[tabindex="-1"]:focus { outline: none; }
 .pay { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-md) var(--space-lg); align-items: start; }
 .pay > .pick, .pay > .result, .pay > .quiet, .pay__wide, .pay .pay__go { grid-column: 1 / -1; }
 .head .btn { color: var(--color-accent-ink); }
+.head .btn--plain { color: var(--color-ink); }
+.head .head__go { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.h1--wide { max-width: 30ch; }
+.outcomes { margin: 0 0 var(--space-md); padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: var(--rule-hair) solid var(--color-rule); font-size: var(--text-sm); color: var(--color-ink-2); }
+.outcomes li { padding: var(--space-sm) var(--space-md) var(--space-sm) 0; }
+.outcomes b { display: block; font-weight: 800; color: var(--color-ink); }
+@media (max-width: 40rem) { .outcomes { grid-template-columns: minmax(0, 1fr); } .outcomes li { padding-block: var(--space-xs); } .outcomes li + li { border-top: var(--rule-hair) solid var(--color-rule); } }
 .field small:empty { display: none; }
 .result code, .field code { font-size: inherit; overflow-wrap: anywhere; }
 .pay__lead { font-size: var(--text-lg); font-weight: 500; max-width: 40ch; }

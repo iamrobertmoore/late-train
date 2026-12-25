@@ -99,14 +99,15 @@ export function dueAt(train: Train, closesAt: number): { at: number; known: bool
   // A replay runs today on testnet; its service date is when it was recorded.
   if (train.date && !train.replay) {
     const [y, m, d] = train.date.split("-").map(Number) as [number, number, number];
-    return { at: fromLondon(y, m, d, h, min), known: true };
+    // The date is the day the service set off, so one due after midnight arrives the day after it.
+    return { at: afterClosing(fromLondon(y, m, d, h, min), closesAt), known: true };
   }
   const c = londonDate(closesAt);
-  let at = fromLondon(c.y, c.m, c.d, h, min);
-  // A train due just after midnight on a market that closes just before it.
-  if (at < closesAt - 12 * 3600) at += 24 * 3600;
-  return { at, known: true };
+  return { at: afterClosing(fromLondon(c.y, c.m, c.d, h, min), closesAt), known: true };
 }
+
+/** Stakes close before a train is due, so a time long before the closing time is one day out. */
+const afterClosing = (at: number, closesAt: number) => (at < closesAt - 12 * 3600 ? at + 24 * 3600 : at);
 
 /** What a settled market paid its winners (or refunded, if void). */
 export function paidOut(m: MarketRecord): bigint {

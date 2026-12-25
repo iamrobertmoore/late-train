@@ -47,4 +47,6 @@
 - The keeper keeps up to 4 more markets open on trains due 2 to 8 hours ahead (`--later`), so a deposit can be left before leaving home. The board lists them under "Later". Written on 24 Dec, when no later trains were in the feeds to try it on.
 - The record says how many trains had a stake, and which feed reporter B read for each train: `keeper sources` takes it from the keeper's log into a `reporter_b` column in `record.csv`. Totals for stakes and payouts no longer include the check markets from day one.
 - The attack page has a second attack that works: one reporter shaving less than a minute off a train just over the line.
+- A train that set off before midnight and got in after it was dated a day early in the record: 54 rows, some of them apparently from before the project started. The date is now the day it arrived, and `record.csv` is rebuilt. The one deposit made on such a train has the right refund time. The wrong one would have been in the past, which the contract refuses.
+- The first screen leads with the deposit and says what happens either way.
 - Mutation testing on the deployed code: 415 of 415 viable mutants caught.
