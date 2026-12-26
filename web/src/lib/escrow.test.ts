@@ -175,6 +175,15 @@ describe("a deal the oracle never decides", () => {
     expect(dealStatus(d, event({ status: "Disputed" }), REFUND_AT)).toMatchObject({ state: "refund", canRelease: true });
   });
 
+  it("says a read was refused instead of still waiting for the train", () => {
+    const refused = dealStatus(d, event({ refusals: 1 }), REFUND_AT - 1);
+    expect(refused).toMatchObject({ state: "waiting", title: "No answer yet: a read was refused", canRelease: false });
+    expect(refused.text).toContain("If the reporters never agree, the payer gets it back from 22:10.");
+    // A refusal along the way does not matter once the reporters agree, or once the refund is due.
+    expect(dealStatus(d, event({ refusals: 1, status: "Final", value: 0n }), REFUND_AT - 1)).toMatchObject({ state: "pay" });
+    expect(dealStatus(d, event({ refusals: 1 }), REFUND_AT)).toMatchObject({ state: "refund", canRelease: true });
+  });
+
   it("still pays from a final outcome after the refund time, as the contract does", () => {
     expect(dealStatus(d, event({ status: "Final", value: 0n }), REFUND_AT + 60)).toMatchObject({ state: "pay", payee: "recipient" });
   });

@@ -200,6 +200,16 @@ export function dealStatus(d: DealRecord, ev: OracleRecord | undefined, now: num
   if (status === "Disputed") {
     return { state: "disputed", title: "Outcome disputed", text: "The oracle's outcome is frozen by a dispute. The escrow waits until the admin rules.", canRelease: false };
   }
+  if (ev && ev.refusals > 0) {
+    return {
+      state: "waiting",
+      title: "No answer yet: a read was refused",
+      text:
+        "The oracle turned down a read for this train: it was stale, or the two reporters were too far apart. Nothing is decided, so the money stays in the escrow." +
+        (d.refundAt === undefined ? "" : ` If the reporters never agree, the payer gets it back from ${hhmm(d.refundAt)}.`),
+      canRelease: false,
+    };
+  }
   return {
     state: "waiting",
     title: "Waiting for the train",
