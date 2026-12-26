@@ -33,7 +33,7 @@ By 00:04 UTC on 25 Dec the oracle had settled 1,687 real UK trains on testnet, 2
 | Bad reads are refused and logged on chain | [disagree](https://stellar.expert/explorer/testnet/tx/454632547e976027ed6b4c8ae0812035dd04536e35bb6300e5f99a7bbaada4fd), [stale](https://stellar.expert/explorer/testnet/tx/8e6db15da6fa483f6033e0b5f60cfe5a40efe1f05455c085457772448fd5aa1e), [from the future](https://stellar.expert/explorer/testnet/tx/7a6276058121641bd2b703df46d0f2d0a64db2cd0f08040c0914fc69d34e98b3) | The links |
 | Passkey sign-in, no XLM, fee paid by a sponsor | [a passkey account backs a real train](https://stellar.expert/explorer/testnet/tx/64219171a64ca953f761ebb8b04dd563614c94eaa8f474603814b43d98880700) | The transaction's source is the sponsor |
 | The deployed contracts are this code | All six match, the two superseded ones included | `scripts/verify-deployed.sh` (Rust and stellar-cli) |
-| The contracts are tested hard | 114 contract tests, including random play. Mutation testing makes small faults in the code and checks that a test fails: 414 of 415 caught in the full run of 24 Dec; the last one is caught by a check added after it | `cargo test`; [AGENTS.md](AGENTS.md), Quality |
+| The contracts are tested hard | 114 contract tests, including random play. Mutation testing makes small faults in the code and checks that a test fails: 415 of 415 caught in the full run of 26 Dec | `cargo test`; [AGENTS.md](AGENTS.md), Quality |
 
 ## Pay on arrival
 

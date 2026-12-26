@@ -59,7 +59,7 @@ missing or failed. Last run, 26 Dec 2026: 57 of 57 found and successful.
 | Lints | `cargo clippy --all-targets -- -D warnings` | clean (CI) |
 | Contract tests | `cargo test` | 114 passed, 26 Dec |
 | Property tests, more cases | `PROPTEST_CASES=2000 cargo test props` | passed |
-| Mutation testing | `cargo mutants -p event-oracle -p market -p arrival-escrow -p rehearsal` | 414 of 415 viable mutants caught (30 more do not compile), 26 min, 24 Dec. The last is caught since a check was added |
+| Mutation testing | `cargo mutants -p event-oracle -p market -p arrival-escrow -p rehearsal` | 415 of 415 viable mutants caught (30 more do not compile), 32 min, 26 Dec |
 | Deployed code matches source | `scripts/verify-deployed.sh` | 6 of 6 contracts match, 26 Dec |
 | On-chain evidence | `node scripts/verify-evidence.mjs` | 57 of 57 successful, 26 Dec |
 | TypeScript tests | `pnpm test` | 363 passed, 1 skipped (the live test), 26 Dec |
@@ -108,7 +108,7 @@ Mutation testing (`cargo-mutants` 27.1.0): the first run, on 21 Dec, covered `ev
 for the gap it showed (`src/test/edges.rs` in each crate). The run on 24 Dec covered the code that
 is deployed now, with `arrival-escrow` and `rehearsal` added: 414 of 415 caught, no timeouts, 30
 more that do not compile. The one survivor changed how long an unpaid winner's debt is stored. A
-check was added to the test for unpaid winners and that mutant, run again on its own, is caught.
+check was added to the test for unpaid winners, and the full run of 26 Dec caught 415 of 415.
 
 `scripts/verify-deployed.sh` builds every contract, hashes the wasm and compares it with
 the hash of the code each testnet contract id runs. Market v1 is checked against the
