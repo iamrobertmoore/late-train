@@ -108,7 +108,7 @@ The interface follows the shape of SEP-40 (`outcome(event) -> Option<EventData>`
 
 `contracts/market` lists a market on an oracle event: "will this train arrive 5 minutes or more after its scheduled time?" People back "late" or "on time" in USDC at a price fixed when they stake. The pool is the other side of every stake.
 
-![The board on the morning of 26 Dec 2026: the 07:42 into Clapham Junction from Gatwick Airport has arrived ten minutes late. Its row changes to Late: paid $0.44](docs/img/backed-late-pays.gif)
+![The board on the morning of 26 Dec 2026: the 07:42 into Clapham Junction from Gatwick Airport has arrived ten minutes late. Its row changes to Late: paid $0.44. Prices have since moved from the board to each train's own page](docs/img/backed-late-pays.gif)
 
 *Recorded live on testnet, 26 Dec 2026: $0.10 [backed late](https://stellar.expert/explorer/testnet/tx/545fdc3ae32f8e51db4c95c2d15e5a15618e92470fc010584b6941934a4369b0) 28 minutes before the train was due, and [paid $0.44](https://stellar.expert/explorer/testnet/tx/d8de8a25a6545b74610fdb6322df0de2160bd13c24fadb40d9d9bdd5aeaa1e73) when it got in ten minutes late.*
 
