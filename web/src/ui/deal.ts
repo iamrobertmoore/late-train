@@ -2,7 +2,7 @@
  * One arrival escrow deal (#/pay/:id): what it holds and for whom, the oracle's reads for its train,
  * and a Release button anyone can press once the outcome is final.
  */
-import { CONTRACTS, POLL_MS, escrowOf, expert } from "../config";
+import { CONTRACTS, POLL_MS, escrowOf, expert, PRACTICE_VENUE } from "../config";
 import { RelayUnavailable, dealTxs, noteTx, readDeal, releaseViaRelay, type DealTxs } from "../chain/escrow";
 import { readOracleConfig, readOracleEvents } from "../chain/reads";
 import { dealStatus, dealWarnings, isOurs, type DealRecord } from "../lib/escrow";
@@ -18,7 +18,7 @@ import { StrKey } from "@stellar/stellar-sdk";
 
 function who(address: string): Html {
   const href = StrKey.isValidContract(address) ? expert.contract(address) : expert.account(address);
-  return html`<a class="tx" href="${href}" target="_blank" rel="noopener">${shortId(address)}</a>`;
+  return html`<a class="tx" href="${href}" target="_blank" rel="noopener">${address === PRACTICE_VENUE ? "Practice venue" : shortId(address)}</a>`;
 }
 
 function minutesWords(seconds: number): string {

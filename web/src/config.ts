@@ -30,6 +30,9 @@ export const escrowOf = (id: number): string => (id < FIRST_DEAL ? CONTRACTS.esc
 /** Circle's testnet USDC, the classic asset behind the `usdc` contract. */
 export const USDC_ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
 
+/** A test account to leave a practice deposit with. It is the one that gives new visitors their testnet USDC, so what it is paid goes back out. */
+export const PRACTICE_VENUE: string = deployment.practiceVenue;
+
 export const REPORTERS: readonly string[] = deployment.reporters;
 
 /** How often the board reads the chain again. */

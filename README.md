@@ -66,7 +66,7 @@ Every deal has a refund time, six hours after the train is due when it's made on
 - Agent access (`packages/mcp`, `packages/oracle-api`): an MCP server for the market, and an oracle read API paid per call over x402 (below).
 - Tests and CI. Toolchain checks (`hello`, `escrow`) from the first hour are kept.
 
-Live on testnet: **https://late-train-uk.vercel.app**. Sign in with a passkey, no wallet or funds needed: the site pays the fee and hands you 0.5 testnet USDC. This README says only what runs.
+Live on testnet: **https://late-train-uk.vercel.app**. Sign in with a passkey, no wallet or funds needed: the site pays the fee and hands you 0.5 testnet USDC. If you have no booking to pay, "Fill in a practice booking" on [the deposit page](https://late-train-uk.vercel.app/#/pay) picks a train and a practice venue for you. This README says only what runs.
 
 Any Soroban contract can import `event-oracle-interface` and act on an event once its reporters agree. On my oracle only I can open events, so that means the trains the keeper lists. For anything else, deploy your own copy and choose the reporters. On testnet no money of value moves. A version of the market with real money would need regulatory approval in the UK; pay on arrival is a payment condition between two parties who already have a deal.
 

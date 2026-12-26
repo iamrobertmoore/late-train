@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GRACE, checkAmount, checkMinutes, checkRecipient, dealStatus, dealWarnings, isOurs, maxDelaySeconds, payeeFor, termsLine, type DealRecord } from "./escrow";
+import { GRACE, checkAmount, checkMinutes, checkRecipient, dealStatus, dealWarnings, isOurs, maxDelaySeconds, payeeFor, practiceTrain, termsLine, type DealRecord } from "./escrow";
 import { VOID, type OracleRecord } from "./model";
 
 const G = "GABCR2J27XZRA7BBBSFIFKFWA56XBFL5BXTWHIGDFY3V4WM7WIWOK3A2";
@@ -7,6 +7,17 @@ const C = "CBZ3B2Z5XINTNRHCEZZF7KLV3PYPUXVQKTIVLFTIV6KFYJPD77UMPDXC";
 const ME = "GBPLC4UV4VLLKYB3DNLE5LX4SQCTZYA4KZTRUJGQUBL67CJDR7J3RWAI";
 /** 22:10 UK time on 21 Dec 2026, six hours after a 16:10. */
 const REFUND_AT = Date.UTC(2026, 11, 21, 22, 10) / 1000;
+
+describe("the train for a practice deposit", () => {
+  const at = (...closes: number[]) => closes.map((closesAt) => ({ closesAt }));
+  it("is the soonest one that leaves time to sign in", () => {
+    expect(practiceTrain(at(5000, 1299, 1300), 1000)).toEqual({ closesAt: 1300 });
+  });
+  it("is the one open longest when all are about to close, and none when none is open", () => {
+    expect(practiceTrain(at(1060, 1200), 1000)).toEqual({ closesAt: 1200 });
+    expect(practiceTrain([], 1000)).toBeUndefined();
+  });
+});
 
 describe("terms line", () => {
   it("says who is paid, how much, on which train, and what happens otherwise", () => {

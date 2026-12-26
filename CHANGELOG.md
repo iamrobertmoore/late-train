@@ -50,6 +50,7 @@
 - A train that set off before midnight and got in after it was dated a day early in the record: 54 rows, some of them apparently from before the project started. The date is now the day it arrived, and `record.csv` is rebuilt. The one deposit made on such a train has the right refund time. The wrong one would have been in the past, which the contract refuses.
 - The first screen leads with the deposit and says what happens either way.
 - A late train's deposit came back by itself on 26 Dec (deal 11, six minutes late), and the README opens with the recording. The first screen now counts deposits sent back as well as paid out.
+- "Fill in a practice booking" on the deposit page. Until now a visitor needed someone else's Stellar address to try it. The practice venue is the account that hands out testnet USDC, so what it is paid goes to the next visitor.
 - The stake form says when the pool can't cover a stake, before anything is signed. On 26 Dec the pool turned down the smallest stake on a cheap price and the page suggested a smaller one. The pool also has 5 USDC more in it.
 - A train's page no longer shows the oracle as waiting for a few seconds after the train has settled. The site had kept what it read before the settlement.
 - The two prices no longer run into the stake box on screens about 1,000 pixels wide.

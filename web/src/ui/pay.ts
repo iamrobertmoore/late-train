@@ -2,10 +2,10 @@
  * Pay on arrival (#/pay): lock testnet USDC for someone travelling on one open train. The arrival escrow
  * pays them if the train gets in within N minutes of its timetable, and refunds the payer otherwise.
  */
-import { CONTRACTS } from "../config";
+import { CONTRACTS, PRACTICE_VENUE } from "../config";
 import { canReceiveUsdc, noteTx } from "../chain/escrow";
 import { eventBytes } from "../chain/ledger";
-import { DEFAULT_MINUTES, MAX_MINUTES, REFUND_AFTER, checkAmount, checkMinutes, checkRecipient, maxDelaySeconds, termsLine } from "../lib/escrow";
+import { DEFAULT_MINUTES, MAX_MINUTES, REFUND_AFTER, checkAmount, checkMinutes, checkRecipient, maxDelaySeconds, practiceTrain, termsLine } from "../lib/escrow";
 import { hhmm, shortId, usd, usdcExact } from "../lib/format";
 import type { DepositRequest } from "../lib/request";
 import { nextListingHint, toRow, type Row } from "../lib/model";
@@ -73,7 +73,7 @@ function payForm(rows: Row[], s: State, now: number, req?: DepositRequest): Html
   const acct = wallet.get();
   const ready = acct?.status === "ready";
   return html`<form class="pay" data-pay novalidate>
-    ${req ? requested(req) : ""}
+    ${req ? requested(req) : rows.length > 0 ? html`<p class="practice pay__wide"><span>Just trying it?</span><button class="btn btn--small" type="button" data-act="practice">Fill in a practice booking</button></p>` : ""}
     ${trainPicker(rows, s, now)}
     ${req ? "" : html`<div class="field pay__wide">
       <label for="pay-to">Pay to, a Stellar address</label>
@@ -127,7 +127,7 @@ function syncForm(root: HTMLElement, rows: Row[], touched: Set<string>): void {
     el.textContent = show ? (r as { error: string }).error : ok;
     input.setAttribute("aria-invalid", String(show));
   };
-  note("recipient", c.recipient, "The account of whoever holds your booking. They can send you a link with this filled in.");
+  note("recipient", c.recipient, form.recipient === PRACTICE_VENUE ? "The practice venue, a test account of mine. What it gets goes to the next visitor." : "The account of whoever holds your booking. They can send you a link with this filled in.");
   note("amount", c.amount, "Held by the escrow contract until the train is decided.");
   note("minutes", c.minutes, `How late still counts as in time, up to ${MAX_MINUTES}.`);
   const terms = f.querySelector<HTMLElement>("[data-terms]")!;
@@ -188,6 +188,20 @@ export function mountPay(main: HTMLElement, market?: number, req?: DepositReques
   const region = (name: string) => main.querySelector<HTMLElement>(`[data-region=${name}]`)!;
   let rows: Row[] = [];
 
+  /** Puts what is held in `form` into the boxes, after a render or a practice fill. */
+  function fillIn(): void {
+    const f = region("form");
+    const pick = form.market !== undefined ? f.querySelector<HTMLInputElement>(`#train-${form.market}`) : null;
+    if (pick) pick.checked = true;
+    const set = (sel: string, v: string) => {
+      const el = f.querySelector<HTMLInputElement>(sel);
+      if (el) el.value = v;
+    };
+    set("#pay-to", form.recipient);
+    set("#pay-amount", form.amount);
+    set("#pay-minutes", form.minutes);
+  }
+
   main.addEventListener("change", (e) => {
     const t = e.target as HTMLInputElement;
     if (t.name === "train") {
@@ -211,7 +225,14 @@ export function mountPay(main: HTMLElement, market?: number, req?: DepositReques
   });
   main.addEventListener("click", (e) => {
     const name = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
-    if (name) void act(name);
+    if (name === "practice") {
+      form.market = practiceTrain(rows, Math.floor(Date.now() / 1000))?.id;
+      Object.assign(form, { recipient: PRACTICE_VENUE, amount: "0.20", minutes: String(DEFAULT_MINUTES) });
+      touched.clear();
+      fillIn();
+      syncForm(main, rows, touched);
+      main.querySelector("[data-terms]")?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    } else if (name) void act(name);
   });
   main.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -261,18 +282,7 @@ export function mountPay(main: HTMLElement, market?: number, req?: DepositReques
       const markup = payForm(rows, s, now, req);
       const before = region("form").dataset.html;
       patch(region("form"), markup);
-      if (before !== markup.value) {
-        const f = region("form");
-        const pick = form.market !== undefined ? f.querySelector<HTMLInputElement>(`#train-${form.market}`) : null;
-        if (pick) pick.checked = true;
-        const set = (sel: string, v: string) => {
-          const el = f.querySelector<HTMLInputElement>(sel);
-          if (el) el.value = v;
-        };
-        set("#pay-to", form.recipient);
-        set("#pay-amount", form.amount);
-        set("#pay-minutes", form.minutes);
-      }
+      if (before !== markup.value) fillIn();
       syncForm(main, rows, touched);
     },
   };

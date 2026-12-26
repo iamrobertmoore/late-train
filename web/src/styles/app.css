@@ -370,6 +370,7 @@ h1[tabindex="-1"]:focus { outline: none; }
 .field small:empty { display: none; }
 .result code, .field code { font-size: inherit; overflow-wrap: anywhere; }
 .pay__lead { font-size: var(--text-lg); font-weight: 500; max-width: 40ch; }
+.practice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-md); font-size: var(--text-sm); }
 .pick { border: 0; margin: 0; padding: 0; min-width: 0; }
 .pick legend { font-size: var(--text-sm); font-weight: 500; color: var(--color-muted); padding: 0; margin-bottom: var(--space-2xs); }
 .pick__rows { display: grid; grid-template-columns: minmax(0, 1fr); border: var(--rule-bar) solid var(--color-ink); background: var(--color-ink); }

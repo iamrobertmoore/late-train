@@ -62,6 +62,12 @@ function within(seconds: number): string {
   return Number.isInteger(m) ? `within ${m} ${m === 1 ? "minute" : "minutes"} of its timetable` : `within ${seconds} seconds of its timetable`;
 }
 
+/** The train a practice deposit goes on: the soonest with five minutes left to sign in and lock, or the one open longest. */
+export function practiceTrain<T extends { closesAt: number }>(rows: T[], now: number): T | undefined {
+  const soonest = [...rows].sort((a, b) => a.closesAt - b.closesAt);
+  return soonest.find((r) => r.closesAt - now >= 300) ?? soonest.at(-1);
+}
+
 export interface Terms {
   recipient: string;
   amount: bigint;
