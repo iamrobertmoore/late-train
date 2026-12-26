@@ -50,7 +50,7 @@ node scripts/verify-evidence.mjs
 
 It finds every transaction hash in `README.md`, looks each one up on Horizon testnet and
 prints whether it succeeded and when its ledger closed. It exits non-zero if any hash is
-missing or failed. Last run, 26 Dec 2026: 58 of 58 found and successful.
+missing or failed. Last run, 26 Dec 2026: 60 of 60 found and successful.
 
 | Check | Command | Last result (21 Dec 2026 unless dated) |
 |---|---|---|
@@ -61,7 +61,7 @@ missing or failed. Last run, 26 Dec 2026: 58 of 58 found and successful.
 | Mutation testing | `cargo mutants -p event-oracle -p market -p arrival-escrow -p rehearsal` | 415 of 415 viable mutants caught (30 unviable), 26 min, 24 Dec |
 | Deployed code matches source | `scripts/verify-deployed.sh` | 8 of 8 contracts match, 24 Dec |
 | On-chain evidence | `node scripts/verify-evidence.mjs` | every README transaction successful |
-| TypeScript tests | `pnpm test` | 349 passed, 2 skipped (the live tests), 25 Dec |
+| TypeScript tests | `pnpm test` | 354 passed, 2 skipped (the live tests), 26 Dec |
 | Site, in a browser | `cd web && node e2e/listeners.mjs`, `e2e/balance.mjs`, `e2e/widths.mjs` (dev server running) | one submit handler per screen; a payout shows without a reload; no overflow from 360 to 1600 px |
 
 Tests per crate and package:

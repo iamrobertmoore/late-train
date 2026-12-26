@@ -1,7 +1,7 @@
 /** One market: the stake panel, the oracle's reads and decision, and links to every transaction. */
 import { CONTRACTS, REPORTERS } from "../config";
 import { dayLabel, delay, hhmm, hhmmss, parseUsdc, payout, priceExact, shortId, usd, usdcExact } from "../lib/format";
-import { closedEarly, didNotRun, toRow, type MarketRecord, type OracleRecord, type Row, type Side } from "../lib/model";
+import { closedEarly, didNotRun, overCap, toRow, type MarketRecord, type OracleRecord, type PoolLimit, type Row, type Side } from "../lib/model";
 import { oraclePanel, type OracleConfig } from "../lib/oracle";
 import * as wallet from "../wallet";
 import { act } from "./accountbar";
@@ -74,7 +74,7 @@ function stakeForm(r: Row, s: State): Html {
 }
 
 /** Keeps the payout line and the button in step with the side and amount, without re-rendering the form. */
-function syncForm(root: HTMLElement, r: Row): void {
+function syncForm(root: HTMLElement, r: Row, m: MarketRecord, pool: PoolLimit | undefined): void {
   const f = root.querySelector<HTMLFormElement>("[data-stake]");
   if (!f) return;
   const amount = f.querySelector<HTMLInputElement>("#amount")!;
@@ -84,18 +84,24 @@ function syncForm(root: HTMLElement, r: Row): void {
   const bps = form.side === "late" ? r.priceLate : r.priceOn;
   const min = BigInt(f.querySelector<HTMLInputElement>("[data-min]")!.value || "0");
   const sideWords = form.side === "late" ? "late" : "on time";
-  amount.setAttribute("aria-invalid", String(stake === null || stake < min));
+  const tooMuch = (x: bigint) => pool !== undefined && overCap(m, form.side, payout(x, bps), x, pool);
+  const refused = stake !== null && stake >= min && tooMuch(stake);
+  amount.setAttribute("aria-invalid", String(stake === null || stake < min || refused));
   if (stake === null) {
     pays.textContent = "Type an amount, for example 0.10.";
   } else if (stake < min) {
     pays.textContent = `The smallest stake is ${usd(min)}.`;
+  } else if (refused) {
+    pays.textContent = tooMuch(min)
+      ? `The pool can't cover ${sideWords} on this train, even at ${usd(min)}. Try ${form.side === "late" ? "on time" : "late"}, or another train.`
+      : `It would pay ${usd(payout(stake, bps))}, more than the pool can risk on one train. Try a smaller stake.`;
   } else {
     const when = form.side === "late" ? `at ${hhmm(r.lateFrom)} or later` : `before ${hhmm(r.lateFrom)}`;
     pays.textContent = `Pays out ${usd(payout(stake, bps))} if it arrives ${r.dueKnown ? when : sideWords}.`;
   }
   if (go) {
     go.textContent = `Back ${sideWords} with ${stake === null ? "$0.00" : usd(stake)}`;
-    go.disabled = stake === null || stake < min;
+    go.disabled = stake === null || stake < min || refused;
   }
 }
 
@@ -215,19 +221,21 @@ export function mountMarket(main: HTMLElement, id: number, side?: Side): View {
 
   const region = (name: string) => main.querySelector<HTMLElement>(`[data-region=${name}]`)!;
   let row: Row | undefined;
+  let latest: { m: MarketRecord; pool: PoolLimit | undefined } | undefined;
+  const sync = () => row && latest && syncForm(main, row, latest.m, latest.pool);
 
   main.addEventListener("change", (e) => {
     const t = e.target as HTMLInputElement;
     if (t.name === "side") {
       form.side = t.value as Side;
-      if (row) syncForm(main, row);
+      sync();
     }
   });
   main.addEventListener("input", (e) => {
     const t = e.target as HTMLInputElement;
     if (t.name === "amount") {
       form.amount = t.value;
-      if (row) syncForm(main, row);
+      sync();
     }
   });
   main.addEventListener("click", (e) => {
@@ -284,7 +292,8 @@ export function mountMarket(main: HTMLElement, id: number, side?: Side): View {
         f.querySelector<HTMLInputElement>(`#side-${form.side}`)!.checked = true;
         f.querySelector<HTMLInputElement>("#amount")!.value = form.amount;
       }
-      syncForm(main, row);
+      latest = { m, pool: s.pool };
+      sync();
       patch(
         region("pay"),
         row.state === "open" && !row.train.check && !row.train.replay

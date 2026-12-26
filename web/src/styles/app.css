@@ -179,7 +179,7 @@ h1[tabindex="-1"]:focus { outline: none; }
 .plates b { font-size: var(--text-2xl); font-weight: 800; color: var(--color-accent-2); overflow-wrap: anywhere; }
 
 /* stake */
-.stake { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-md) var(--space-lg); align-items: start; }
+.stake { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--space-md) var(--space-lg); align-items: start; }
 .stake .stake__go, .stake .stake__note { grid-column: 1 / -1; }
 .stake__note { font-size: var(--text-sm); color: var(--color-ink-2); min-height: 1lh; }
 .stake__note a { font-weight: 500; }

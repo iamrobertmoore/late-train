@@ -55,18 +55,21 @@ export function watch(id: number | undefined): void {
 
 const now = () => Math.floor(Date.now() / 1000);
 
-/** Markets whose oracle event is worth reading: open ones near or past their close, and the watched one. */
-function needsOracle(m: MarketRecord): boolean {
-  if (m.id === watched) return true;
-  if (m.status !== "Open") return !state.oracle.has(m.id);
-  return now() >= m.closesAt - 120;
+/**
+ * Markets whose oracle event is worth reading: open ones near or past their close, the one on screen, and one that has
+ * settled since it was last read (`was`), because what the oracle said before that is out of date.
+ */
+export function needsOracle(m: Pick<MarketRecord, "status" | "closesAt">, was: MarketRecord["status"] | undefined, seen: boolean, onScreen: boolean, at: number): boolean {
+  if (onScreen) return true;
+  if (m.status !== "Open") return !seen || was === "Open";
+  return at >= m.closesAt - 120;
 }
 
 /** Reads these markets, then the oracle's word on those that need it. */
 async function readBatch(ids: number[]): Promise<void> {
   const found = await readMarkets(ids);
+  const ask = found.filter((m) => needsOracle(m, state.markets.get(m.id)?.status, state.oracle.has(m.id), m.id === watched, now()));
   for (const m of found) state.markets.set(m.id, m);
-  const ask = found.filter(needsOracle);
   const answers = await readOracleEvents(ask.map((m) => m.event));
   answers.forEach((e, i) => e && state.oracle.set(ask[i]!.id, e));
 }

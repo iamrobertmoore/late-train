@@ -233,3 +233,18 @@ export function nextListingHint(now: number): string {
   if (minutes >= 30 && minutes < 5 * 60) return "UK trains mostly stop overnight. The next ones are expected from about 05:00 UK time.";
   return "Trains are listed a few minutes before they are due, while UK trains are running. Check back shortly.";
 }
+
+/** What the pool allows on one market: its value and the share of it one market may risk. */
+export interface PoolLimit {
+  value: bigint;
+  capBps: bigint;
+}
+
+/** Would the contract refuse this stake as more than the pool may lose on one market? Mirrors `back` in contracts/market. */
+export function overCap(m: Pick<MarketRecord, "staked" | "paysIfLate" | "paysIfOn">, side: Side, pays: bigint, stake: bigint, pool: PoolLimit): boolean {
+  const late = m.paysIfLate + (side === "late" ? pays : 0n);
+  const on = m.paysIfOn + (side === "ontime" ? pays : 0n);
+  const staked = m.staked + stake;
+  const worst = [late, on, staked].reduce((a, b) => (a > b ? a : b));
+  return worst - staked > (pool.value * pool.capBps) / 10_000n;
+}

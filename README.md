@@ -105,7 +105,9 @@ The interface follows the shape of SEP-40 (`outcome(event) -> Option<EventData>`
 
 `contracts/market` lists a market on an oracle event: "will this train arrive 5 minutes or more after its scheduled time?" People back "late" or "on time" in USDC at a price fixed when they stake. The pool is the other side of every stake.
 
-![The live board on 24 Dec 2026: the 13:16 from London Paddington into Reading has arrived eight minutes late. Its row reads Late: paid $0.67, and the test account's balance goes from $0.52 to $1.19](docs/img/late-train-pays.gif)
+![The live board on 26 Dec 2026: the 07:42 into Clapham Junction from Gatwick Airport has arrived ten minutes late. Its row changes to Late: paid $0.44](docs/img/backed-late-pays.gif)
+
+*Recorded live on testnet, 26 Dec 2026: $0.10 [backed late](https://stellar.expert/explorer/testnet/tx/545fdc3ae32f8e51db4c95c2d15e5a15618e92470fc010584b6941934a4369b0) 28 minutes before the train was due, and [paid $0.44](https://stellar.expert/explorer/testnet/tx/d8de8a25a6545b74610fdb6322df0de2160bd13c24fadb40d9d9bdd5aeaa1e73) when it got in ten minutes late.*
 
 - **Price.** Each route has a punctuality record in the contract that updates whenever one of its markets settles. The price of "late" is `(late + 1) / (total + 2)` plus the pool's margin, between 2% and 98%. Records can be seeded from published history.
 - **Exposure cap.** A stake that would let the pool lose more than `cap_bps` of its value on one market is refused.
@@ -154,6 +156,8 @@ Contract tests: `cargo test`. Everything else: `pnpm test`. Both, plus the chain
 | Reporter B (TRUST): 60 s early | [`0f903a75...79ca`](https://stellar.expert/explorer/testnet/tx/0f903a757c74f83729e13d29e5fa5b9b7e5d25c957ff98230ed3fb89a6d579ca) |
 | Reporter A (Darwin): arrived 21:00:55, 5 s early; oracle decided | [`feeb456a...e6de`](https://stellar.expert/explorer/testnet/tx/feeb456ab26a6c30750699ce7d86efaf9783f5be400f609fa57a63db7867e6de) |
 | Released by anyone's button press, 102 s after arrival: the recipient is paid | [`6d017fdb...3e8d`](https://stellar.expert/explorer/testnet/tx/6d017fdb142a0d2c1bcdea48cf8ca4e5d8e3b27c53bdc4dbb6b0d63f52323e8d) |
+| Clapham Junction from Gatwick Airport, 26 Dec, due 07:42: a passkey account backs it late with 0.10 USDC at 07:14 | [`545fdc3a...69b0`](https://stellar.expert/explorer/testnet/tx/545fdc3ae32f8e51db4c95c2d15e5a15618e92470fc010584b6941934a4369b0) |
+| 10 min late by both systems: the stake is paid 0.44 in the settlement | [`d8de8a25...1e73`](https://stellar.expert/explorer/testnet/tx/d8de8a25a6545b74610fdb6322df0de2160bd13c24fadb40d9d9bdd5aeaa1e73) |
 | Reading from London Paddington, 24 Dec, due 13:16: 8 min late by both systems; a 0.10 USDC stake paid 0.67 | [`2d2de527...339d`](https://stellar.expert/explorer/testnet/tx/2d2de527bfe168cae7d751b494668d204cf0c2d015de87fb014a31e2a8ea339d) |
 | Pay on arrival: a passkey account locks 0.20 USDC on the 17:41 to Watford Junction, within 10 min | [`fea13e9a...c919`](https://stellar.expert/explorer/testnet/tx/fea13e9a517e9d810ea25da99859488a460c62a7559029fa3c4db4d9e72dc919) |
 | It arrived 49 s late: the recipient is paid | [`c3bb3eeb...1ed9`](https://stellar.expert/explorer/testnet/tx/c3bb3eeb6b197242c8ee2edc2a294d5736e5c9040f3ed1e875e6a8c3da031ed9) |

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { boardRows,
   closedEarly,
-  splitOpen, dueAt, expectedText, nextListingHint, paidOut, poolResult, resultText, toRow, VOID, type MarketRecord, type OracleRecord } from "./model";
+  splitOpen, dueAt, expectedText, nextListingHint, overCap, paidOut, poolResult, resultText, toRow, VOID, type MarketRecord, type OracleRecord } from "./model";
 import { parseTrain } from "./label";
 
 const at = (h: number, m: number, s = 0) => Date.UTC(2026, 11, 21, h, m, s) / 1000;
@@ -159,5 +159,24 @@ describe("the board", () => {
     expect(nextListingHint(Date.UTC(2026, 11, 25, 12) / 1000)).toMatch(/Christmas Day/);
     expect(nextListingHint(at(2, 0))).toMatch(/05:00/);
     expect(nextListingHint(at(12, 0))).toMatch(/a few minutes before/);
+  });
+});
+
+describe("the pool's limit on one market", () => {
+  const empty = { staked: 0n, paysIfLate: 0n, paysIfOn: 0n };
+  const pool = { value: 93_750_164n, capBps: 1000n };
+  it("refuses what the contract refused on 26 Dec: 0.10 USDC late at $0.0893, with 9.4 USDC in the pool", () => {
+    expect(overCap(empty, "late", 11_198_208n, 1_000_000n, pool)).toBe(true);
+    expect(overCap(empty, "late", 4_572_473n, 1_000_000n, pool)).toBe(false);
+  });
+  it("counts what is already staked, and lets the other side offset it", () => {
+    const m = { staked: 2_000_000n, paysIfLate: 11_000_000n, paysIfOn: 0n };
+    expect(overCap(m, "late", 4_572_473n, 1_000_000n, pool)).toBe(true);
+    expect(overCap(m, "ontime", 1_200_000n, 1_000_000n, pool)).toBe(false);
+  });
+  it("allows a loss exactly at the limit, as the contract does", () => {
+    const p = { value: 100n, capBps: 1000n };
+    expect(overCap(empty, "late", 11n, 1n, p)).toBe(false);
+    expect(overCap(empty, "late", 12n, 1n, p)).toBe(true);
   });
 });
