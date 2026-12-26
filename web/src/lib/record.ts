@@ -276,6 +276,6 @@ export interface Feeds {
 export function recordStrip(s: Pick<RecordSummary, "late" | "onTime" | "deals">): string {
   const n = decidedTrains(s);
   const trains = `${count(n)} ${n === 1 ? "train" : "trains"} settled on testnet by the oracle`;
-  const deals = `${s.deals.paid} ${s.deals.paid === 1 ? "deal" : "deals"} paid on arrival`;
-  return `${trains}, ${deals}.`;
+  const deals = `${s.deals.paid} ${s.deals.paid === 1 ? "deposit" : "deposits"} paid out, ${s.deals.refunded} sent back`;
+  return `${trains}. ${deals}.`;
 }
