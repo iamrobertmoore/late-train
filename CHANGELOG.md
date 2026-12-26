@@ -54,4 +54,10 @@
 - The stake form says when the pool can't cover a stake, before anything is signed. On 26 Dec the pool turned down the smallest stake on a cheap price and the page suggested a smaller one. The pool also has 5 USDC more in it.
 - A train's page no longer shows the oracle as waiting for a few seconds after the train has settled. The site had kept what it read before the settlement.
 - The two prices no longer run into the stake box on screens about 1,000 pixels wide.
-- Mutation testing on the deployed code: 415 of 415 viable mutants caught.
+- Mutation testing on the deployed code, 24 Dec: 414 of 415 viable mutants caught, and the last one since a check was added for it.
+- Every open row on the board now takes a deposit. The prices for backing a train late or on time are on the train's own page.
+- A deposit link can name the station and the latest arrival time, and then offers only trains that fit. `#/ask` can also use the practice venue, so the link can be tried without a Stellar account.
+- The first screen links to the last deposit sent back, and a deposit still waiting for its train links to finished ones.
+- The record page shows deposits above the trains, with what each train did, and says how many trains the CSV holds.
+- The list of transactions moved from the README to `docs/EVIDENCE.md`; `verify-evidence.mjs` checks both.
+- Removed the `hello` and `escrow` contracts and the `hello` client from day one. Nothing used them.

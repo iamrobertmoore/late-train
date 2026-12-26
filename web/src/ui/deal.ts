@@ -13,6 +13,8 @@ import * as wallet from "../wallet";
 import type { State } from "../store";
 import { html, patch, type Html } from "./dom";
 import { oracleChecks } from "./market";
+import { finishedDeals } from "./record";
+import { cachedRecord, loadRecord } from "../chain/record";
 import { ATTRIBUTION, NOTICE, contractLink, trainNames, txLink, type View } from "./parts";
 import { StrKey } from "@stellar/stellar-sdk";
 
@@ -45,6 +47,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
         <div class="panel__body">
           <div data-region="plates"></div>
           <div data-region="status"></div>
+          <div data-region="others"></div>
           <div data-region="oracle"></div>
         </div>
       </section>
@@ -60,6 +63,8 @@ export function mountDeal(main: HTMLElement, id: number): View {
   const local: Local = { txs: {} };
   let store: State | undefined;
   let alive = true;
+  /** Whether the finished deals to show beside a waiting one have been asked for. */
+  let others = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const render = () => {
@@ -112,6 +117,11 @@ export function mountDeal(main: HTMLElement, id: number): View {
         ${st.canRelease || local.releasing || local.releaseError ? html`<p class="stake__note" role="status" data-release-note>${local.releasing ?? local.releaseError ?? "Anyone can press this: the escrow pays by its rule, not by who asks. Late Train pays the fee."}</p>` : ""}
       </div>`}`,
     );
+    if (st.state === "waiting" && !others) {
+      others = true;
+      void loadRecord().then(render, () => undefined);
+    }
+    patch(region("others"), st.state === "waiting" ? finishedDeals(cachedRecord(), id) : html``);
     patch(region("oracle"), oracleChecks(local.event, local.cfg));
     patch(
       region("facts"),

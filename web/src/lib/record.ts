@@ -5,7 +5,7 @@
  */
 import type { DealRecord } from "./escrow";
 import { count } from "./format";
-import { releasedTo } from "./escrow";
+import { payeeFor, releasedTo } from "./escrow";
 import { isCheck, parseTrain } from "./label";
 import { dueAt, paidOut, VOID, type MarketRecord, type OracleRecord } from "./model";
 
@@ -96,7 +96,7 @@ export interface RecordSummary {
     /** USDC paid to recipients. */
     paidAmount: bigint;
     /** Each deal, latest first. */
-    rows: { id: number; amount: bigint; state: "paid" | "refunded" | "waiting" }[];
+    rows: DealRow[];
   };
   /** The pool's side of it: market v2 only, where the pool is. */
   pool: {
@@ -124,6 +124,29 @@ function stateOf(m: MarketRecord): RecordState | undefined {
     default:
       return undefined;
   }
+}
+
+/** A deal on the record page. `to` and `value` are there once the oracle's outcome is final. */
+export interface DealRow {
+  id: number;
+  amount: bigint;
+  state: "paid" | "refunded" | "waiting";
+  /** The station the deal was about. */
+  to?: string;
+  /** The oracle's outcome: seconds late, or VOID for a train that did not run. */
+  value?: bigint;
+}
+
+/** The newest deal that ended `state` because of what its train did, not because time ran out. */
+export function lastDeal(s: Pick<RecordSummary, "deals">, state: "paid" | "refunded"): Required<DealRow> | undefined {
+  return s.deals.rows.find((d): d is Required<DealRow> => d.state === state && d.to !== undefined && d.value !== undefined);
+}
+
+/** "East Croydon, 6 min late", "Leeds, cancelled". */
+export function dealStory(d: Pick<Required<DealRow>, "to" | "value">): string {
+  if (d.value === VOID) return `${d.to}, cancelled`;
+  const min = Math.floor(Math.abs(Number(d.value)) / 60);
+  return `${d.to}, ${min === 0 ? "on time" : `${min} min ${d.value > 0n ? "late" : "early"}`}`;
 }
 
 export function aggregateRecord(i: RecordInput): RecordSummary {
@@ -246,7 +269,10 @@ export function aggregateRecord(i: RecordInput): RecordSummary {
     const state = !d.released ? "waiting" : ev && releasedTo(d, ev) === "recipient" ? "paid" : "refunded";
     s.deals[state]++;
     if (state === "paid") s.deals.paidAmount += d.amount;
-    s.deals.rows.push({ id: d.id, amount: d.amount, state });
+    const to = ev && parseTrain("", "", ev.subject).to;
+    // A refund counts as the train's doing only when the outcome sends the money back.
+    const told = ev?.status === "Final" && state !== "waiting" && payeeFor(ev.value, d.maxDelay) === (state === "paid" ? "recipient" : "sender");
+    s.deals.rows.push({ id: d.id, amount: d.amount, state, ...(told && to ? { to, value: ev.value } : {}) });
   }
   s.deals.rows.sort((a, b) => b.id - a.id);
   return s;

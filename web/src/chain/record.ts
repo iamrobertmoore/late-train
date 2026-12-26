@@ -41,6 +41,8 @@ export interface RecordData {
   countedTo?: number;
   /** Which feed reporter B read for the trains in the daily count. */
   feeds?: Feeds;
+  /** Trains in the daily count, which are the lines of its CSV. */
+  countedTrains?: number;
   /** Every settled train as a CSV, from the same daily count. */
   csv?: string;
 }
@@ -152,7 +154,7 @@ async function read(): Promise<RecordData> {
   last = {
     summary: history ? mergeRecord(history, live) : live,
     readAt: Math.floor(Date.now() / 1000),
-    ...(history ? { countedTo: history.asOf, ...(history.feeds ? { feeds: history.feeds } : {}) } : {}),
+    ...(history ? { countedTo: history.asOf, countedTrains: history.summary.trains, ...(history.feeds ? { feeds: history.feeds } : {}) } : {}),
     ...(csv ? { csv } : {}),
   };
   return last;

@@ -3,8 +3,7 @@
 #
 # Builds every contract with `stellar contract build`, hashes each wasm (SHA-256), reads
 # the wasm hash of each deployed contract from the network, and prints match or mismatch
-# per contract. Contract ids come from deployments/testnet.json; hello and escrow (day-one
-# contracts, listed in the README) are checked too.
+# per contract. Contract ids come from deployments/testnet.json.
 #
 # Usage: scripts/verify-deployed.sh            (needs stellar-cli 30.1.0, jq, network access)
 #        STELLAR=/path/to/stellar scripts/verify-deployed.sh
@@ -42,8 +41,6 @@ rows=(
   "arrival-escrow|arrival_escrow|$(jq -r .arrivalEscrow "$DEPLOY")|"
   "arrival-escrow (v1)|arrival_escrow|$(jq -r .arrivalEscrowV1 "$DEPLOY")|ae0e794"
   "rehearsal|rehearsal|$(jq -r .rehearsal "$DEPLOY")|"
-  "escrow|escrow|CDCJ7BFE374FHZWBTQYFY3U7O7354EVG6CNYCT2SMVUTKC4FGPGZNEC3|"
-  "hello|hello|CDOO25M3NPBUHLYKXRFBYMJGCEV3PWETENSO42KLAXQDCQYKYQRF4PJX|"
   "market (v1, superseded)|market|$(jq -r .marketV1 "$DEPLOY")|1b814e9"
 )
 

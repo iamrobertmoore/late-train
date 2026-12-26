@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # One command for a judge. Needs Node 24 and pnpm; no keys, no rail licence, nothing is sent.
-#   1. every README transaction exists on testnet and succeeded (Horizon)
+#   1. every transaction in the README and docs/EVIDENCE.md exists on testnet and succeeded (Horizon)
 #   2. what the market and oracle contracts hold now, read from the chain
 #   3. every test: contracts (if cargo is installed) and every package
+# Not run here: rebuilding the deployed contracts (scripts/verify-deployed.sh) and mutation testing (AGENTS.md).
 # Every step runs even if an earlier one fails. Exits 1 if any of them failed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -35,8 +36,8 @@ if command -v cargo >/dev/null; then
 fi
 
 echo
-echo "== 1. README evidence on testnet"
-node scripts/verify-evidence.mjs || fail "README evidence (section 1)"
+echo "== 1. Cited transactions on testnet"
+node scripts/verify-evidence.mjs || fail "cited transactions (section 1)"
 
 echo
 echo "== 2. The record, read from the chain"

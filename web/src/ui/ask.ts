@@ -1,19 +1,21 @@
 /** Ask for a deposit (#/ask): a venue fills in who it is for and how much, and gets a link to send. Nothing is sent or signed. */
 import { DEFAULT_MINUTES, MAX_MINUTES, checkAmount, checkMinutes, checkRecipient } from "../lib/escrow";
 import { shortId, usd } from "../lib/format";
-import { MAX_WHAT, checkWhat, requestHash } from "../lib/request";
+import { MAX_WHAT, checkWhat, requestHash, wanted } from "../lib/request";
+import { ASKABLE, stationName } from "../lib/stations";
+import { PRACTICE_VENUE } from "../config";
 import * as wallet from "../wallet";
 import { act } from "./accountbar";
 import { html, patch, type Html } from "./dom";
 import { ATTRIBUTION, NOTICE, type View } from "./parts";
 
-const form = { what: "Table for two", to: "", amount: "0.20", minutes: String(DEFAULT_MINUTES) };
+const form = { what: "Table for two", to: "", amount: "0.20", minutes: String(DEFAULT_MINUTES), at: "", by: "" };
 type Field = keyof typeof form;
 
 function mine(): Html {
   const acct = wallet.get();
   if (acct?.status === "ready") return html`Your account is <code>${shortId(acct.address)}</code>. Paste another address if you want it paid elsewhere.`;
-  return html`The deposit goes here if they arrive. No Stellar account yet? <button class="btn btn--small" type="button" data-act="${wallet.passkeysOffered() ? "signin" : "test"}">${wallet.passkeysOffered() ? "Make one with a passkey" : "Use a test account"}</button>`;
+  return html`The deposit goes here if they arrive. No Stellar account? <button class="btn btn--small" type="button" data-act="practice">Use the practice venue</button> <button class="btn btn--small" type="button" data-act="${wallet.passkeysOffered() ? "signin" : "test"}">${wallet.passkeysOffered() ? "Make one with a passkey" : "Use a test account"}</button>`;
 }
 
 export function mountAsk(main: HTMLElement): View {
@@ -30,6 +32,8 @@ export function mountAsk(main: HTMLElement): View {
             <div class="field pay__wide"><label for="ask-to">Pay to, a Stellar address</label><input id="ask-to" name="to" autocomplete="off" spellcheck="false" placeholder="G… or C…" aria-describedby="ask-to-note"><small id="ask-to-note" data-note-for="to"></small><small data-region="mine"></small></div>
             <div class="field"><label for="ask-amount">Deposit, testnet USDC</label><input id="ask-amount" name="amount" inputmode="decimal" autocomplete="off" aria-describedby="ask-amount-note"><small id="ask-amount-note" data-note-for="amount"></small></div>
             <div class="field"><label for="ask-minutes">How late still counts, minutes</label><input id="ask-minutes" name="minutes" inputmode="numeric" autocomplete="off" aria-describedby="ask-minutes-note"><small id="ask-minutes-note" data-note-for="minutes"></small></div>
+            <div class="field"><label for="ask-at">Arriving at</label><select id="ask-at" name="at"><option value="">Any listed station</option>${ASKABLE.map((c) => html`<option value="${c}">${stationName(c)}</option>`)}</select><small>Only trains to here are offered.</small></div>
+            <div class="field"><label for="ask-by">Due by, UK time</label><input id="ask-by" name="by" type="time"><small>Leave it empty for any time.</small></div>
             <p class="terms pay__wide" data-terms aria-live="polite"></p>
             <button class="btn btn--primary pay__go" type="submit" data-go>Copy the link</button>
             <p class="stake__note pay__wide" data-result role="status"></p>
@@ -40,7 +44,7 @@ export function mountAsk(main: HTMLElement): View {
         <header class="panel__head"><h2 id="ask-how">What happens next</h2></header>
         <div class="panel__body">
           <ul class="uses">
-            <li><b>They pick their train</b> and lock the deposit with a passkey.</li>
+            <li><b>They pick a train</b> that fits what you asked for, and lock the deposit with a passkey.</li>
             <li><b>They send you the deal page.</b> Check the train and the amount on it.</li>
             <li><b>The train gets in on time:</b> the deposit is yours. If they turn up, take it off their bill.</li>
             <li><b>The train is late or cancelled:</b> it goes back to them.</li>
@@ -64,8 +68,8 @@ export function mountAsk(main: HTMLElement): View {
     const amount = checkAmount(form.amount);
     const minutes = checkMinutes(form.minutes);
     const checks = { what, to, amount, minutes };
-    const hints: Record<Field, string> = { what: "They see this on the page.", to: "", amount: "Testnet money, worth nothing.", minutes: `Any later and it goes back. Up to ${MAX_MINUTES}.` };
-    for (const k of Object.keys(checks) as Field[]) {
+    const hints: Record<keyof typeof checks, string> = { what: "They see this on the page.", to: form.to === PRACTICE_VENUE ? "A test account of mine, for trying this out." : "", amount: "Testnet money, worth nothing.", minutes: `Any later and it goes back. Up to ${MAX_MINUTES}.` };
+    for (const k of Object.keys(checks) as (keyof typeof checks)[]) {
       const c = checks[k];
       const show = touched.has(k) && !c.ok;
       input(k).setAttribute("aria-invalid", String(show));
@@ -75,8 +79,10 @@ export function mountAsk(main: HTMLElement): View {
       terms.textContent = to.ok ? "Check what you typed above." : "Say who gets the deposit.";
       return undefined;
     }
-    terms.textContent = `${what.value}: ${usd(amount.value)} to ${shortId(to.value)} if their train is no more than ${minutes.value} min late. Otherwise they get it back.`;
-    return `${location.origin}${location.pathname}${requestHash({ what: what.value, to: to.value, amount: amount.value, minutes: minutes.value })}`;
+    const limits = { ...(form.at ? { at: form.at } : {}), ...(form.by ? { by: form.by } : {}) };
+    const train = wanted(limits) ? `the train they pick, ${wanted(limits)},` : "their train";
+    terms.textContent = `${what.value}: ${usd(amount.value)} to ${to.value === PRACTICE_VENUE ? "the practice venue" : shortId(to.value)} if ${train} is no more than ${minutes.value} min late. Otherwise they get it back.`;
+    return `${location.origin}${location.pathname}${requestHash({ what: what.value, to: to.value, amount: amount.value, minutes: minutes.value, ...limits })}`;
   }
 
   f.addEventListener("input", (e) => {
@@ -92,7 +98,11 @@ export function mountAsk(main: HTMLElement): View {
   });
   f.addEventListener("click", (e) => {
     const name = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
-    if (name) void act(name);
+    if (name === "practice") {
+      input("to").value = form.to = PRACTICE_VENUE;
+      out.textContent = "";
+      sync();
+    } else if (name) void act(name);
   });
   f.addEventListener("submit", async (e) => {
     e.preventDefault();

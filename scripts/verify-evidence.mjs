@@ -1,24 +1,25 @@
 #!/usr/bin/env node
-// Checks every testnet transaction the README cites as evidence.
+// Checks every testnet transaction the README and docs/EVIDENCE.md cite.
 //
-// Finds each 64-hex transaction hash in README.md, looks it up on Horizon (testnet), and
+// Finds each 64-hex transaction hash in those files, looks it up on Horizon (testnet), and
 // prints whether it succeeded and when its ledger closed. Exits 1 if any hash is missing
 // from the network or its transaction failed.
 //
-// Usage: node scripts/verify-evidence.mjs [file]      (default README.md; needs Node 18+)
+// Usage: node scripts/verify-evidence.mjs [file ...]  (default README.md docs/EVIDENCE.md; needs Node 18+)
 //        HORIZON=https://horizon-testnet.stellar.org node scripts/verify-evidence.mjs
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const file = resolve(root, process.argv[2] ?? "README.md");
+const args = process.argv.slice(2);
+const names = args.length ? args : ["README.md", "docs/EVIDENCE.md"];
 const horizon = (process.env.HORIZON ?? "https://horizon-testnet.stellar.org").replace(/\/$/, "");
 
-const text = readFileSync(file, "utf8");
+const text = names.map((n) => readFileSync(resolve(root, n), "utf8")).join("\n");
 const hashes = [...new Set((text.match(/(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])/g) ?? []).map((h) => h.toLowerCase()))];
 if (hashes.length === 0) {
-  console.error(`No transaction hashes found in ${file}`);
+  console.error(`No transaction hashes found in ${names.join(" or ")}`);
   process.exit(1);
 }
 
@@ -46,7 +47,7 @@ for (let i = 0; i < hashes.length; i += 5) {
   results.push(...(await Promise.all(hashes.slice(i, i + 5).map(check))));
 }
 
-console.log(`${hashes.length} transaction hashes in ${file.replace(root + "/", "")}, checked on ${horizon}\n`);
+console.log(`${hashes.length} transaction hashes in ${names.join(" and ")}, checked on ${horizon}\n`);
 console.log(`${"hash".padEnd(64)}  successful  ledger     ledger closed (UTC)`);
 let bad = 0;
 for (const r of results) {

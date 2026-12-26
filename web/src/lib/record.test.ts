@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DealRecord } from "./escrow";
 import { VOID, type MarketRecord, type OracleRecord } from "./model";
-import { aggregateRecord, minSec, recordStrip, type RecordMarket } from "./record";
+import { aggregateRecord, dealStory, lastDeal, minSec, recordStrip, type RecordMarket } from "./record";
 
 const A = "GABCR2J27XZRA7BBBSFIFKFWA56XBFL5BXTWHIGDFY3V4WM7WIWOK3A2";
 const B = "GBPLC4UV4VLLKYB3DNLE5LX4SQCTZYA4KZTRUJGQUBL67CJDR7J3RWAI";
@@ -142,6 +142,29 @@ describe("the record across both market contracts", () => {
     expect(s.trains).toBe(0);
     expect(s.oracle.maxGap).toBeNull();
     expect(s.rows).toEqual([]);
+  });
+});
+
+describe("finished deposits", () => {
+  const outcome = (value: bigint, over: Partial<OracleRecord> = {}) => event([[A, value], [B, value]], over);
+  const summary = (deals: DealRecord[], events: [string, OracleRecord][]) => aggregateRecord({ markets: [], events: new Map(events), deals, settleTx: new Map(), tolerance: 60 });
+
+  it("shows the newest refund that a late or cancelled train caused", () => {
+    const s = summary(
+      [deal(1, ev(1)), deal(2, ev(2)), deal(3, ev(3)), deal(4, ev(4)), deal(5, ev(5), { released: false })],
+      [[ev(1), outcome(660n)], [ev(2), outcome(900n)], [ev(3), outcome(120n)], [ev(4), outcome(0n, { status: "Open", reads: [] })], [ev(5), outcome(5000n)]],
+    );
+    expect(lastDeal(s, "refunded")).toMatchObject({ id: 2, to: "Leeds", value: 900n });
+    expect(lastDeal(s, "paid")).toMatchObject({ id: 3, to: "Leeds", value: 120n });
+    expect(s.deals.rows.find((d) => d.id === 4)).toEqual({ id: 4, amount: 1_000_000n, state: "refunded" });
+    expect(s.deals.rows.find((d) => d.id === 5)!.value).toBeUndefined();
+  });
+
+  it("tells each in a few words", () => {
+    expect(dealStory({ to: "Leeds", value: 900n })).toBe("Leeds, 15 min late");
+    expect(dealStory({ to: "Leeds", value: -61n })).toBe("Leeds, 1 min early");
+    expect(dealStory({ to: "Leeds", value: 30n })).toBe("Leeds, on time");
+    expect(dealStory({ to: "Leeds", value: VOID })).toBe("Leeds, cancelled");
   });
 });
 

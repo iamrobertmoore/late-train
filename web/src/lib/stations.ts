@@ -112,6 +112,12 @@ export const STATIONS: Readonly<Record<string, string>> = {
   ZFD: "Farringdon",
 };
 
+/** Where the keeper lists trains (`STATIONS` in packages/keeper/src/config.ts), by name. */
+export const ASKABLE: readonly string[] = [
+  "BHM", "MAN", "LDS", "YRK", "NCL", "RDG", "CRE", "BRI", "SHF", "PRE", "DON", "PBO", "MKC",
+  "LEI", "CLJ", "LBG", "ECR", "GTW", "STP", "EDB", "SOU", "WFJ", "DBY", "CDF", "SRA", "WVH",
+].sort((a, b) => (STATIONS[a] ?? a).localeCompare(STATIONS[b] ?? b));
+
 export function stationName(crs: string): string {
   return STATIONS[crs.toUpperCase()] ?? crs.toUpperCase();
 }

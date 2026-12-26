@@ -6,7 +6,7 @@
 import { CONTRACTS } from "../config";
 import { loadRecord, MARKET_CONTRACTS, recount, type RecordData } from "../chain/record";
 import { count, dayLabel, hhmm, hhmmss, shortId, usd } from "../lib/format";
-import { decidedTrains, minSec, recordStrip, type RecordRow, type RecordSummary } from "../lib/record";
+import { dealStory, decidedTrains, lastDeal, minSec, recordStrip, type RecordRow, type RecordSummary } from "../lib/record";
 import { html, patch, type Html } from "./dom";
 import { ATTRIBUTION, contractLink, NOTICE, txLink, type View } from "./parts";
 
@@ -58,13 +58,13 @@ function rowMarkup(r: RecordRow): Html {
 /** Rows shown before "Show all". */
 const FIRST_ROWS = 20;
 
-function trains(s: RecordSummary | undefined, error: string | undefined, all: boolean, csv?: string): Html {
+function trains(s: RecordSummary | undefined, error: string | undefined, all: boolean, d?: RecordData): Html {
   if (!s) {
     return html`<tr class="row row--note"><td colspan="6">${error ? html`<b>Testnet did not answer.</b> ${error}` : html`<b>Reading the contracts on testnet.</b> Market v2, market v1, the oracle and the escrow.`}</td></tr>`;
   }
   if (s.rows.length === 0) return html`<tr class="row row--note"><td colspan="6"><b>No train has settled yet.</b></td></tr>`;
   const shown = all ? s.rows : s.rows.slice(0, FIRST_ROWS);
-  const every = csv ? html` <a href="${csv}" download="late-train-record.csv">All ${count(s.trains)} as a CSV</a>` : "";
+  const every = d?.csv && d.countedTrains !== undefined && d.countedTo !== undefined ? html` <a href="${d.csv}" download="late-train-record.csv">The ${count(d.countedTrains)} settled by ${hhmm(d.countedTo)} on ${dayLabel(d.countedTo)}, as a CSV</a>` : "";
   const more =
     shown.length < s.rows.length
       ? html`<tr class="row row--note"><td colspan="6"><button class="btn btn--small btn--board" type="button" data-act="all">Show ${s.rows.length < s.trains ? `the latest ${s.rows.length}` : `all ${s.rows.length} trains`}</button> Latest ${shown.length} shown.${every}</td></tr>`
@@ -106,15 +106,18 @@ function checks(d: RecordData | undefined): Html {
   </dl>`;
 }
 
-function deals(s: RecordSummary | undefined): Html {
+/** Deals shown before "Show all". */
+const FIRST_DEALS = 6;
+
+function deals(s: RecordSummary | undefined, all: boolean): Html {
   if (!s) return html`<p class="quiet">Reading the escrow…</p>`;
   if (s.deals.rows.length === 0) return html`<p class="quiet">No deal has been made yet.</p>`;
   const word = { paid: "Paid the recipient", refunded: "Refunded the payer", waiting: "Waiting for the train" };
   return html`<table class="data">
     <caption class="visually-hidden">Pay on arrival deals</caption>
     <thead><tr><th scope="col">Deal</th><th scope="col">What happened</th><th scope="col" class="num">Amount</th></tr></thead>
-    <tbody>${s.deals.rows.map((d) => html`<tr><td><a href="#/pay/${d.id}">Deal ${d.id}</a></td><td>${word[d.state]}</td><td class="num">${usd(d.amount)}</td></tr>`)}</tbody>
-  </table>`;
+    <tbody>${s.deals.rows.slice(0, all ? undefined : FIRST_DEALS).map((d) => html`<tr><td><a href="#/pay/${d.id}">Deal ${d.id}</a></td><td>${word[d.state]}${d.to !== undefined && d.value !== undefined ? html`<br><small class="quiet">${dealStory({ to: d.to, value: d.value })}</small>` : ""}</td><td class="num">${usd(d.amount)}</td></tr>`)}</tbody>
+  </table>${all || s.deals.rows.length <= FIRST_DEALS ? "" : html`<p><button class="btn btn--small" type="button" data-act="all-deals">Show all ${s.deals.rows.length} deposits</button></p>`}`;
 }
 
 function syncText(d: RecordData | undefined, error: string | undefined, counting: boolean): Html {
@@ -137,13 +140,6 @@ export function mountRecord(main: HTMLElement): View {
     </div>
     <div data-region="plates"></div>
     <div data-region="source"></div>
-    <section class="board board--record" aria-labelledby="trains-title">
-      <h2 class="visually-hidden" id="trains-title">Every settled train</h2>
-      <table>
-        <thead><tr><th scope="col">Due</th><th scope="col">Arriving at</th><th scope="col" class="from">From</th><th scope="col">Arrived</th><th scope="col">Result</th><th scope="col" class="rec__tx">Settled by</th></tr></thead>
-        <tbody data-region="trains"></tbody>
-      </table>
-    </section>
     <div class="split split--even">
       <section class="panel" aria-labelledby="check-title">
         <header class="panel__head"><h2 id="check-title">Check it yourself</h2><p>Each link opens stellar.expert</p></header>
@@ -154,6 +150,13 @@ export function mountRecord(main: HTMLElement): View {
         <div class="panel__body" data-region="deals"></div>
       </section>
     </div>
+    <section class="board board--record" aria-labelledby="trains-title">
+      <h2 class="visually-hidden" id="trains-title">Every settled train</h2>
+      <table>
+        <thead><tr><th scope="col">Due</th><th scope="col">Arriving at</th><th scope="col" class="from">From</th><th scope="col">Arrived</th><th scope="col">Result</th><th scope="col" class="rec__tx">Settled by</th></tr></thead>
+        <tbody data-region="trains"></tbody>
+      </table>
+    </section>
     <div class="plain"><p>${ATTRIBUTION}</p><p><strong>${NOTICE}</strong></p></div>`.value;
 
   const region = (name: string) => main.querySelector<HTMLElement>(`[data-region=${name}]`)!;
@@ -161,6 +164,7 @@ export function mountRecord(main: HTMLElement): View {
   let error: string | undefined;
   let alive = true;
   let all = false;
+  let allDeals = false;
   let counting = false;
   main.addEventListener("click", (e) => {
     if ((e.target as HTMLElement).closest("[data-act=recount]") && !counting) {
@@ -173,6 +177,10 @@ export function mountRecord(main: HTMLElement): View {
           if (alive) render();
         });
     }
+    if ((e.target as HTMLElement).closest("[data-act=all-deals]")) {
+      allDeals = true;
+      render();
+    }
     if ((e.target as HTMLElement).closest("[data-act=all]")) {
       all = true;
       render();
@@ -184,9 +192,9 @@ export function mountRecord(main: HTMLElement): View {
     patch(region("sync"), syncText(data, error, counting));
     patch(region("plates"), plates(s));
     patch(region("source"), html`${plainly(data)}${source(data, counting)}`);
-    patch(region("trains"), trains(s, error, all, data?.csv));
+    patch(region("trains"), trains(s, error, all, data));
     patch(region("checks"), checks(data));
-    patch(region("deals"), deals(s));
+    patch(region("deals"), deals(s, allDeals));
   }
 
   async function refresh(maxAge = REFRESH_MS) {
@@ -218,6 +226,17 @@ export function mountRecord(main: HTMLElement): View {
 /** The line on the board, once the record has been read. */
 export function recordLine(d: RecordData | undefined): Html {
   if (!d) return html``;
-  return html`<p class="record-strip">${recordStrip(d.summary)} <a href="#/record">See the record</a> or <a href="#/fool">try to fool the oracle</a>.</p>`;
+  const back = lastDeal(d.summary, "refunded");
+  return html`<p class="record-strip">${recordStrip(d.summary)}${back ? html` Last one sent back: <a href="#/pay/${back.id}">${dealStory(back)}</a>.` : ""} <a href="#/record">See the record</a> or <a href="#/fool">try to fool the oracle</a>.</p>`;
+}
+
+/** For someone whose own train is hours off: finished deposits to look at, one each way. */
+export function finishedDeals(d: RecordData | undefined, not: number): Html {
+  if (!d) return html``;
+  const back = lastDeal(d.summary, "refunded");
+  const paid = lastDeal(d.summary, "paid");
+  const links = [back && html`<a href="#/pay/${back.id}">One that came back</a> (${dealStory(back)})`, paid && html`<a href="#/pay/${paid.id}">one that was paid</a> (${dealStory(paid)})`].filter((x) => x !== undefined);
+  if (links.length < 2 || back?.id === not || paid?.id === not) return html``;
+  return html`<p class="record-strip">No need to wait for this one. ${links[0]!}, ${links[1]!}, or <a href="#/fool">try to fool the oracle</a>.</p>`;
 }
 

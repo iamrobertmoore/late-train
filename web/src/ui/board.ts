@@ -1,5 +1,5 @@
 /**
- * The home screen: one departure board, a price cell per row, settled rows written in.
+ * The home screen: one arrivals board, a deposit to leave on every open row, settled rows written in.
  * With no live train listed (or on Christmas Day, or at #/replay) the same board plays back a recorded
  * evening, labelled as a replay on every frame, with the clock on the recorded time and no price to press.
  */
@@ -24,14 +24,30 @@ function lateWords(rows: Row[]): string {
   return secs % 60 === 0 ? `${secs / 60} minutes` : `${secs} seconds`;
 }
 
-function priceCell(r: Row, side: "late" | "ontime", names: { to: string }, replay: boolean): Html {
+/** A replayed row's price. The live board has none: it takes deposits, and a train's own page has the prices. */
+function priceCell(r: Row, side: "late" | "ontime"): Html {
   const bps = side === "late" ? r.priceLate : r.priceOn;
   const words = side === "late" ? "late" : "on time";
   if (r.state !== "open") return html`<td class="price"><span class="price-off">Closed</span></td>`;
-  if (replay) {
-    return html`<td class="price"><span class="price-rec${side === "late" ? " price-rec--late" : ""}" aria-label="Backing ${words} was priced ${priceColumn(bps)} per $1 paid out. Replay: it cannot be backed.">${priceColumn(bps)}</span></td>`;
-  }
-  return html`<td class="price"><a class="price-btn${side === "late" ? " price-btn--late" : ""}" href="#/market/${r.id}?side=${side}" aria-label="Back the ${hhmm(r.dueAt)} to ${names.to} ${words} at ${priceColumn(bps)} per $1 paid out">${priceColumn(bps)}</a></td>`;
+  return html`<td class="price"><span class="price-rec${side === "late" ? " price-rec--late" : ""}" aria-label="Backing ${words} was priced ${priceColumn(bps)} per $1 paid out. Replay: it cannot be backed.">${priceColumn(bps)}</span></td>`;
+}
+
+/** What a visitor can do with a live row: leave a deposit on it. */
+function depositCell(r: Row, names: { to: string }): Html {
+  if (r.state !== "open") return html`<td class="price" colspan="2"><span class="price-off">Closed</span></td>`;
+  if (r.train.check || r.train.replay) return html`<td class="price" colspan="2"><a class="dep-btn dep-btn--plain" href="#/market/${r.id}">Open</a></td>`;
+  return html`<td class="price" colspan="2"><a class="dep-btn" href="#/pay?market=${r.id}" aria-label="Leave a deposit on the ${hhmm(r.dueAt)} to ${names.to}">Leave a deposit</a></td>`;
+}
+
+/** The board's headings: one deposit column live, the two recorded prices in the replay. */
+function headings(replay: boolean): Html {
+  return html`<tr>
+            <th scope="col">Due</th>
+            <th scope="col">Arriving at</th>
+            <th scope="col" class="from">From</th>
+            <th scope="col" class="exp">Expected</th>
+            ${replay ? html`<th scope="col" class="price">Back late</th><th scope="col" class="price">Back on time</th>` : html`<th scope="col" class="price" colspan="2">Comes back if late</th>`}
+          </tr>`;
 }
 
 function tags(r: Row, replay: boolean): Html {
@@ -53,7 +69,7 @@ function rowMarkup(r: Row, writeIn: boolean, replay = false): Html {
   if (r.state === "closed" && r.refusals > 0) {
     return html`<tr class="row" data-id="${r.id}" data-href="${href}" data-state="${r.state}">${head}<td class="price" colspan="2"><span class="price-held">Held: reads refused</span></td></tr>`;
   }
-  return html`<tr class="row" data-id="${r.id}" data-href="${href}" data-state="${r.state}">${head}${priceCell(r, "late", names, replay)}${priceCell(r, "ontime", names, replay)}</tr>`;
+  return html`<tr class="row" data-id="${r.id}" data-href="${href}" data-state="${r.state}">${head}${replay ? html`${priceCell(r, "late")}${priceCell(r, "ontime")}` : depositCell(r, names)}</tr>`;
 }
 
 /** A train read minute by minute from two sources on the recorded day. Nothing was listed for it. */
@@ -74,7 +90,7 @@ function watchedMarkup(w: WatchedRow): Html {
 function skeletonRows(): { key: string; markup: Html }[] {
   return [0, 1, 2, 3].map((i) => ({
     key: `sk${i}`,
-    markup: html`<tr class="row row--skeleton" aria-hidden="true"><td class="due"><span class="sk sk--s"></span></td><td class="to"><span class="sk"></span></td><td class="from"><span class="sk"></span></td><td class="exp"><span class="sk sk--s"></span></td><td class="price"><span class="sk sk--btn"></span></td><td class="price"><span class="sk sk--btn"></span></td></tr>`,
+    markup: html`<tr class="row row--skeleton" aria-hidden="true"><td class="due"><span class="sk sk--s"></span></td><td class="to"><span class="sk"></span></td><td class="from"><span class="sk"></span></td><td class="exp"><span class="sk sk--s"></span></td><td class="price" colspan="2"><span class="sk sk--btn"></span></td></tr>`,
   }));
 }
 
@@ -108,20 +124,11 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
     <div data-region="record"></div>
     <section class="board" aria-label="Arrivals board">
       <table>
-        <thead>
-          <tr>
-            <th scope="col">Due</th>
-            <th scope="col">Arriving at</th>
-            <th scope="col" class="from">From</th>
-            <th scope="col" class="exp">Expected</th>
-            <th scope="col" class="price">Back late</th>
-            <th scope="col" class="price">Back on time</th>
-          </tr>
-        </thead>
+        <thead data-region="headings">${headings(false)}</thead>
         <tbody data-rows></tbody>
         <tfoot>
           <tr><td colspan="${COLS}"><div class="board__foot">
-            <small data-region="rule">Prices are per $1 paid out. Late means 5 minutes or more after the timetable.</small>
+            <small data-region="rule">Open a train to see its prices and back it late or on time.</small>
             <span class="clock" data-clock aria-label="UK time">${hhmmss(Date.now() / 1000)}</span>
             <small>${ATTRIBUTION}</small>
           </div></td></tr>
@@ -185,13 +192,13 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
     if (backable.length + later.length === 0) {
       items.push({
         key: "empty",
-        markup: html`<tr class="row row--note"><td colspan="${COLS}"><b>No trains to back right now.</b> ${nextListingHint(now)}</td></tr>`,
+        markup: html`<tr class="row row--note"><td colspan="${COLS}"><b>No trains open right now.</b> ${nextListingHint(now)}</td></tr>`,
       });
     }
     for (const r of backable) items.push({ key: `m${r.id}`, markup: rowMarkup(r, false) });
-    if (later.length > 0) items.push({ key: "later", markup: html`<tr class="row row--group"><th scope="rowgroup" colspan="${COLS}">Later, to leave a deposit on or back</th></tr>` });
+    if (later.length > 0) items.push({ key: "later", markup: html`<tr class="row row--group"><th scope="rowgroup" colspan="${COLS}">Due later</th></tr>` });
     for (const r of later) items.push({ key: `m${r.id}`, markup: rowMarkup(r, false) });
-    if (waiting.length > 0) items.push({ key: "waiting", markup: html`<tr class="row row--group"><th scope="rowgroup" colspan="${COLS}">Stakes closed, waiting for the train</th></tr>` });
+    if (waiting.length > 0) items.push({ key: "waiting", markup: html`<tr class="row row--group"><th scope="rowgroup" colspan="${COLS}">Closed, waiting for the train</th></tr>` });
     for (const r of waiting) items.push({ key: `m${r.id}`, markup: rowMarkup(r, false) });
     if (stuck > 0) items.push({ key: "stuck", markup: html`<tr class="row row--note"><td colspan="${COLS}">${stuck} older ${stuck === 1 ? "train has" : "trains have"} no agreed answer yet. With none six hours after stakes closed, the money goes back.</td></tr>` });
     patchKeyed(body, items);
@@ -202,7 +209,7 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
       if (slot && hash) patch(slot, txLink(hash, `tx ${shortId(hash)}`));
     }
     remember(live, rows);
-    patch(region("rule"), html`Prices are per $1 paid out. Late means ${lateWords(open.length ? open : rows)} or more after the timetable.`);
+    patch(region("rule"), html`Open a train to see its prices and back it late or on time. There, late means ${lateWords(open.length ? open : rows)} or more.`);
     patch(region("replay"), replayBar(open.find((r) => r.train.replay)?.train));
     patch(region("plain"), html`Settled by an oracle that writes only when two reporters agree on the arrival and their reads are fresh. <a href="#/pool">See the pool</a>`);
   }
@@ -280,6 +287,7 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
       }
       document.title = replay ? `${REPLAY.title}: Late Train` : "Late Train: a deposit that comes back if your train is late";
     }
+    patch(region("headings"), headings(replay));
     patch(region("replay-link"), replay ? html`` : replayLink(REPLAY));
     showRecord();
 

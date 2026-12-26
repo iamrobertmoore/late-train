@@ -7,7 +7,7 @@ import { canReceiveUsdc, noteTx } from "../chain/escrow";
 import { eventBytes } from "../chain/ledger";
 import { DEFAULT_MINUTES, MAX_MINUTES, REFUND_AFTER, checkAmount, checkMinutes, checkRecipient, maxDelaySeconds, practiceTrain, termsLine } from "../lib/escrow";
 import { hhmm, shortId, usd, usdcExact } from "../lib/format";
-import type { DepositRequest } from "../lib/request";
+import { fits, wanted, type DepositRequest } from "../lib/request";
 import { nextListingHint, toRow, type Row } from "../lib/model";
 import * as wallet from "../wallet";
 import { act } from "./accountbar";
@@ -25,8 +25,11 @@ export function payableRows(s: State, now: number): Row[] {
     .sort((a, b) => a.dueAt - b.dueAt || a.id - b.id);
 }
 
-function trainPicker(rows: Row[], s: State, now: number): Html {
+function trainPicker(rows: Row[], s: State, now: number, req?: DepositRequest): Html {
   if (!s.loaded) return html`<p class="quiet">Reading open trains from testnet…</p>`;
+  if (rows.length === 0 && req && wanted(req)) {
+    return html`<div class="result pay__wide"><b>No open train ${wanted(req)} yet</b><p>Trains are listed from about eight hours to ten minutes before they are due, and not every train is. Open this link again nearer the time.</p></div>`;
+  }
   if (rows.length === 0) {
     return html`<div class="result"><b>No train is open right now</b><p>${nextListingHint(now)} Each train can take a payment until a couple of minutes before it is due.</p></div>`;
   }
@@ -65,7 +68,8 @@ function signerNote(acct: wallet.Wallet | undefined): string {
 function requested(r: DepositRequest): Html {
   return html`<div class="result pay__wide"><b>${r.what}</b>
     <p>${usd(r.amount)} deposit to <code>${shortId(r.to, 6, 6)}</code>, kept if your train is no more than ${r.minutes} min late.</p>
-    <p>These words came with the link. Check the address with whoever sent it. <a href="#/pay">Fill it in yourself</a></p>
+    ${wanted(r) ? html`<p>For a train <b class="pay__wanted">${wanted(r)}</b>. Only those are shown.</p>` : ""}
+    <p>These words came with the link. ${r.to === PRACTICE_VENUE ? "This one pays the practice venue, a test account of mine." : "Check the address with whoever sent it."} <a href="#/pay">Fill it in yourself</a></p>
   </div>`;
 }
 
@@ -74,7 +78,7 @@ function payForm(rows: Row[], s: State, now: number, req?: DepositRequest): Html
   const ready = acct?.status === "ready";
   return html`<form class="pay" data-pay novalidate>
     ${req ? requested(req) : rows.length > 0 ? html`<p class="practice pay__wide"><span>Just trying it?</span><button class="btn btn--small" type="button" data-act="practice">Fill in a practice booking</button></p>` : ""}
-    ${trainPicker(rows, s, now)}
+    ${trainPicker(rows, s, now, req)}
     ${req ? "" : html`<div class="field pay__wide">
       <label for="pay-to">Pay to, a Stellar address</label>
       <input id="pay-to" name="recipient" autocomplete="off" spellcheck="false" placeholder="G… or C…" aria-describedby="pay-to-note">
@@ -137,7 +141,7 @@ function syncForm(root: HTMLElement, rows: Row[], touched: Set<string>): void {
     const n = trainNames(c.row.train);
     terms.textContent = termsLine({ recipient: c.recipient.value, amount: c.amount.value, due: hhmm(c.row.dueAt), to: n.to, maxDelay: c.minutes.value * 60, refundAt: c.row.dueAt + REFUND_AFTER });
   } else {
-    terms.textContent = !c.amount.ok && c.recipient.ok && c.row ? c.amount.error : !c.row ? "Pick a train above." : !c.recipient.ok ? (form.recipient.trim() === "" ? "Paste who to pay." : c.recipient.error) : "Check the amount and the minutes.";
+    terms.textContent = !c.amount.ok && c.recipient.ok && c.row ? c.amount.error : rows.length === 0 ? "There is no train to pick yet." : !c.row ? "Pick a train above." : !c.recipient.ok ? (form.recipient.trim() === "" ? "Paste who to pay." : c.recipient.error) : "Check the amount and the minutes.";
   }
   if (go) {
     go.textContent = c.amount.ok && c.row ? `Lock ${usd(c.amount.value)} on the ${hhmm(c.row.dueAt)}` : "Lock it";
@@ -149,7 +153,7 @@ function aside(): Html {
   return html`<aside class="panel" aria-labelledby="who-title">
     <header class="panel__head"><h2 id="who-title">Who it is for</h2><p>Arrival escrow</p></header>
     <div class="panel__body">
-      <p>Anyone holding a booking for someone who is coming by train: a table, a tour, a room. They want a deposit in case you don't turn up. You don't want to lose it because the train was late.</p>
+      <p>A restaurant near a station, or anyone holding a booking for someone coming by train. The money is locked before you set off, so if you don't turn up off an on-time train they are already paid. All they give up is the deposit when the train is late, and they choose how late counts.</p>
       <ul class="uses">
         <li><b>In on time:</b> they get the deposit. If you turn up, it comes off your bill. That part is between you: the contract only checks the train.</li>
         <li><b>Late or cancelled:</b> it comes back to you. Nobody has to agree it.</li>
@@ -276,7 +280,9 @@ export function mountPay(main: HTMLElement, market?: number, req?: DepositReques
     update(s) {
       s0 = s;
       const now = Math.floor(Date.now() / 1000);
-      rows = payableRows(s, now);
+      rows = payableRows(s, now).filter((r) => !req || fits(req, { toCrs: r.train.toCrs, due: hhmm(r.dueAt) }));
+      // A train picked on an earlier screen may not be one this link asks for.
+      if (req && s.loaded && form.market !== undefined && !rows.some((r) => r.id === form.market)) form.market = undefined;
       if (form.market !== undefined && !rows.some((r) => r.id === form.market) && s.count !== undefined && form.market >= s.count) form.market = undefined;
       patch(region("sync"), syncLine(s));
       const markup = payForm(rows, s, now, req);

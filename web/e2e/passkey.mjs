@@ -53,7 +53,7 @@ const out = { base: BASE, startedAt: new Date().toISOString(), steps: {} };
 // 1. Signed out: the passkey is the first choice.
 await page.goto(`${BASE}/#/`, { waitUntil: "networkidle0" });
 await page.waitForSelector("#account [data-act=signin]");
-await page.waitForFunction(() => document.querySelectorAll(".board .price-btn").length > 0, { timeout: 60 * 60_000, polling: 5000 });
+await page.waitForFunction(() => document.querySelectorAll(".board .dep-btn").length > 0, { timeout: 60 * 60_000, polling: 5000 });
 await shot("signed-out");
 
 // 2. Create the account: one registration ceremony, the deploy through the relay, then the drip.
@@ -69,7 +69,7 @@ log("account", address, out.steps);
 await shot("signed-in");
 
 // 3. Back the open train that closes last, so it stays open for the run.
-const href = await page.$$eval(".board tr[data-state=open] .price-btn--late", (as) => as.at(-1)?.getAttribute("href"));
+const href = await page.$$eval(".board tr[data-state=open]", (rows) => rows.at(-1)?.dataset.href);
 if (!href) throw new Error("no open market on the board");
 out.market = Number(/market\/(\d+)/.exec(href)[1]);
 await page.goto(`${BASE}/${href}`, { waitUntil: "networkidle0" });

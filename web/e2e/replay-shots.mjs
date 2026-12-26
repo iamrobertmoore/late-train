@@ -15,7 +15,7 @@ const problems = [];
 async function check(name) {
   const text = await page.$eval("main", (m) => m.innerText);
   if (!text.includes(LABEL)) problems.push(`${name}: no replay label`);
-  const live = await page.$$eval("main .price-btn, main form[data-stake]", (els) => els.length);
+  const live = await page.$$eval("main .dep-btn, main form[data-stake]", (els) => els.length);
   if (live) problems.push(`${name}: ${live} live stake controls`);
 }
 
