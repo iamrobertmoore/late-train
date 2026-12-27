@@ -27,7 +27,7 @@ They left five more deposits, [31](https://late-train-uk.vercel.app/#/pay/31) to
 | A mistake in the form was explained twice, under the box and again in the summary | It's explained once, under the box. The summary says which box to look at |
 | Making an account took long enough to need a progress bar | It has one now, with a block for each of the three steps. It usually takes about 15 seconds |
 | The receipt used the oracle's own terms | It says in two sentences how the arrival was checked. The full table is folded under that |
-| They hadn't been able to test the two-tab problem again | A browser test opens two tabs and swaps the account in one. The other says so and won't pay until you accept it |
+| They hadn't been able to test the two-tab problem again | So I did, and my morning fix had missed a case: if the second tab forgot the account before making a new one, the first still switched without a word. Now it says so there too, and won't pay until you accept it |
 
 Timing the setup for the progress bar turned up a bug of my own. Testnet takes one transaction from an account at a time, and all the test money came from one account. When several people signed up in the same few seconds they got in each other's way, and in my test one of them waited 45 seconds. Each top-up now travels on its own account. I sent six at once and all six arrived within five seconds.
 

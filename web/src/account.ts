@@ -32,6 +32,8 @@ export interface Account {
 }
 
 let current: Account | undefined;
+/** The account this tab last showed, kept when another tab forgets it, so the next one is not taken up unannounced. */
+let shown: string | undefined;
 const listeners = new Set<() => void>();
 
 export function subscribe(fn: () => void): () => void {
@@ -41,6 +43,7 @@ export function subscribe(fn: () => void): () => void {
 
 function set(next: Account | undefined): void {
   current = next;
+  if (next && next.status !== "changed") shown = next.publicKey;
   for (const fn of listeners) fn();
 }
 
@@ -147,6 +150,7 @@ export async function create(): Promise<void> {
 /** Forgets the key. Anything left in the account stays on testnet. */
 export function forget(): void {
   localStorage.removeItem(KEY);
+  shown = undefined;
   set(undefined);
 }
 
@@ -166,8 +170,8 @@ function onSwap(): void {
   const kp = keypair();
   if (!kp) return set(undefined);
   const publicKey = kp.publicKey();
-  if (!current) return void reload();
-  if (current.publicKey === publicKey) return;
+  if (current?.publicKey === publicKey) return;
+  if (!current && (!shown || shown === publicKey)) return void reload();
   set({ publicKey, status: "changed", note: "The test account was changed in another tab. Check this is the one you want to pay from." });
 }
 

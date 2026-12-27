@@ -67,6 +67,14 @@ async function twoTabs() {
   check("an older tab says the account changed", told, await text(a, "#account"));
   check("and cannot pay until someone agrees", !(await a.$("[data-go]")) && /Use this account/.test(await text(a, "[data-region=form]")));
   await shot(a, "account-changed");
+  // The way it happened to a tester: the other tab forgets the account first, then makes a new one.
+  const c = await open(ctx, "#/pay");
+  await c.waitForFunction((g) => document.querySelector("#account [data-address]")?.dataset.address === g, { timeout: 30_000 }, two.publicKey());
+  await b.evaluate((k) => localStorage.removeItem(k), KEY);
+  await c.waitForFunction(() => !document.querySelector("#account [data-address]"), { timeout: 10_000 });
+  await b.evaluate((k, s) => localStorage.setItem(k, s), KEY, Keypair.random().secret());
+  const toldToo = await c.waitForFunction(() => /changed in another tab/.test(document.querySelector("#account").textContent), { timeout: 10_000 }).then(() => true, () => false);
+  check("it says so when the old account was forgotten first", toldToo && !(await c.$("[data-go]")), await text(c, "#account"));
   await ctx.close();
 }
 
