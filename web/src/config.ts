@@ -48,3 +48,6 @@ export const expert = {
   account: (id: string) => `${EXPERT}/account/${id}`,
 };
 
+/** The same transaction from Stellar's own API, which has it as soon as the ledger closes. The explorer can run minutes behind. */
+export const horizonTx = (hash: string) => `${HORIZON_URL}/transactions/${hash}`;
+

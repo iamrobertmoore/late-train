@@ -25,8 +25,8 @@ const USDC = new Asset("USDC", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH
 const AMOUNT = "0.5";
 const AMOUNT_UNITS = 5_000_000n;
 
-/** 12 drips per IP per hour, the same as account creation. */
-export const dripsPerIp = new RateLimiter(12, 60 * 60_000);
+/** 20 drips per IP per hour: enough for a room of people on one connection. Only drips that are sent count. */
+export const dripsPerIp = new RateLimiter(20, 60 * 60_000);
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -57,18 +57,23 @@ async function dripToAccount(kp: Keypair, address: string): Promise<Response> {
   if (held === undefined) return json(400, { error: "That account has no USDC trustline." });
   if (held >= Number(AMOUNT)) return json(429, { error: "That account already holds testnet USDC." });
 
-  const source = await horizon.loadAccount(kp.publicKey());
-  const tx = new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
-    .addOperation(Operation.payment({ destination: address, asset: USDC, amount: AMOUNT }))
-    .setTimeout(60)
-    .build();
-  tx.sign(kp);
-  try {
-    const res = await horizon.submitTransaction(tx);
-    return json(200, { hash: res.hash, amount: AMOUNT });
-  } catch {
-    return json(502, { error: "Testnet refused the payment. The drip may be empty." });
+  // Two visitors in the same few seconds build on the same sequence number and one payment is refused, so try again on a fresh one.
+  for (let i = 0; i < 3; i++) {
+    try {
+      const source = await horizon.loadAccount(kp.publicKey());
+      const tx = new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+        .addOperation(Operation.payment({ destination: address, asset: USDC, amount: AMOUNT }))
+        .setTimeout(60)
+        .build();
+      tx.sign(kp);
+      const res = await horizon.submitTransaction(tx);
+      return json(200, { hash: res.hash, amount: AMOUNT });
+    } catch (err) {
+      const code = (err as { response?: { data?: { extras?: { result_codes?: { transaction?: string } } } } }).response?.data?.extras?.result_codes?.transaction;
+      if (code !== "tx_bad_seq") break;
+    }
   }
+  return json(502, { error: "Testnet refused the payment. The drip may be empty." });
 }
 
 /** The chain reads and the transfer a contract drip needs; swapped for fakes in tests. */
@@ -158,8 +163,16 @@ export async function POST(request: Request): Promise<Response> {
   }
   const kind = addressKind(address);
   if (!kind) return json(400, { error: "Not a Stellar account or contract address." });
-  if (!dripsPerIp.take(clientIp(request.headers))) return json(429, { error: "Too many drips from this connection. Try again in an hour." });
+  const ip = clientIp(request.headers);
+  if (!dripsPerIp.take(ip)) return json(429, { error: "Too many drips from this connection. Try again later.", retryAfter: dripsPerIp.retryAfter(ip) });
 
-  const kp = Keypair.fromSecret(secret);
-  return kind === "account" ? dripToAccount(kp, address as string) : dripToContract(address as string, rpcDeps(kp));
+  try {
+    const kp = Keypair.fromSecret(secret);
+    const res = await (kind === "account" ? dripToAccount(kp, address as string) : dripToContract(address as string, rpcDeps(kp)));
+    if (!res.ok) dripsPerIp.giveBack(ip);
+    return res;
+  } catch {
+    dripsPerIp.giveBack(ip);
+    return json(502, { error: "Testnet did not answer. Try again in a moment." });
+  }
 }

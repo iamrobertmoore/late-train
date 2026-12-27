@@ -32,11 +32,15 @@ export function checkRecipient(text: string, self?: string): Check<string> {
   return { ok: true, value: a };
 }
 
-/** An amount of testnet USDC, in token units: above zero and no more than the balance, when known. */
+/** One cent, in token units. */
+const CENT = 100_000n;
+
+/** An amount of testnet USDC, in token units: whole cents, from one up to the balance when known. */
 export function checkAmount(text: string, balance?: bigint): Check<bigint> {
   const units = parseUsdc(text);
   if (units === null) return { ok: false, error: "Type an amount, for example 0.20." };
-  if (units <= 0n) return { ok: false, error: "The amount must be more than $0.00." };
+  if (units < CENT) return { ok: false, error: "The least you can leave is $0.01." };
+  if (units % CENT !== 0n) return { ok: false, error: "Use whole cents, for example 0.20." };
   if (balance !== undefined && units > balance) return { ok: false, error: `Your account holds ${usd(balance)}. Type that or less.` };
   return { ok: true, value: units };
 }
@@ -70,11 +74,15 @@ export function practiceTrain<T extends { closesAt: number }>(rows: T[], now: nu
 
 export interface Terms {
   recipient: string;
+  /** What to call the recipient, when this site knows them: "the practice venue". */
+  name?: string;
   amount: bigint;
   /** "16:10", scheduled arrival, UK time. */
   due: string;
   /** "Wolverhampton". */
   to: string;
+  /** "Birmingham New Street". Two trains can reach one station in the same minute, so the line says where it starts. */
+  from?: string;
   maxDelay: number;
   /** When an undecided deal refunds the payer, unix seconds. */
   refundAt: number;
@@ -82,7 +90,7 @@ export interface Terms {
 
 /** The one line the form shows before anyone signs. */
 export function termsLine(t: Terms): string {
-  return `Pays ${shortId(t.recipient)} ${usd(t.amount)} if the ${t.due} to ${t.to} arrives ${within(t.maxDelay)}. Otherwise you get it back. A cancelled train refunds you, and so does one with no result by ${hhmm(t.refundAt)}.`;
+  return `Pays ${t.name ?? shortId(t.recipient)} ${usd(t.amount)} if the ${t.due} ${t.from ? `from ${t.from} ` : ""}to ${t.to} arrives ${within(t.maxDelay)}. Otherwise you get it back. A cancelled train refunds you, and so does one with no result by ${hhmm(t.refundAt)}.`;
 }
 
 /** The deal as the contract stores it, with plain JS types. */

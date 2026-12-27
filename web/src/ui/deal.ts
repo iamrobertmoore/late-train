@@ -2,7 +2,7 @@
  * One arrival escrow deal (#/pay/:id): what it holds and for whom, the oracle's reads for its train,
  * and a Release button anyone can press once the outcome is final.
  */
-import { CONTRACTS, POLL_MS, escrowOf, expert, PRACTICE_VENUE } from "../config";
+import { CONTRACTS, POLL_MS, escrowOf, expert, horizonTx, PRACTICE_VENUE } from "../config";
 import { RelayUnavailable, dealTxs, noteTx, readDeal, releaseViaRelay, type DealTxs } from "../chain/escrow";
 import { readOracleConfig, readOracleEvents } from "../chain/reads";
 import { dealStatus, dealWarnings, isOurs, type DealRecord } from "../lib/escrow";
@@ -17,6 +17,8 @@ import { finishedDeals } from "./record";
 import { cachedRecord, loadRecord } from "../chain/record";
 import { ATTRIBUTION, NOTICE, contractLink, trainNames, txLink, type View } from "./parts";
 import { StrKey } from "@stellar/stellar-sdk";
+import { loadReceipts } from "../chain/receipts";
+import type { RefusedPair } from "../lib/receipts";
 
 function who(address: string): Html {
   const href = StrKey.isValidContract(address) ? expert.contract(address) : expert.account(address);
@@ -28,7 +30,16 @@ function minutesWords(seconds: number): string {
   return seconds % 60 === 0 ? `Within ${seconds / 60} min` : `Within ${seconds} s`;
 }
 
+/** The transaction on the explorer, and again on Stellar's own API for when the explorer has not caught up. */
+function proof(hash: string): Html {
+  return html`${txLink(hash, shortId(hash))} <a class="tx quiet" href="${horizonTx(hash)}" target="_blank" rel="noopener">raw</a>`;
+}
+
 interface Local {
+  /** The last pair of reads the oracle turned down for this train, if one was written down. */
+  refused?: RefusedPair;
+  /** The week's ledgers have been searched. */
+  searched?: boolean;
   deal?: DealRecord | null;
   event?: OracleRecord;
   cfg?: OracleConfig;
@@ -71,7 +82,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
     if (!alive) return;
     const d = local.deal;
     if (d === undefined) {
-      patch(region("plates"), local.error ? html`<p class="sync__err">${local.error}</p>` : html`<p class="quiet">Reading the escrow contract on testnet…</p>`);
+      patch(region("plates"), local.error ? html`<p class="sync__err">${local.error}</p>` : html`<p class="quiet">Looking up this deposit…</p>`);
       return;
     }
     if (d === null) {
@@ -122,7 +133,8 @@ export function mountDeal(main: HTMLElement, id: number): View {
       void loadRecord().then(render, () => undefined);
     }
     patch(region("others"), st.state === "waiting" ? finishedDeals(cachedRecord(), id) : html``);
-    patch(region("oracle"), oracleChecks(local.event, local.cfg));
+    patch(region("oracle"), oracleChecks(local.event, local.cfg, d.released ? { refused: local.refused } : undefined));
+    const missing = html`<span class="quiet">${local.searched ? "Older than the week testnet keeps" : "Searching recent ledgers"}</span>`;
     patch(
       region("facts"),
       html`<dl class="facts">
@@ -135,9 +147,10 @@ export function mountDeal(main: HTMLElement, id: number): View {
         <div><dt>Oracle event</dt><dd class="quiet">${local.event?.subject ?? shortId(d.event, 6, 6)}</dd></div>
         <div><dt>Escrow contract</dt><dd>${contractLink(escrowOf(id))}</dd></div>
         <div><dt>Oracle contract</dt><dd>${contractLink(d.oracle)}</dd></div>
-        <div><dt>Locked</dt><dd>${local.txs.lock ? txLink(local.txs.lock.hash, shortId(local.txs.lock.hash)) : html`<span class="quiet">Searching recent ledgers</span>`}</dd></div>
-        <div><dt>Released</dt><dd>${release ? txLink(release.hash, shortId(release.hash)) : d.released ? html`<span class="quiet">Searching recent ledgers</span>` : "Not yet"}</dd></div>
-      </dl>`,
+        <div><dt>Locked</dt><dd>${local.txs.lock ? proof(local.txs.lock.hash) : missing}</dd></div>
+        <div><dt>Released</dt><dd>${release ? proof(release.hash) : d.released ? missing : "Not yet"}</dd></div>
+      </dl>
+      ${local.txs.lock ? html`<p class="stake__note">These open Stellar Expert, which can run a few minutes behind and say "not found". The raw link has the same transaction straight away.</p>` : ""}`,
     );
   };
 
@@ -153,7 +166,9 @@ export function mountDeal(main: HTMLElement, id: number): View {
       }
       render();
       if (r) {
+        local.refused ??= (await loadReceipts())?.refused[r.event];
         local.txs = await dealTxs(id);
+        local.searched = true;
         render();
       }
     } catch (err) {

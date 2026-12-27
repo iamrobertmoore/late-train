@@ -6,6 +6,7 @@ import { oraclePanel, type OracleConfig } from "../lib/oracle";
 import * as wallet from "../wallet";
 import { act } from "./accountbar";
 import { refresh, watch, type State } from "../store";
+import type { RefusedPair } from "../lib/receipts";
 import type { TxIndex } from "../chain/events";
 import { html, patch, type Html } from "./dom";
 import { accountLink, contractLink, NOTICE, ATTRIBUTION, replayBar, trainNames, txLink, type View } from "./parts";
@@ -31,7 +32,7 @@ export function plates(r: Row, m: MarketRecord): Html {
 
 function setupButton(acct: wallet.Wallet | undefined): Html {
   if (acct?.status === "working") return html`<button class="btn btn--primary stake__go" type="button" disabled aria-busy="true">Setting up…</button>`;
-  if (acct) return html`<button class="btn btn--primary stake__go" type="button" data-act="finish">Finish account setup</button>`;
+  if (acct) return html`<button class="btn btn--primary stake__go" type="button" data-act="finish">${wallet.setupLabel(acct)}</button>`;
   if (wallet.passkeysOffered()) {
     return html`<div class="stake__go stake__signin"><button class="btn btn--primary" type="button" data-act="signin">Sign in with a passkey</button><button class="btn" type="button" data-act="test">Use a test account</button></div>`;
   }
@@ -44,10 +45,10 @@ function signerNote(acct: wallet.Wallet | undefined): string {
       ? `Signed with your passkey for account ${shortId(acct.address)}. Late Train pays the network fee; the pool takes the other side.`
       : `Signed by your test account ${shortId(acct.address)}. The pool takes the other side.`;
   }
-  if (acct) return acct.note ?? "The account needs testnet USDC.";
+  if (acct) return acct.note ?? "The account needs test money.";
   return wallet.passkeysOffered()
-    ? "A passkey makes a testnet account with 0.5 testnet USDC. No seed phrase, no XLM, no fees to pay."
-    : "A throwaway testnet account, kept in this browser, funded with test XLM and 0.5 testnet USDC.";
+    ? "Use Face ID, a fingerprint or your device PIN. You get $0.50 of test money, and there is nothing to install or pay."
+    : "A test account kept in this browser, with $0.50 of test money. Nothing to install or pay.";
 }
 
 function stakeForm(r: Row, s: State): Html {
@@ -149,18 +150,18 @@ function oracleTable(m: MarketRecord, s: State): Html {
 }
 
 /** The oracle's two reads, their freshness and agreement, and its decision, for one event. */
-export function oracleChecks(ev: OracleRecord | undefined, cfg: OracleConfig | undefined): Html {
+export function oracleChecks(ev: OracleRecord | undefined, cfg: OracleConfig | undefined, ended?: { refused?: RefusedPair }): Html {
   if (!ev || !cfg) return html`<p class="quiet">Reading the oracle…</p>`;
   const now = Math.floor(Date.now() / 1000);
-  const p = oraclePanel(ev, REPORTERS, cfg, now);
-  const tone = (state: string) => (["Agrees", "Fresh", "Final", "Counted"].includes(state) ? "ok" : ["Disagrees", "Stale", "Disputed"].includes(state) ? "bad" : "");
+  const p = oraclePanel(ev, REPORTERS, cfg, now, ended);
+  const tone = (state: string) => (["Agrees", "Fresh", "Final", "Counted"].includes(state) ? "ok" : ["Disagrees", "Stale", "Disputed", "Refused"].includes(state) ? "bad" : "");
   return html`<table class="data oracle">
     <caption>Oracle check <span class="quiet subject">${ev.subject}</span></caption>
     <thead><tr><th scope="col">Check</th><th scope="col">Reading</th><th scope="col">State</th></tr></thead>
     <tbody>
       ${p.lines.map((l, i) => html`<tr><td>Reporter ${"AB"[i] ?? i + 1} ${accountLink(l.reporter)}</td><td>${l.reading}</td><td class="${tone(l.state)}">${l.state}</td></tr>`)}
       <tr><td>Freshness</td><td>${p.freshness}</td><td class="${tone(p.freshState)}">${p.freshState}</td></tr>
-      <tr><td>Agreement</td><td>${p.agreement.text}</td><td class="${tone(p.agreement.state)}">${p.agreement.state}</td></tr>
+      <tr><td>Agreement</td><td>${p.agreement.text}${p.refusedTx ? html`, ${txLink(p.refusedTx)}` : ""}</td><td class="${tone(p.agreement.state)}">${p.agreement.state}</td></tr>
       <tr><td>Refusals on chain</td><td>${p.refusals === 0 ? "None" : `${p.refusals} refused ${p.refusals === 1 ? "read" : "reads"} (stale, early, from the future or disagreeing)`}</td><td class="${p.refusals ? "bad" : ""}">${p.refusals}</td></tr>
       <tr><td>Decision</td><td>${p.decision.text}</td><td class="${tone(p.decision.state)}">${p.decision.state}</td></tr>
     </tbody>

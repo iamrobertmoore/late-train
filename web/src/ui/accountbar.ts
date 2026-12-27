@@ -28,9 +28,9 @@ function signedOut(): Html {
   return html`<dl><div><dt>Network</dt><dd>Stellar testnet</dd></div></dl>
     <button class="btn btn--small btn--primary" type="button" data-act="signin">Sign in with a passkey</button>
     <details class="acct-help"><summary>Other ways</summary><div>
-      <p>A passkey on this device controls your testnet account. No seed phrase, no XLM: Late Train pays the network fees.</p>
+      <p>Face ID, a fingerprint or your device PIN signs you in and approves each deposit. Late Train pays the network fees.</p>
       <p class="acct-help__row"><button class="btn btn--small" type="button" data-act="find">Find my passkey</button><button class="btn btn--small" type="button" data-act="new">Make a new one</button></p>
-      <p>Or use a throwaway test account kept in this browser, funded with test XLM.</p>
+      <p>Or use a throwaway test account kept in this browser. Both come with $0.50 of test money.</p>
       <p class="acct-help__row"><button class="btn btn--small" type="button" data-act="test">Use a test account</button></p>
     </div></details>`;
 }
@@ -53,11 +53,17 @@ function markup(): Html {
     return html`<dl>${who}<div><dt>Balance</dt><dd data-balance>${usd(w.usdc ?? 0n)} USDC</dd></div><div class="acct-fees"><dt>Network fees</dt><dd>${isPasskey ? "Paid by Late Train" : "Test XLM"}</dd></div>${lastTx(w)}</dl>
       <button class="btn btn--small btn--quiet" type="button" data-act="signout">${isPasskey ? "Sign out" : "Forget"}</button>`;
   }
-  return html`<dl>${who}<div><dt>Balance</dt><dd>${w.usdc === undefined ? "No USDC" : `${usd(w.usdc)} USDC`}</dd></div></dl>
-    <details class="acct-help"><summary>Needs testnet USDC</summary><div>
+  if (w.status === "changed") {
+    return html`<dl>${who}</dl>
+    <details class="acct-help" open><summary>Account changed</summary><div role="alert">
       <p>${w.note ?? ""}</p>
-      <p>Copy the address, then ask <a href="${FAUCET}" target="_blank" rel="noopener">Circle's faucet</a> for Stellar testnet USDC.</p>
-      <p class="acct-help__row"><button class="btn btn--small" type="button" data-act="copy">Copy address</button><button class="btn btn--small" type="button" data-act="finish">Try again</button><button class="btn btn--small btn--quiet" type="button" data-act="signout">${isPasskey ? "Sign out" : "Forget"}</button></p>
+      <p class="acct-help__row"><button class="btn btn--small btn--primary" type="button" data-act="finish">${wallet.setupLabel(w)}</button><button class="btn btn--small btn--quiet" type="button" data-act="signout">Forget it</button></p>
+    </div></details>`;
+  }
+  return html`<dl>${who}<div><dt>Balance</dt><dd>${w.usdc === undefined ? "No USDC" : `${usd(w.usdc)} USDC`}</dd></div></dl>
+    <details class="acct-help"><summary>Needs test money</summary><div>
+      <p>${w.note ?? ""}</p>
+      <p class="acct-help__row"><button class="btn btn--small btn--primary" type="button" data-act="finish">Try again</button><button class="btn btn--small" type="button" data-act="copy">Copy address</button><a href="${FAUCET}" target="_blank" rel="noopener">Circle's faucet</a><button class="btn btn--small btn--quiet" type="button" data-act="signout">${isPasskey ? "Sign out" : "Forget"}</button></p>
     </div></details>`;
 }
 

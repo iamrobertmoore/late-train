@@ -26,6 +26,12 @@ describe("terms line", () => {
     );
   });
 
+  it("tells two trains to one station apart, and names a venue it knows", () => {
+    const t = { recipient: G, amount: 2_000_000n, due: "11:35", to: "Clapham Junction", maxDelay: 600, refundAt: REFUND_AT };
+    expect(termsLine({ ...t, from: "Kingston", name: "the practice venue" })).toContain("Pays the practice venue $0.20 if the 11:35 from Kingston to Clapham Junction arrives");
+    expect(termsLine({ ...t, from: "Kingston" })).not.toBe(termsLine({ ...t, from: "Epsom" }));
+  });
+
   it("reads one minute and zero minutes plainly", () => {
     expect(termsLine({ recipient: C, amount: 10_000_000n, due: "09:02", to: "Leeds", maxDelay: 60, refundAt: REFUND_AT })).toContain("arrives within 1 minute of its timetable");
     expect(termsLine({ recipient: C, amount: 10_000_000n, due: "09:02", to: "Leeds", maxDelay: 0, refundAt: REFUND_AT })).toContain("arrives no later than its timetable");
@@ -60,13 +66,15 @@ describe("amount", () => {
   it("parses testnet USDC into token units", () => {
     expect(checkAmount("0.20")).toEqual({ ok: true, value: 2_000_000n });
     expect(checkAmount("$1")).toEqual({ ok: true, value: 10_000_000n });
-    expect(checkAmount("0.0000001")).toEqual({ ok: true, value: 1n });
+    expect(checkAmount("0.01")).toEqual({ ok: true, value: 100_000n });
   });
 
   it("refuses nothing, zero, too many decimals and more than the balance", () => {
     expect(checkAmount("")).toMatchObject({ ok: false });
     expect(checkAmount("abc")).toMatchObject({ ok: false });
-    expect(checkAmount("0")).toMatchObject({ ok: false, error: expect.stringMatching(/more than/) });
+    expect(checkAmount("0")).toMatchObject({ ok: false, error: expect.stringMatching(/least.*\$0\.01/) });
+    expect(checkAmount("0.001")).toMatchObject({ ok: false, error: expect.stringMatching(/least.*\$0\.01/) });
+    expect(checkAmount("0.155")).toMatchObject({ ok: false, error: expect.stringMatching(/whole cents/) });
     expect(checkAmount("0.00000001")).toMatchObject({ ok: false });
     expect(checkAmount("0.60", 5_000_000n)).toMatchObject({ ok: false, error: "Your account holds $0.50. Type that or less." });
     expect(checkAmount("0.50", 5_000_000n)).toEqual({ ok: true, value: 5_000_000n });

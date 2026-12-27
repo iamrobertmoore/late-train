@@ -15,7 +15,7 @@ type Field = keyof typeof form;
 function mine(): Html {
   const acct = wallet.get();
   if (acct?.status === "ready") return html`Your account is <code>${shortId(acct.address)}</code>. Paste another address if you want it paid elsewhere.`;
-  return html`The deposit goes here if they arrive. No Stellar account? <button class="btn btn--small" type="button" data-act="practice">Use the practice venue</button> <button class="btn btn--small" type="button" data-act="${wallet.passkeysOffered() ? "signin" : "test"}">${wallet.passkeysOffered() ? "Make one with a passkey" : "Use a test account"}</button>`;
+  return html`The deposit goes here if they arrive. No account yet? <button class="btn btn--small" type="button" data-act="practice">Use the practice venue</button> <button class="btn btn--small" type="button" data-act="${wallet.passkeysOffered() ? "signin" : "test"}">${wallet.passkeysOffered() ? "Make one with a passkey" : "Use a test account"}</button>`;
 }
 
 export function mountAsk(main: HTMLElement): View {
@@ -29,8 +29,8 @@ export function mountAsk(main: HTMLElement): View {
           <p class="pay__lead">Make a link and send it to someone coming by train.</p>
           <form class="pay" data-ask novalidate>
             <div class="field pay__wide"><label for="ask-what">What it is for</label><input id="ask-what" name="what" autocomplete="off" maxlength="${MAX_WHAT}" aria-describedby="ask-what-note"><small id="ask-what-note" data-note-for="what"></small></div>
-            <div class="field pay__wide"><label for="ask-to">Pay to, a Stellar address</label><input id="ask-to" name="to" autocomplete="off" spellcheck="false" placeholder="G… or C…" aria-describedby="ask-to-note"><small id="ask-to-note" data-note-for="to"></small><small data-region="mine"></small></div>
-            <div class="field"><label for="ask-amount">Deposit, testnet USDC</label><input id="ask-amount" name="amount" inputmode="decimal" autocomplete="off" aria-describedby="ask-amount-note"><small id="ask-amount-note" data-note-for="amount"></small></div>
+            <div class="field pay__wide"><label for="ask-to">Where it goes, a Stellar address</label><input id="ask-to" name="to" autocomplete="off" spellcheck="false" placeholder="G… or C…" aria-describedby="ask-to-note"><small id="ask-to-note" data-note-for="to"></small><small data-region="mine"></small></div>
+            <div class="field"><label for="ask-amount">Deposit, test dollars</label><input id="ask-amount" name="amount" inputmode="decimal" autocomplete="off" aria-describedby="ask-amount-note"><small id="ask-amount-note" data-note-for="amount"></small></div>
             <div class="field"><label for="ask-minutes">How late still counts, minutes</label><input id="ask-minutes" name="minutes" inputmode="numeric" autocomplete="off" aria-describedby="ask-minutes-note"><small id="ask-minutes-note" data-note-for="minutes"></small></div>
             <div class="field"><label for="ask-at">Arriving at</label><select id="ask-at" name="at"><option value="">Any listed station</option>${ASKABLE.map((c) => html`<option value="${c}">${stationName(c)}</option>`)}</select><small>Only trains to here are offered.</small></div>
             <div class="field"><label for="ask-by">Due by, UK time</label><input id="ask-by" name="by" type="time"><small>Leave it empty for any time.</small></div>
@@ -44,7 +44,7 @@ export function mountAsk(main: HTMLElement): View {
         <header class="panel__head"><h2 id="ask-how">What happens next</h2></header>
         <div class="panel__body">
           <ul class="uses">
-            <li><b>They pick a train</b> that fits what you asked for, and lock the deposit with a passkey.</li>
+            <li><b>They pick a train</b> that fits what you asked for, and leave the deposit.</li>
             <li><b>They send you the deal page.</b> Check the train and the amount on it.</li>
             <li><b>The train gets in on time:</b> the deposit is yours. If they turn up, take it off their bill.</li>
             <li><b>The train is late or cancelled:</b> it goes back to them.</li>

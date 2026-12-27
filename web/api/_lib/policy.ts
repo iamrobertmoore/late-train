@@ -160,6 +160,18 @@ export class RateLimiter {
     return true;
   }
 
+  /** Takes a counted request back, for one that failed through no fault of the caller. */
+  giveBack(key: string): void {
+    const h = this.hits.get(key);
+    if (h && h.count > 0) h.count--;
+  }
+
+  /** Seconds until `key` starts a new window; 0 when it is not in one. */
+  retryAfter(key: string): number {
+    const h = this.hits.get(key);
+    return h ? Math.max(0, Math.ceil((h.start + this.windowMs - this.now()) / 1000)) : 0;
+  }
+
   private sweep(t: number): void {
     for (const [k, h] of this.hits) if (t - h.start >= this.windowMs) this.hits.delete(k);
   }

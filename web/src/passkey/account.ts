@@ -12,6 +12,7 @@ import { readUsdc } from "../chain/reads";
 import { market as readClient } from "../chain/reads";
 import { escrow as escrowReadClient } from "../chain/escrow";
 import { balanceChange } from "../lib/balance";
+import { askSite, sleep, topUp } from "../lib/topup";
 import type { Side } from "../lib/model";
 import { passkeyHost } from "./host";
 
@@ -130,7 +131,7 @@ export async function reload(): Promise<void> {
   if (!id) return;
   try {
     const usdc = await readUsdc(id);
-    set(usdc > 0n || current.status === "ready" ? { status: "ready", usdc, note: undefined } : { status: "needs-usdc", usdc, note: current.status === "working" ? current.note : "Holds no testnet USDC right now." });
+    set(usdc > 0n || current.status === "ready" ? { status: "ready", usdc, note: undefined } : { status: "needs-usdc", usdc, note: current.status === "working" ? current.note : "This account has no test money right now." });
   } catch {
     if (current.status !== "ready") set({ status: "needs-usdc", note: "Could not read the balance from testnet." });
   }
@@ -160,24 +161,13 @@ export async function restore(): Promise<void> {
   }
 }
 
-async function drip(contractId: string): Promise<{ ok: boolean; hash?: string }> {
-  try {
-    const r = await fetch("/api/drip", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ address: contractId }) });
-    const body = (await r.json().catch(() => ({}))) as { hash?: string };
-    return { ok: r.ok, hash: body.hash };
-  } catch {
-    return { ok: false };
-  }
-}
-
-async function topUp(contractId: string): Promise<void> {
-  set({ status: "working", note: "Asking for 0.5 testnet USDC…" });
-  const d = await drip(contractId);
-  if (d.hash) set({ status: "working", lastTx: { hash: d.hash, label: "USDC drip" } });
+async function fund(contractId: string): Promise<void> {
+  const say = (note: string) => set({ status: "working", note });
+  say("Adding $0.50 of test money…");
+  const got = await topUp({ ask: () => askSite(contractId), say, sleep, now: () => Date.now() / 1000 });
+  if (got.ok && got.hash) set({ status: "working", lastTx: { hash: got.hash, label: "Test money sent" } });
   await reload();
-  if (!d.ok && current.status !== "ready") {
-    set({ status: "needs-usdc", note: "The USDC drip is not running here. Send testnet USDC to this address from Circle's faucet." });
-  }
+  if (!got.ok && current.status !== "ready") set({ status: "needs-usdc", note: got.note });
 }
 
 /** Makes a new passkey and a smart account for it, then asks the drip for USDC. */
@@ -199,7 +189,7 @@ export async function create(): Promise<void> {
     }
     localStorage.setItem(KNOWN, "1");
     set({ status: "working", contractId: r.contractId, lastTx: { hash: r.submitResult.hash, label: "Account created" } });
-    await topUp(r.contractId);
+    await fund(r.contractId);
   } catch (err) {
     set({ status: current.contractId ? "needs-usdc" : "error", note: explainPasskey(err) ?? (err instanceof Error ? err.message : String(err)) });
   }
@@ -225,7 +215,7 @@ export async function find(): Promise<void> {
 
 /** Retries the drip for an account that still holds no USDC. */
 export async function finish(): Promise<void> {
-  if (current.contractId) await topUp(current.contractId);
+  if (current.contractId) await fund(current.contractId);
 }
 
 /** Signs out here. The passkey and the account stay; "find my passkey" reconnects. */

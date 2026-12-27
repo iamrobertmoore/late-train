@@ -7,6 +7,10 @@ import { Client as EscrowClient, type Deal } from "arrival-escrow-client";
 import { Address, Horizon, StrKey, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { CONTRACTS, HORIZON_URL, TESTNET, USDC_ISSUER, escrowOf } from "../config";
 import type { DealRecord } from "../lib/escrow";
+import type { DealTxs } from "../lib/receipts";
+import { loadReceipts } from "./receipts";
+
+export type { DealTxs };
 
 export const escrow = new EscrowClient({ contractId: CONTRACTS.escrow, ...TESTNET });
 
@@ -57,17 +61,14 @@ export async function canReceiveUsdc(address: string): Promise<boolean | "unknow
   }
 }
 
-export interface DealTxs {
-  lock?: { hash: string; at: number };
-  release?: { hash: string; at: number; to: string };
-}
-
 const server = new rpc.Server(TESTNET.rpcUrl);
 const WEEK_LEDGERS = 115_000;
 const ESCROWS: string[] = [CONTRACTS.escrow, CONTRACTS.escrowV1];
 const found = new Map<number, DealTxs>();
 const seenTx = new Set<string>();
 let cursor: string | undefined;
+/** The first ledger the kept receipts do not cover. */
+let keptTo = 0;
 let scanning: Promise<void> | undefined;
 
 /** The escrow call inside a transaction: its function, first argument and return value. */
@@ -84,7 +85,7 @@ async function inspect(hash: string): Promise<{ fn: string; arg?: unknown; ret?:
     fn: call.functionName().toString(),
     arg: first ? scValToNative(first) : undefined,
     ret: t.returnValue ? scValToNative(t.returnValue) : undefined,
-    at: t.createdAt,
+    at: Number(t.createdAt),
   };
 }
 
@@ -102,9 +103,9 @@ async function scan(): Promise<void> {
     else {
       const latest = (await server.getLatestLedger()).sequence;
       try {
-        r = await server.getEvents({ startLedger: latest - WEEK_LEDGERS, filters, limit: 200 });
+        r = await server.getEvents({ startLedger: Math.max(keptTo, latest - WEEK_LEDGERS), filters, limit: 200 });
       } catch {
-        r = await server.getEvents({ startLedger: latest - 17_280, filters, limit: 200 });
+        r = await server.getEvents({ startLedger: Math.max(keptTo, latest - 17_280), filters, limit: 200 });
       }
     }
     for (const e of r.events) {
@@ -126,11 +127,29 @@ async function scan(): Promise<void> {
   }
 }
 
-/** The lock and release transactions of a deal, as far as the last week of ledgers shows them. */
+/** Puts the kept receipts under whatever this page has seen for itself. */
+async function useKept(): Promise<void> {
+  if (keptTo) return;
+  const kept = await loadReceipts();
+  if (!kept || keptTo) return;
+  for (const [id, txs] of Object.entries(kept.deals)) found.set(Number(id), { ...txs, ...found.get(Number(id)) });
+  keptTo = kept.ledger;
+}
+
+/** The lock and release transactions of a deal: from the kept receipts, else from the last week of ledgers. */
 export async function dealTxs(id: number): Promise<DealTxs> {
+  await useKept();
+  const known = found.get(id);
+  if (known?.lock && known.release) return known;
   scanning ??= scan().finally(() => (scanning = undefined));
   await scanning;
   return found.get(id) ?? {};
+}
+
+/** Every deal's transactions in the last week of ledgers, for `scripts/build-receipts.ts`. */
+export async function allDealTxs(): Promise<ReadonlyMap<number, DealTxs>> {
+  await scan();
+  return found;
 }
 
 /** Remembers a transaction this page just made, so the deal page links it before the scan sees it. */

@@ -12,13 +12,17 @@ function withCommas(n: bigint): string {
   return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-/** USDC token units to "$1,234.56", rounded half up to the cent. Negative values get a true minus sign. */
+/**
+ * USDC token units to "$1,234.56", rounded half up to the cent. Negative values get a true minus sign.
+ * Anything under a cent is shown exactly ("$0.001"), so real money never reads as "$0.00".
+ */
 export function usd(units: bigint, opts: { sign?: boolean } = {}): string {
   const neg = units < 0n;
-  const cents = roundDiv(neg ? -units : units, UNIT / 100n);
-  const text = `$${withCommas(cents / 100n)}.${(cents % 100n).toString().padStart(2, "0")}`;
-  if (neg && cents !== 0n) return `\u2212${text}`;
-  if (opts.sign && cents !== 0n) return `+${text}`;
+  const abs = neg ? -units : units;
+  const cents = roundDiv(abs, UNIT / 100n);
+  const text = abs > 0n && abs < UNIT / 100n ? `$${usdcExact(abs)}` : `$${withCommas(cents / 100n)}.${(cents % 100n).toString().padStart(2, "0")}`;
+  if (neg) return `\u2212${text}`;
+  if (opts.sign && abs !== 0n) return `+${text}`;
   return text;
 }
 

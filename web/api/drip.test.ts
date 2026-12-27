@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { ACCOUNT_WASM_HASH } from "./_lib/chain";
+import { RateLimiter } from "./_lib/policy";
 import { POST, addressKind, dripToContract, dripsPerIp, type ContractDripDeps } from "./drip";
 
 const req = (body: string) => new Request("http://localhost/api/drip", { method: "POST", body, headers: { "content-type": "application/json" } });
@@ -84,5 +85,16 @@ describe("drip addresses", () => {
     expect((await r("CNOPE", "192.0.2.9")).status).toBe(400);
     for (let i = 0; i < dripsPerIp.limit; i++) dripsPerIp.take("192.0.2.10");
     expect((await r(PASSKEY_ACCOUNT, "192.0.2.10")).status).toBe(429);
+  });
+
+  it("says when a limit lifts, and does not count a drip that failed", () => {
+    let t = 0;
+    const l = new RateLimiter(2, 60_000, () => t);
+    expect([l.take("a"), l.take("a"), l.take("a")]).toEqual([true, true, false]);
+    t = 20_000;
+    expect(l.retryAfter("a")).toBe(40);
+    l.giveBack("a");
+    expect(l.take("a")).toBe(true);
+    expect(l.retryAfter("nobody")).toBe(0);
   });
 });

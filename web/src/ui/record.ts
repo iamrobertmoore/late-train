@@ -227,7 +227,11 @@ export function mountRecord(main: HTMLElement): View {
 export function recordLine(d: RecordData | undefined): Html {
   if (!d) return html``;
   const back = lastDeal(d.summary, "refunded");
-  return html`<p class="record-strip">${recordStrip(d.summary)}${back ? html` Last one sent back: <a href="#/pay/${back.id}">${dealStory(back)}</a>.` : ""} <a href="#/record">See the record</a> or <a href="#/fool">try to fool the oracle</a>.</p>`;
+  return html`<ul class="proofs">
+      <li><a href="#/record"><b>See the record</b><span>${recordStrip(d.summary)}</span></a></li>
+      ${back ? html`<li><a href="#/pay/${back.id}"><b>See the last deposit sent back</b><span>${dealStory(back)}</span></a></li>` : ""}
+      <li><a href="#/fool"><b>Try to fool the oracle</b><span>Send it two false reads and see what it says</span></a></li>
+    </ul>`;
 }
 
 /** For someone whose own train is hours off: finished deposits to look at, one each way. */
@@ -237,6 +241,6 @@ export function finishedDeals(d: RecordData | undefined, not: number): Html {
   const paid = lastDeal(d.summary, "paid");
   const links = [back && html`<a href="#/pay/${back.id}">One that came back</a> (${dealStory(back)})`, paid && html`<a href="#/pay/${paid.id}">one that was paid</a> (${dealStory(paid)})`].filter((x) => x !== undefined);
   if (links.length < 2 || back?.id === not || paid?.id === not) return html``;
-  return html`<p class="record-strip">No need to wait for this one. ${links[0]!}, ${links[1]!}, or <a href="#/fool">try to fool the oracle</a>.</p>`;
+  return html`<p class="record-strip">${not < 0 ? "Look at a finished one meanwhile." : "No need to wait for this one."} ${links[0]!}, ${links[1]!}, or <a href="#/fool">try to fool the oracle</a>.</p>`;
 }
 

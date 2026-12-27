@@ -8,7 +8,7 @@ import type { Side } from "./lib/model";
 import * as passkey from "./passkey/account";
 
 export type Kind = "passkey" | "test";
-export type Status = "working" | "needs-usdc" | "ready" | "error";
+export type Status = "working" | "needs-usdc" | "ready" | "changed" | "error";
 
 export interface Wallet {
   kind: Kind;
@@ -44,8 +44,12 @@ export function subscribe(fn: () => void): () => void {
   };
 }
 
+/** The button that finishes whatever stops this account from paying. */
+export const setupLabel = (w: Wallet): string => (w.status === "changed" ? "Use this account" : "Finish account setup");
+
 /** On page load: the passkey account this browser used last, else the stored test account. */
 export async function restore(): Promise<void> {
+  test.watchOtherTabs();
   await Promise.all([passkey.restore(), test.reload()]);
 }
 
@@ -80,10 +84,10 @@ export async function signOut(): Promise<void> {
 export const dismiss = passkey.dismiss;
 
 function passkeySteps(onStep: OnStep): passkey.OnStep {
-  return (s) => onStep(s === "passkey" ? "Waiting for your passkey…" : "Submitting to testnet. Late Train pays the fee…");
+  return (s) => onStep(s === "passkey" ? "Waiting for your passkey…" : "Sending it. Late Train pays the fee…");
 }
 
-const TEST_STEP = "Signing with your test account and sending to testnet…";
+const TEST_STEP = "Sending it from your test account…";
 
 export async function back(market: number, side: Side, stake: bigint, onStep: OnStep): Promise<{ payout: bigint; hash: string }> {
   if (get()?.kind === "passkey") return passkey.back(market, side, stake, passkeySteps(onStep));
@@ -127,8 +131,10 @@ export async function releaseWithTestAccount(id: number, onStep: OnStep): Promis
   return test.release(id);
 }
 
+const SWAPPED = "The test account was changed in another tab, so nothing was sent. Check the account and press Use this account.";
+
 const ESCROW_WORDS: Record<string, string> = {
-  "1": "The amount must be more than $0.00.",
+  "1": "The amount must be at least $0.01.",
   "2": "There is no such deal on the escrow contract.",
   "3": "The oracle has not written this train's arrival yet, so the escrow cannot release.",
   "4": "This deal has already been released.",
@@ -140,8 +146,9 @@ const ESCROW_WORDS: Record<string, string> = {
 /** An arrival escrow error in words. Balance errors come first: the USDC contract's own codes overlap the escrow's. */
 export function explainEscrow(err: unknown): string {
   const text = err instanceof Error ? err.message : String(err);
-  if (/balance|insufficient|resulting balance|Error\(Contract, #10\)/i.test(text)) return "This account does not hold enough testnet USDC.";
-  if (/trustline|Error\(Contract, #13\)/i.test(text)) return "The recipient cannot hold testnet USDC: it has no USDC trustline.";
+  if (text === "ACCOUNT_CHANGED") return SWAPPED;
+  if (/balance|insufficient|resulting balance|Error\(Contract, #10\)/i.test(text)) return "This account does not hold enough test money.";
+  if (/trustline|Error\(Contract, #13\)/i.test(text)) return "That account is not set up to receive USDC yet, so the money could not reach it.";
   const code = /Error\(Contract, #(\d+)\)/.exec(text)?.[1];
   if (code && ESCROW_WORDS[code]) return ESCROW_WORDS[code];
   const pk = passkey.explainPasskey(err);
@@ -167,13 +174,14 @@ const WORDS: Record<string, string> = {
 /** A passkey, contract or network error in words a person can act on. */
 export function explain(err: unknown): string {
   const text = err instanceof Error ? err.message : String(err);
+  if (text === "ACCOUNT_CHANGED") return SWAPPED;
   const code = /Error\(Contract, #(\d+)\)/.exec(text)?.[1];
   const name = code ? (MarketErrors as Record<string, { message: string }>)[code]?.message : undefined;
   if (name && WORDS[name]) return WORDS[name];
   const pk = passkey.explainPasskey(err);
   if (pk) return pk;
-  if (/balance|insufficient|resulting balance/i.test(text)) return "This account does not hold enough testnet USDC.";
-  if (/trustline/i.test(text)) return "The test account has no USDC trustline yet.";
+  if (/balance|insufficient|resulting balance/i.test(text)) return "This account does not hold enough test money.";
+  if (/trustline/i.test(text)) return "The test account is not set up for test dollars yet.";
   if (/queue full|-32004|try again/i.test(text)) return "Testnet is busy. Try again in a moment.";
   return `Testnet refused the transaction: ${text.slice(0, 160)}`;
 }

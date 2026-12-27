@@ -12,10 +12,25 @@ import { nextListingHint, toRow, type Row } from "../lib/model";
 import * as wallet from "../wallet";
 import { act } from "./accountbar";
 import type { State } from "../store";
+import { cachedRecord, loadRecord } from "../chain/record";
+import { finishedDeals } from "./record";
 import { html, patch, type Html } from "./dom";
 import { ATTRIBUTION, NOTICE, contractLink, syncLine, trainNames, type View } from "./parts";
 
-const form = { market: undefined as number | undefined, recipient: "", amount: "0.20", minutes: String(DEFAULT_MINUTES) };
+const form = { market: undefined as number | undefined, other: false, recipient: "", amount: "0.20", minutes: String(DEFAULT_MINUTES) };
+
+/** Who gets it: the practice venue until someone says it is for a real booking and pastes an address. */
+const payTo = (): string => (form.other ? form.recipient : PRACTICE_VENUE);
+
+/** The train picked last, kept after it closes so the page can say what happened to it. */
+let picked: { id: number; words: string; closesAt: number; before: number } | undefined;
+
+const pick = (r: Row) => ({ id: r.id, words: trainWords(r), closesAt: r.closesAt, before: Math.round((r.dueAt - r.closesAt) / 60) });
+
+const trainWords = (r: Row): string => {
+  const n = trainNames(r.train);
+  return `${hhmm(r.dueAt)}${n.from ? ` from ${n.from}` : ""} to ${n.to}`;
+};
 
 /** Trains someone can still be paid on: real, live, with stakes open (so the oracle has not decided). */
 export function payableRows(s: State, now: number): Row[] {
@@ -31,7 +46,7 @@ function trainPicker(rows: Row[], s: State, now: number, req?: DepositRequest): 
     return html`<div class="result pay__wide"><b>No open train ${wanted(req)} yet</b><p>Trains are listed from about eight hours to ten minutes before they are due, and not every train is. Open this link again nearer the time.</p></div>`;
   }
   if (rows.length === 0) {
-    return html`<div class="result"><b>No train is open right now</b><p>${nextListingHint(now)} Each train can take a payment until a couple of minutes before it is due.</p></div>`;
+    return html`<div class="result"><b>No train is open right now</b><p>${nextListingHint(now)} </p></div>${finishedDeals(cachedRecord(), -1)}`;
   }
   return html`<fieldset class="pick">
     <legend>Train</legend>
@@ -45,7 +60,7 @@ function trainPicker(rows: Row[], s: State, now: number, req?: DepositRequest): 
 
 function setupButtons(acct: wallet.Wallet | undefined): Html {
   if (acct?.status === "working") return html`<button class="btn btn--primary pay__go" type="button" disabled aria-busy="true">Setting up…</button>`;
-  if (acct) return html`<button class="btn btn--primary pay__go" type="button" data-act="finish">Finish account setup</button>`;
+  if (acct) return html`<button class="btn btn--primary pay__go" type="button" data-act="finish">${wallet.setupLabel(acct)}</button>`;
   if (wallet.passkeysOffered()) {
     return html`<div class="pay__go stake__signin"><button class="btn btn--primary" type="button" data-act="signin">Sign in with a passkey</button><button class="btn" type="button" data-act="test">Use a test account</button></div>`;
   }
@@ -55,13 +70,13 @@ function setupButtons(acct: wallet.Wallet | undefined): Html {
 function signerNote(acct: wallet.Wallet | undefined): string {
   if (acct?.status === "ready") {
     return acct.kind === "passkey"
-      ? `One passkey prompt for account ${shortId(acct.address)}. Late Train pays the network fee.`
-      : `Signed by your test account ${shortId(acct.address)}, which pays the fee in test XLM.`;
+      ? `You approve it once with your passkey (account ${shortId(acct.address)}). Late Train pays the network fee.`
+      : `Paid from your test account, ${shortId(acct.address)}.`;
   }
-  if (acct) return acct.note ?? "The account needs testnet USDC.";
+  if (acct) return acct.note ?? "The account needs test money.";
   return wallet.passkeysOffered()
-    ? "A passkey makes a testnet account with 0.5 testnet USDC. No seed phrase, no XLM, no fees to pay."
-    : "A throwaway testnet account, kept in this browser, funded with test XLM and 0.5 testnet USDC.";
+    ? "Use Face ID, a fingerprint or your device PIN. You get $0.50 of test money, and there is nothing to install or pay."
+    : "A test account kept in this browser, with $0.50 of test money. Nothing to install or pay.";
 }
 
 /** What the link asks for, in place of the boxes. The words are the sender's, so the address is shown to check. */
@@ -77,25 +92,32 @@ function payForm(rows: Row[], s: State, now: number, req?: DepositRequest): Html
   const acct = wallet.get();
   const ready = acct?.status === "ready";
   return html`<form class="pay" data-pay novalidate>
-    ${req ? requested(req) : rows.length > 0 ? html`<p class="practice pay__wide"><span>Just trying it?</span><button class="btn btn--small" type="button" data-act="practice">Fill in a practice booking</button></p>` : ""}
+    ${req ? requested(req) : rows.length > 0 ? html`<div class="practice pay__wide"><p><b>Just trying it?</b> One press picks the next train and a pretend venue. It is all test money.</p><button class="btn" type="button" data-act="practice">Fill in a practice booking</button></div>` : ""}
     ${trainPicker(rows, s, now, req)}
-    ${req ? "" : html`<div class="field pay__wide">
-      <label for="pay-to">Pay to, a Stellar address</label>
+    ${req ? "" : html`<fieldset class="pick pick--plain pay__wide">
+      <legend>Who is holding your booking?</legend>
+      <div class="pick__rows">
+        <input type="radio" name="payto" id="payto-practice" value="practice"><label for="payto-practice"><span>The practice venue<small>A test account of mine. What it gets goes to the next visitor.</small></span></label>
+        <input type="radio" name="payto" id="payto-other" value="other"><label for="payto-other"><span>Someone else<small>You need their Stellar address, or a link they sent you.</small></span></label>
+      </div>
+    </fieldset>
+    <div class="field pay__wide" data-other hidden>
+      <label for="pay-to">Their Stellar address</label>
       <input id="pay-to" name="recipient" autocomplete="off" spellcheck="false" placeholder="G… or C…" aria-describedby="pay-to-note">
       <small id="pay-to-note" data-note-for="recipient"></small>
     </div>
     <div class="field">
-      <label for="pay-amount">Amount, testnet USDC</label>
+      <label for="pay-amount">Deposit, test dollars</label>
       <input id="pay-amount" name="amount" inputmode="decimal" autocomplete="off" aria-describedby="pay-amount-note">
       <small id="pay-amount-note" data-note-for="amount"></small>
     </div>
     <div class="field">
-      <label for="pay-minutes">Arrives within, minutes</label>
+      <label for="pay-minutes">On time means within, minutes</label>
       <input id="pay-minutes" name="minutes" inputmode="numeric" autocomplete="off" aria-describedby="pay-minutes-note">
       <small id="pay-minutes-note" data-note-for="minutes"></small>
     </div>`}
     <p class="terms pay__wide" data-terms aria-live="polite"></p>
-    ${ready ? html`<button class="btn btn--primary pay__go" type="submit" data-go>Lock it</button>` : setupButtons(acct)}
+    ${ready ? html`<button class="btn btn--primary pay__go" type="submit" data-go>Leave the deposit</button>` : setupButtons(acct)}
     <p class="stake__note pay__wide">${signerNote(acct)}</p>
     <p class="stake__note pay__wide" data-result role="status"></p>
   </form>`;
@@ -112,10 +134,16 @@ function check(rows: Row[]): Checked {
   const acct = wallet.get();
   return {
     row: rows.find((r) => r.id === form.market),
-    recipient: checkRecipient(form.recipient, acct?.address),
+    recipient: checkRecipient(payTo(), acct?.address),
     amount: checkAmount(form.amount, acct?.status === "ready" ? acct.usdc : undefined),
     minutes: checkMinutes(form.minutes),
   };
+}
+
+/** "The 11:35 from Kingston to Clapham Junction closed at 11:25." when the picked train has gone, else nothing. */
+function closedWords(rows: Row[]): string | undefined {
+  if (!picked || picked.id !== form.market || rows.some((r) => r.id === picked!.id)) return undefined;
+  return `The ${picked.words} closed at ${hhmm(picked.closesAt)}: deposits stop ${picked.before} ${picked.before === 1 ? "minute" : "minutes"} before it is due. ${rows.length ? "Pick another above." : "The next ones are listed soon."}`;
 }
 
 /** Keeps the notes, the terms line and the button in step with what is typed, without re-rendering the form. */
@@ -123,6 +151,8 @@ function syncForm(root: HTMLElement, rows: Row[], touched: Set<string>): void {
   const f = root.querySelector<HTMLFormElement>("[data-pay]");
   if (!f) return;
   const c = check(rows);
+  const other = f.querySelector<HTMLElement>("[data-other]");
+  if (other) other.hidden = !form.other;
   const note = (name: string, r: { ok: boolean; error?: string }, ok: string) => {
     const el = f.querySelector<HTMLElement>(`[data-note-for=${name}]`);
     const input = f.querySelector<HTMLInputElement>(`[name=${name}]`);
@@ -131,48 +161,51 @@ function syncForm(root: HTMLElement, rows: Row[], touched: Set<string>): void {
     el.textContent = show ? (r as { error: string }).error : ok;
     input.setAttribute("aria-invalid", String(show));
   };
-  note("recipient", c.recipient, form.recipient === PRACTICE_VENUE ? "The practice venue, a test account of mine. What it gets goes to the next visitor." : "The account of whoever holds your booking. They can send you a link with this filled in.");
-  note("amount", c.amount, "Held by the escrow contract until the train is decided.");
-  note("minutes", c.minutes, `How late still counts as in time, up to ${MAX_MINUTES}.`);
+  note("recipient", c.recipient, "Whoever holds your booking can send you a link with this filled in.");
+  note("amount", c.amount, "Held by a contract until the train is in. Nobody can touch it before then, me included.");
+  note("minutes", c.minutes, `You choose here. When a venue sends you a link, the venue sets it. Up to ${MAX_MINUTES}.`);
   const terms = f.querySelector<HTMLElement>("[data-terms]")!;
   const go = f.querySelector<HTMLButtonElement>("[data-go]");
   const all = c.row && c.recipient.ok && c.amount.ok && c.minutes.ok;
   if (c.row && c.recipient.ok && c.amount.ok && c.minutes.ok) {
     const n = trainNames(c.row.train);
-    terms.textContent = termsLine({ recipient: c.recipient.value, amount: c.amount.value, due: hhmm(c.row.dueAt), to: n.to, maxDelay: c.minutes.value * 60, refundAt: c.row.dueAt + REFUND_AFTER });
+    terms.textContent = termsLine({ recipient: c.recipient.value, amount: c.amount.value, due: hhmm(c.row.dueAt), to: n.to, from: n.from, ...(c.recipient.value === PRACTICE_VENUE ? { name: "the practice venue" } : {}), maxDelay: c.minutes.value * 60, refundAt: c.row.dueAt + REFUND_AFTER });
   } else {
-    terms.textContent = !c.amount.ok && c.recipient.ok && c.row ? c.amount.error : rows.length === 0 ? "There is no train to pick yet." : !c.row ? "Pick a train above." : !c.recipient.ok ? (form.recipient.trim() === "" ? "Paste who to pay." : c.recipient.error) : "Check the amount and the minutes.";
+    terms.textContent = !c.amount.ok && c.recipient.ok && c.row ? c.amount.error : rows.length === 0 ? (closedWords(rows) ?? "There is no train to pick yet.") : !c.row ? (closedWords(rows) ?? "Pick a train above.") : !c.recipient.ok ? (form.recipient.trim() === "" ? "Paste who to pay." : c.recipient.error) : "Check the amount and the minutes.";
   }
   if (go) {
-    go.textContent = c.amount.ok && c.row ? `Lock ${usd(c.amount.value)} on the ${hhmm(c.row.dueAt)}` : "Lock it";
+    go.textContent = c.amount.ok && c.row ? `Leave ${usd(c.amount.value)} on the ${hhmm(c.row.dueAt)} to ${trainNames(c.row.train).to}` : "Leave the deposit";
     if (go.getAttribute("aria-busy") !== "true") go.disabled = !all;
   }
 }
 
 function aside(): Html {
   return html`<aside class="panel" aria-labelledby="who-title">
-    <header class="panel__head"><h2 id="who-title">Who it is for</h2><p>Arrival escrow</p></header>
+    <header class="panel__head"><h2 id="who-title">How it works</h2></header>
     <div class="panel__body">
-      <p>A restaurant near a station, or anyone holding a booking for someone coming by train. The money is locked before you set off, so if you don't turn up off an on-time train they are already paid. All they give up is the deposit when the train is late, and they choose how late counts.</p>
+      <p>You're booked at a restaurant near the station and coming by train. They want a deposit in case you don't turn up. You want it back if the train is what stops you.</p>
       <ul class="uses">
         <li><b>In on time:</b> they get the deposit. If you turn up, it comes off your bill. That part is between you: the contract only checks the train.</li>
         <li><b>Late or cancelled:</b> it comes back to you. Nobody has to agree it.</li>
         <li><b>No answer in six hours:</b> it comes back to you.</li>
       </ul>
       <p>Holding the booking? <a href="#/ask">Ask for a deposit</a> with a link.</p>
-      <p class="quiet">The escrow asks the oracle that settles the board. Once it has an answer anyone can release the money, and my keeper does it within a minute or two. Nobody, me included, can send it anywhere else.</p>
+      <p>The venue chooses how late counts, and puts it in the link it sends you.</p>
+      <details class="how"><summary>Where the money sits</summary>
+      <p>In an escrow contract on Stellar testnet. It asks an oracle contract whether the train was late, and the oracle answers only when two reporters agree. Then anyone can release the money, and my keeper does it within a minute or two. Nobody, me included, can send it anywhere else.</p>
       <dl class="facts">
         <div><dt>Escrow contract</dt><dd>${contractLink(CONTRACTS.escrow)}</dd></div>
         <div><dt>Oracle contract</dt><dd>${contractLink(CONTRACTS.oracle)}</dd></div>
         <div><dt>Token</dt><dd>Testnet USDC</dd></div>
-      </dl>
+      </dl></details>
     </div>
   </aside>`;
 }
 
 export function mountPay(main: HTMLElement, market?: number, req?: DepositRequest): View {
   if (market !== undefined) form.market = market;
-  if (req) Object.assign(form, { recipient: req.to, amount: usdcExact(req.amount), minutes: String(req.minutes) });
+  picked = undefined;
+  if (req) Object.assign(form, { other: true, recipient: req.to, amount: usdcExact(req.amount), minutes: String(req.minutes) });
   const touched = new Set<string>();
   main.innerHTML = html`
     <nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Board</a> <span aria-hidden="true">/</span> <span aria-current="page">Pay on arrival</span></nav>
@@ -201,6 +234,8 @@ export function mountPay(main: HTMLElement, market?: number, req?: DepositReques
       const el = f.querySelector<HTMLInputElement>(sel);
       if (el) el.value = v;
     };
+    const to = f.querySelector<HTMLInputElement>(form.other ? "#payto-other" : "#payto-practice");
+    if (to) to.checked = true;
     set("#pay-to", form.recipient);
     set("#pay-amount", form.amount);
     set("#pay-minutes", form.minutes);
@@ -211,6 +246,11 @@ export function mountPay(main: HTMLElement, market?: number, req?: DepositReques
     if (t.name === "train") {
       form.market = Number(t.value);
       syncForm(main, rows, touched);
+    }
+    if (t.name === "payto") {
+      form.other = t.value === "other";
+      syncForm(main, rows, touched);
+      if (form.other) main.querySelector<HTMLInputElement>("#pay-to")?.focus();
     }
   });
   main.addEventListener("input", (e) => {
@@ -230,8 +270,9 @@ export function mountPay(main: HTMLElement, market?: number, req?: DepositReques
   main.addEventListener("click", (e) => {
     const name = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
     if (name === "practice") {
-      form.market = practiceTrain(rows, Math.floor(Date.now() / 1000))?.id;
-      Object.assign(form, { recipient: PRACTICE_VENUE, amount: "0.20", minutes: String(DEFAULT_MINUTES) });
+      // A train already picked is kept while it is still open.
+      if (!rows.some((r) => r.id === form.market)) form.market = practiceTrain(rows, Math.floor(Date.now() / 1000))?.id;
+      Object.assign(form, { other: false, recipient: "", amount: "0.20", minutes: String(DEFAULT_MINUTES) });
       touched.clear();
       fillIn();
       syncForm(main, rows, touched);
@@ -256,9 +297,9 @@ export function mountPay(main: HTMLElement, market?: number, req?: DepositReques
     go.disabled = true;
     go.setAttribute("aria-busy", "true");
     try {
-      out.textContent = "Checking the recipient can hold testnet USDC…";
+      out.textContent = "Checking they can be paid…";
       if ((await canReceiveUsdc(c.recipient.value)) === false) {
-        out.textContent = "That account has no testnet USDC trustline, so the escrow could not pay it. Ask them to add one, or pay a passkey account (C…).";
+        out.textContent = "That account is not set up to receive testnet USDC, so it could not be paid. Ask them to add a USDC trustline, or to make an account here with a passkey.";
         return;
       }
       const r = await wallet.lock(
@@ -276,14 +317,25 @@ export function mountPay(main: HTMLElement, market?: number, req?: DepositReques
   });
 
   let s0: State | undefined;
+  /** Whether the finished deposits to show when no train is open have been asked for. */
+  let finished = false;
   return {
     update(s) {
       s0 = s;
       const now = Math.floor(Date.now() / 1000);
       rows = payableRows(s, now).filter((r) => !req || fits(req, { toCrs: r.train.toCrs, due: hhmm(r.dueAt) }));
       // A train picked on an earlier screen may not be one this link asks for.
-      if (req && s.loaded && form.market !== undefined && !rows.some((r) => r.id === form.market)) form.market = undefined;
+      if (req && s.loaded && form.market !== undefined && picked?.id !== form.market && !rows.some((r) => r.id === form.market)) form.market = undefined;
       if (form.market !== undefined && !rows.some((r) => r.id === form.market) && s.count !== undefined && form.market >= s.count) form.market = undefined;
+      const at = rows.find((r) => r.id === form.market);
+      // A link to a train that has closed says so too, not only one that closes while the page is open.
+      const gone = !at && !req && form.market !== undefined && picked?.id !== form.market ? s.markets.get(form.market) : undefined;
+      if (at) picked = pick(at);
+      else if (gone) picked = pick(toRow(gone, now, s.oracle.get(gone.id)));
+      if (s.loaded && rows.length === 0 && !finished) {
+        finished = true;
+        void loadRecord().catch(() => undefined);
+      }
       patch(region("sync"), syncLine(s));
       const markup = payForm(rows, s, now, req);
       const before = region("form").dataset.html;

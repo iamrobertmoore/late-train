@@ -5,9 +5,10 @@ import puppeteer from "puppeteer-core";
 const BASE = process.argv[2] ?? "http://localhost:5173";
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--no-first-run"] });
-const page = await browser.newPage();
 const bad = [];
-for (const route of ["#/", "#/pool", "#/market/0", "#/pay", "#/ask", "#/pay/11", "#/record"]) {
+const routes = ["#/", "#/pool", "#/market/0", "#/pay", "#/ask", "#/pay/11", "#/record"];
+async function check(route) {
+  const page = await (await browser.createBrowserContext()).newPage();
   await page.setViewport({ width: 1280, height: 800 });
   await page.goto(`${BASE}/${route}`, { waitUntil: "networkidle0" });
   await page.waitForFunction(() => !document.querySelector(".row--skeleton") && !/Reading the market/.test(document.body.innerText), { timeout: 60_000 }).catch(() => {});
@@ -24,6 +25,10 @@ for (const route of ["#/", "#/pool", "#/market/0", "#/pay", "#/ask", "#/pay/11",
     if (r.over.length || r.doc) bad.push(`${route} ${w}px: ${r.over.join(", ")}${r.doc ? " (page)" : ""}`);
   }
 }
+// Two at a time: quick, without starving the pages of CPU.
+await Promise.all([routes.filter((_, i) => i % 2 === 0), routes.filter((_, i) => i % 2)].map(async (list) => {
+  for (const route of list) await check(route);
+}));
 console.log(bad.length ? bad.join("\n") : "no overflow from 360 to 1600 px");
 await browser.close();
 process.exit(bad.length ? 1 : 0);

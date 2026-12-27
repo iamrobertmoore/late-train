@@ -16,6 +16,7 @@ import { decodeHistory, liveIds, mergeRecord, type History } from "../lib/histor
 import { aggregateRecord, type ContractTag, type Feeds, type RecordMarket, type RecordSummary, type SettleTx } from "../lib/record";
 import { dealKey, toDealRecord } from "./escrow";
 import { eventBytes, readEntries, storageKey, sym, u64, udt } from "./ledger";
+import { DAILY, DAY, SHIPPED } from "./receipts";
 import { oracle, readOracleConfig, toMarketRecord, toOracleRecord } from "./reads";
 
 const server = new rpc.Server(TESTNET.rpcUrl);
@@ -47,11 +48,6 @@ export interface RecordData {
   csv?: string;
 }
 
-/** The copy this build shipped with, and the branch the daily job writes to. */
-const SHIPPED = "/";
-const DAILY = "https://raw.githubusercontent.com/iamrobertmoore/late-train/data/";
-/** Past this age the shipped copy is worth replacing. */
-const DAY = 26 * 3600;
 let history: History | undefined;
 let csv: string | undefined;
 let wanted = true;

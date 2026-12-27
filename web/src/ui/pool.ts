@@ -72,11 +72,11 @@ function lpForm(): Html {
     return wallet.passkeysOffered()
       ? html`<div class="lp lp--none">
       <div class="stake__signin"><button class="btn btn--primary" type="button" data-act="signin">Sign in with a passkey</button><button class="btn" type="button" data-act="test">Use a test account</button></div>
-      <p class="stake__note">A passkey makes a testnet account with 0.5 testnet USDC. No seed phrase, no XLM, no fees to pay.</p>
+      <p class="stake__note">Use Face ID, a fingerprint or your device PIN. You get $0.50 of test money, and there is nothing to install or pay.</p>
     </div>`
       : html`<div class="lp lp--none">
       <button class="btn btn--primary" type="button" data-act="test">Use a test account</button>
-      <p class="stake__note">A throwaway testnet account, kept in this browser, funded with test XLM and 0.5 testnet USDC.</p>
+      <p class="stake__note">A test account kept in this browser, with $0.50 of test money. Nothing to install or pay.</p>
     </div>`;
   }
   return html`<form class="lp" data-lp novalidate>

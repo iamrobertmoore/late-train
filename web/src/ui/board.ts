@@ -118,7 +118,7 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
     <ul class="outcomes">
       <li><b>In on time</b> The venue gets it, to take off your bill when you turn up.</li>
       <li><b>Late or cancelled</b> It comes back to you. A cancelled train can take six hours.</li>
-      <li><b>Who decides</b> A Stellar contract, once two reporters agree on the arrival.</li>
+      <li><b>Who decides</b> Nobody by hand. A Stellar contract does, once two reporters agree on the arrival.</li>
     </ul>
     <div data-region="replay"></div>
     <div data-region="record"></div>
@@ -136,7 +136,7 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
       </table>
     </section>
     <div class="plain">
-      <p data-region="plain">Settled by an oracle that writes only when two reporters agree on the arrival and their reads are fresh. <a href="#/pool">See the pool</a></p>
+      <p data-region="plain">An arrival counts only when two reporters read it separately, at the time, and agree. <a href="#/pool">See the pool</a></p>
       <p><strong>${NOTICE}</strong></p>
     </div>`.value;
 
@@ -211,7 +211,7 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
     remember(live, rows);
     patch(region("rule"), html`Open a train to see its prices and back it late or on time. There, late means ${lateWords(open.length ? open : rows)} or more.`);
     patch(region("replay"), replayBar(open.find((r) => r.train.replay)?.train));
-    patch(region("plain"), html`Settled by an oracle that writes only when two reporters agree on the arrival and their reads are fresh. <a href="#/pool">See the pool</a>`);
+    patch(region("plain"), html`An arrival counts only when two reporters read it separately, at the time, and agree. <a href="#/pool">See the pool</a>`);
   }
 
   function renderReplay(s: State | undefined, liveOpen: number, auto: "empty" | "down" | undefined) {

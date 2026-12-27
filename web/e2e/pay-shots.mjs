@@ -21,6 +21,7 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
   const first = await page.$(".pick label");
   if (first) {
     await first.click();
+    await page.click("label[for=payto-other]");
     await page.$eval("#pay-to", (el) => {
       el.value = "";
       el.dispatchEvent(new Event("input", { bubbles: true }));

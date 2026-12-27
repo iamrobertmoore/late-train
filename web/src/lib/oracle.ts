@@ -1,6 +1,7 @@
 /** What the oracle panel says about one event: each read, its freshness, agreement and the decision. */
 import { ago, delay, hhmmss } from "./format";
 import { VOID, type OracleRecord } from "./model";
+import type { RefusedPair } from "./receipts";
 
 export interface OracleConfig {
   maxAge: number;
@@ -11,14 +12,16 @@ export interface ReporterLine {
   reporter: string;
   /** "6 min 5 s late, read 15:29:41" or "No read yet". */
   reading: string;
-  state: "Fresh" | "Stale" | "Waiting" | "Counted";
+  state: "Fresh" | "Stale" | "Waiting" | "Counted" | "Refused";
 }
 
 export interface OraclePanel {
   lines: ReporterLine[];
   freshness: string;
-  freshState: "Fresh" | "Stale" | "Waiting" | "Counted";
+  freshState: "Fresh" | "Stale" | "Waiting" | "Counted" | "None";
   agreement: { text: string; state: "Agrees" | "Disagrees" | "Waiting" };
+  /** The transaction that turned the last pair down, once the event has ended with no answer. */
+  refusedTx?: string;
   refusals: number;
   decision: { text: string; state: string };
 }
@@ -32,8 +35,26 @@ export function effectiveStatus(ev: OracleRecord, now: number): OracleRecord["st
   return ev.status === "Proposed" && now >= ev.decidedAt + ev.disputeWindow ? "Final" : ev.status;
 }
 
-export function oraclePanel(ev: OracleRecord, reporters: readonly string[], cfg: OracleConfig, now: number): OraclePanel {
+/** An event whose deposit has already gone back because no two reads agreed in time: nothing here is still waiting. */
+function neverAgreed(ev: OracleRecord, reporters: readonly string[], cfg: OracleConfig, pair?: RefusedPair): OraclePanel {
+  const [lo, hi] = pair ? [Math.min(...pair.reads.map((r) => r.value)), Math.max(...pair.reads.map((r) => r.value))] : [0, 0];
+  return {
+    lines: reporters.map((reporter) => {
+      const read = pair?.reads.find((r) => r.reporter === reporter);
+      return { reporter, reading: read ? `${delay(read.value)}, turned down` : "No read counted", state: ev.refusals > 0 ? "Refused" : "Waiting" };
+    }),
+    freshness: "No reads were counted",
+    freshState: "None",
+    agreement: { text: pair ? `Reads were ${hi - lo} s apart, limit ${cfg.tolerance} s` : `Reads never agreed within ${cfg.tolerance} s`, state: "Disagrees" },
+    refusals: ev.refusals,
+    decision: { text: "None. The two reads never agreed in time.", state: "No answer" },
+    ...(pair ? { refusedTx: pair.hash } : {}),
+  };
+}
+
+export function oraclePanel(ev: OracleRecord, reporters: readonly string[], cfg: OracleConfig, now: number, ended?: { refused?: RefusedPair }): OraclePanel {
   const status = effectiveStatus(ev, now);
+  if (ended && status === "Open" && ev.reads.length < reporters.length) return neverAgreed(ev, reporters, cfg, ended.refused);
   const decided = status !== "Open";
   const lines: ReporterLine[] = reporters.map((reporter) => {
     const read = ev.reads.find((r) => r.reporter === reporter);

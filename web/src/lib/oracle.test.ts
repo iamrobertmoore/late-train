@@ -52,6 +52,17 @@ describe("oracle panel", () => {
     expect(p.agreement.state).toBe("Agrees");
     expect(p.decision).toEqual({ text: "6 min 5 s late, written 15:30:00", state: "Final" });
   });
+  it("stops saying Waiting once a deposit went back because the reads never agreed", () => {
+    const refused = { hash: "ab", at: t0, reads: [{ reporter: A, value: 360 }, { reporter: B, value: 421 }] };
+    const p = oraclePanel(ev({ refusals: 1 }), [A, B], cfg, t0 + 90_000, { refused });
+    expect(p.lines.map((l) => l.state)).toEqual(["Refused", "Refused"]);
+    expect(p.lines[1]!.reading).toBe("7 min 1 s late, turned down");
+    expect(p.agreement).toEqual({ text: "Reads were 61 s apart, limit 60 s", state: "Disagrees" });
+    expect(p.decision.state).toBe("No answer");
+    expect(p.refusedTx).toBe("ab");
+    // A deal that was released on a real answer still shows that answer.
+    expect(oraclePanel(ev({ status: "Final", value: 365n, decidedAt: t0 }), [A, B], cfg, t0 + 60, {}).decision.state).toBe("Final");
+  });
   it("treats a proposal past its dispute window as final", () => {
     const e = ev({ status: "Proposed", decidedAt: t0, disputeWindow: 600 });
     expect(effectiveStatus(e, t0 + 599)).toBe("Proposed");

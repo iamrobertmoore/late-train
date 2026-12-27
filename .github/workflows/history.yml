@@ -1,7 +1,8 @@
 name: Daily count
 
 # Counts every settled market from the contracts once a day and writes history.json and record.csv to the
-# `data` branch, so the site reads only what has settled since. Needs no secret: it only reads testnet.
+# `data` branch, so the site reads only what has settled since. receipts.json
+# keeps the transactions behind every deposit, which the RPC forgets after about a week. Needs no secret: it only reads testnet.
 on:
   schedule:
     - cron: '41 3 * * *'
@@ -36,11 +37,12 @@ jobs:
           fi
       # The keeper's log is not here: which feed was read comes from the last record.csv it was written to.
       - run: node web/scripts/build-history.ts out out/record.csv web/public/record.csv
+      - run: node web/scripts/build-receipts.ts out "$(test -f out/receipts.json && echo out/receipts.json || echo web/public/receipts.json)"
       - name: Publish to the data branch
         working-directory: out
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add history.json record.csv
+          git add history.json record.csv receipts.json
           git commit -q -m "Count to $(date -u +%F)"
           git push origin HEAD:refs/heads/data

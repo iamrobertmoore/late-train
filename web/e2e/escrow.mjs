@@ -87,6 +87,7 @@ const type = async (sel, v) => {
   await page.$eval(sel, (el) => (el.value = ""));
   await page.type(sel, v);
 };
+await page.click("label[for=payto-other]");
 await type("#pay-to", RECIPIENT);
 await type("#pay-amount", AMOUNT);
 await type("#pay-minutes", MINUTES);

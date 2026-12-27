@@ -8,6 +8,7 @@ import { rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { CONTRACTS, TESTNET } from "../config";
 import { sym, u64 } from "./ledger";
 import type { Side } from "../lib/model";
+import { loadReceipts } from "./receipts";
 
 export interface BackedTx {
   hash: string;
@@ -123,6 +124,13 @@ class Walk {
   }
 }
 
+/** Everything the market contract did in the last week, for `scripts/build-receipts.ts`. */
+export async function weekOfMarkets(): Promise<TxIndex> {
+  const index = emptyIndex();
+  await new Walk(index, WEEK_LEDGERS, ["listed", "backed", "settled"].map((name) => [sym(name), ANY])).sync();
+  return index;
+}
+
 /**
  * Keeps a TxIndex up to date with what the open screen needs: always the last few hours, and, once a screen asks,
  * one market's whole life or the week's deposits and withdrawals. Reading every event would grow with every train.
@@ -141,7 +149,19 @@ export class EventFeed {
   }
 
   wantMarket(id: number): void {
-    if (!this.markets.has(id)) this.markets.set(id, new Walk(this.index, WEEK_LEDGERS, ["listed", "backed", "settled"].map((name) => [sym(name), u64(id)])));
+    if (this.markets.has(id)) return;
+    void this.useKept(id);
+    this.markets.set(id, new Walk(this.index, WEEK_LEDGERS, ["listed", "backed", "settled"].map((name) => [sym(name), u64(id)])));
+  }
+
+  /** What was written down about a backed market, which outlives the RPC's week of events. */
+  private async useKept(id: number): Promise<void> {
+    const kept = (await loadReceipts())?.markets[id];
+    if (!kept) return;
+    if (kept.listed && !this.index.listed.has(id)) this.index.listed.set(id, kept.listed);
+    if (kept.settled && !this.index.settled.has(id)) this.index.settled.set(id, kept.settled);
+    const seen = this.index.backed.get(id) ?? [];
+    this.index.backed.set(id, [...kept.backed.filter((k) => !seen.some((b) => b.hash === k.hash)), ...seen]);
   }
 
   wantLiquidity(): void {

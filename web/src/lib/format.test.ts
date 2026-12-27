@@ -5,8 +5,8 @@ describe("usd", () => {
   it("rounds token units half up to the cent", () => {
     expect(usd(19_047_619n)).toBe("$1.90");
     expect(usd(90_952_381n)).toBe("$9.10");
-    expect(usd(50_000n)).toBe("$0.01");
-    expect(usd(49_999n)).toBe("$0.00");
+    expect(usd(150_000n)).toBe("$0.02");
+    expect(usd(149_999n)).toBe("$0.01");
     expect(usd(0n)).toBe("$0.00");
   });
   it("groups thousands", () => {
@@ -16,6 +16,13 @@ describe("usd", () => {
     expect(usd(-9_047_619n)).toBe("\u2212$0.90");
     expect(usd(9_047_619n, { sign: true })).toBe("+$0.90");
     expect(usd(0n, { sign: true })).toBe("$0.00");
+  });
+
+  it("shows an amount under a cent exactly instead of as nothing", () => {
+    expect(usd(10_000n)).toBe("$0.001");
+    expect(usd(1n)).toBe("$0.0000001");
+    expect(usd(-10_000n)).toBe("\u2212$0.001");
+    expect(usd(100_000n)).toBe("$0.01");
   });
 });
 
