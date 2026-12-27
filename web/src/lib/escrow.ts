@@ -177,7 +177,7 @@ export function dealStatus(d: DealRecord, ev: OracleRecord | undefined, now: num
   const why = final ? outcomeWhy(ev.value, d.maxDelay) : "";
   // With no final outcome by the refund time, the contract refunds the sender.
   const timedOut = !final && d.refundAt !== undefined && now >= d.refundAt;
-  const noAnswer = timedOut ? `The oracle had no final result by ${hhmm(d.refundAt!)}.` : "";
+  const noAnswer = timedOut ? `There was no agreed arrival time by ${hhmm(d.refundAt!)}.` : "";
 
   if (d.released) {
     const to = paidTo === d.recipient ? "recipient" : paidTo === d.sender ? "sender" : ev && releasedTo(d, ev);
@@ -186,7 +186,7 @@ export function dealStatus(d: DealRecord, ev: OracleRecord | undefined, now: num
     }
     if (timedOut && ev) return { state: "refunded", title: "Refunded the payer", text: `${noAnswer} The payer got ${usd(d.amount)} back.`, canRelease: false, payee: "sender" };
     // Otherwise it was paid from a final outcome; without the event read, say only that it is done.
-    if (!payee || !to) return { state: "paid", title: "Released", text: "The escrow has paid out.", canRelease: false };
+    if (!payee || !to) return { state: "paid", title: "Released", text: "The money has been paid out.", canRelease: false };
     return payee === "recipient"
       ? { state: "paid", title: "Paid the recipient", text: `${why} The recipient was paid ${usd(d.amount)}.`, canRelease: false, payee }
       : { state: "refunded", title: "Refunded the payer", text: `${why} The payer got ${usd(d.amount)} back.`, canRelease: false, payee };
@@ -203,18 +203,18 @@ export function dealStatus(d: DealRecord, ev: OracleRecord | undefined, now: num
     return { state: "refund", title: "Ready to refund the payer", text: `${noAnswer} Anyone can release it now; it refunds the payer ${usd(d.amount)}.`, canRelease: true, payee: "sender" };
   }
   if (status === "Proposed") {
-    return { state: "proposed", title: "Outcome proposed", text: `The oracle has an outcome and it becomes final at the end of its dispute window.`, canRelease: false };
+    return { state: "proposed", title: "Outcome proposed", text: "The arrival time is in. It becomes final if nobody questions it before its waiting time ends.", canRelease: false };
   }
   if (status === "Disputed") {
-    return { state: "disputed", title: "Outcome disputed", text: "The oracle's outcome is frozen by a dispute. The escrow waits until the admin rules.", canRelease: false };
+    return { state: "disputed", title: "Outcome disputed", text: "The arrival time has been questioned. The money stays locked until that is settled.", canRelease: false };
   }
   if (ev && ev.refusals > 0) {
     return {
       state: "waiting",
-      title: "No answer yet: a read was refused",
+      title: "No answer yet: a check was refused",
       text:
-        "The oracle turned down a read for this train: it was stale, or the two reporters were too far apart. Nothing is decided, so the money stays in the escrow." +
-        (d.refundAt === undefined ? "" : ` If the reporters never agree, the payer gets it back from ${hhmm(d.refundAt)}.`),
+        "One check of this train was too old, or the two were too far apart, so it did not count. Nothing is decided and the money stays locked." +
+        (d.refundAt === undefined ? "" : ` If the checks never agree, the payer gets it back from ${hhmm(d.refundAt)}.`),
       canRelease: false,
     };
   }
@@ -222,7 +222,7 @@ export function dealStatus(d: DealRecord, ev: OracleRecord | undefined, now: num
     state: "waiting",
     title: "Waiting for the train",
     text:
-      "The escrow holds the money until the oracle writes the arrival: both reporters must read the feed, fresh, and agree." +
+      "The money is locked until the train is in and two separate checks agree on when it arrived." +
       (d.refundAt === undefined ? "" : ` With no result by ${hhmm(d.refundAt)}, the payer gets it back.`),
     canRelease: false,
   };

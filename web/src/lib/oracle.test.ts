@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { effectiveStatus, oraclePanel } from "./oracle";
-import type { OracleRecord } from "./model";
+import { arrivalWords, effectiveStatus, oraclePanel } from "./oracle";
+import { VOID, type OracleRecord } from "./model";
 
 const A = "GABCR2J27XZRA7BBBSFIFKFWA56XBFL5BXTWHIGDFY3V4WM7WIWOK3A2";
 const B = "GBPLC4UV4VLLKYB3DNLE5LX4SQCTZYA4KZTRUJGQUBL67CJDR7J3RWAI";
@@ -71,5 +71,33 @@ describe("oracle panel", () => {
   it("says when the train did not run", () => {
     const p = oraclePanel(ev({ status: "Final", value: -(2n ** 127n), decidedAt: t0 }), [A, B], cfg, t0);
     expect(p.decision.text).toMatch(/^Did not run/);
+  });
+});
+
+describe("the arrival in a passenger's words", () => {
+  const reads = (a: bigint, b: bigint) => [{ reporter: A, value: a, observedAt: t0 }, { reporter: B, value: b, observedAt: t0 + 18 }];
+  const words = (over: Partial<OracleRecord>, ended?: Parameters<typeof arrivalWords>[4]) => arrivalWords(ev(over), [A, B], cfg, t0 + 30, ended);
+
+  it("says what both checks said and which one is used", () => {
+    expect(words({ status: "Final", reads: reads(255n, 240n), value: 240n })).toBe(
+      "It was checked twice, separately: one had it in 4 min 15 s late and the other 4 min late. That is within a minute, so it counts, and the earlier time, 4 min late, is the one used.",
+    );
+    expect(words({ status: "Final", reads: reads(240n, 240n), value: 240n })).toBe("It was checked twice, separately: both had it in 4 min late. That is within a minute, so it counts.");
+    expect(words({ status: "Final", reads: reads(VOID, VOID), value: VOID })).toMatch(/every check said the train did not run/);
+  });
+
+  it("says what is still to come before the train is in", () => {
+    expect(words({})).toMatch(/^When it gets in, the time is checked twice, separately\. Nothing is paid unless/);
+    expect(words({ reads: reads(240n, 0n).slice(0, 1) })).toMatch(/^1 of 2 checks is in: 4 min late\./);
+  });
+
+  it("says why two checks that disagreed did not count", () => {
+    const refused = { hash: "ab", at: t0, reads: [{ reporter: A, value: 121 }, { reporter: B, value: 60 }] };
+    expect(words({ refusals: 1 }, { refused })).toBe("It was checked twice, separately, and the two times were 61 seconds apart. They have to be within a minute, so neither counted.");
+    expect(words({ refusals: 1 }, {})).toMatch(/never agreed to within a minute/);
+  });
+
+  it("keeps the oracle's own terms out of it", () => {
+    for (const w of [words({}), words({ status: "Final", reads: reads(0n, 0n) }), words({ status: "Disputed" }), words({}, {})]) expect(w).not.toMatch(/oracle|reporter|escrow|contract|refus|stale|outcome/i);
   });
 });

@@ -11,6 +11,7 @@ import { fits, wanted, type DepositRequest } from "../lib/request";
 import { nextListingHint, toRow, type Row } from "../lib/model";
 import * as wallet from "../wallet";
 import { act } from "./accountbar";
+import { setupProgress } from "./setup";
 import type { State } from "../store";
 import { cachedRecord, loadRecord } from "../chain/record";
 import { finishedDeals } from "./record";
@@ -59,7 +60,7 @@ function trainPicker(rows: Row[], s: State, now: number, req?: DepositRequest): 
 }
 
 function setupButtons(acct: wallet.Wallet | undefined): Html {
-  if (acct?.status === "working") return html`<button class="btn btn--primary pay__go" type="button" disabled aria-busy="true">Setting up…</button>`;
+  if (acct?.status === "working") return setupProgress(acct, "pay__go");
   if (acct) return html`<button class="btn btn--primary pay__go" type="button" data-act="finish">${wallet.setupLabel(acct)}</button>`;
   if (wallet.passkeysOffered()) {
     return html`<div class="pay__go stake__signin"><button class="btn btn--primary" type="button" data-act="signin">Sign in with a passkey</button><button class="btn" type="button" data-act="test">Use a test account</button></div>`;
@@ -104,23 +105,29 @@ function payForm(rows: Row[], s: State, now: number, req?: DepositRequest): Html
     <div class="field pay__wide" data-other hidden>
       <label for="pay-to">Their Stellar address</label>
       <input id="pay-to" name="recipient" autocomplete="off" spellcheck="false" placeholder="G… or C…" aria-describedby="pay-to-note">
-      <small id="pay-to-note" data-note-for="recipient"></small>
+      <small id="pay-to-note" aria-live="polite" data-note-for="recipient"></small>
     </div>
     <div class="field">
       <label for="pay-amount">Deposit, test dollars</label>
       <input id="pay-amount" name="amount" inputmode="decimal" autocomplete="off" aria-describedby="pay-amount-note">
-      <small id="pay-amount-note" data-note-for="amount"></small>
+      <small id="pay-amount-note" aria-live="polite" data-note-for="amount"></small>
     </div>
     <div class="field">
       <label for="pay-minutes">On time means within, minutes</label>
       <input id="pay-minutes" name="minutes" inputmode="numeric" autocomplete="off" aria-describedby="pay-minutes-note">
-      <small id="pay-minutes-note" data-note-for="minutes"></small>
+      <small id="pay-minutes-note" aria-live="polite" data-note-for="minutes"></small>
     </div>`}
     <p class="terms pay__wide" data-terms aria-live="polite"></p>
     ${ready ? html`<button class="btn btn--primary pay__go" type="submit" data-go>Leave the deposit</button>` : setupButtons(acct)}
-    <p class="stake__note pay__wide">${signerNote(acct)}</p>
+    ${acct?.status === "working" ? "" : html`<p class="stake__note pay__wide">${signerNote(acct)}</p>`}
     <p class="stake__note pay__wide" data-result role="status"></p>
   </form>`;
+}
+
+/** Whether a box holds enough to say it is wrong while someone is still typing: "0." could become 0.20. */
+function settled(name: string, v: string): boolean {
+  if (name === "recipient") return v.trim().length >= 56;
+  return name === "amount" ? !/^\s*0?[.,]?0?\s*$/.test(v) : v.trim() !== "";
 }
 
 interface Checked {
@@ -171,7 +178,8 @@ function syncForm(root: HTMLElement, rows: Row[], touched: Set<string>): void {
     const n = trainNames(c.row.train);
     terms.textContent = termsLine({ recipient: c.recipient.value, amount: c.amount.value, due: hhmm(c.row.dueAt), to: n.to, from: n.from, ...(c.recipient.value === PRACTICE_VENUE ? { name: "the practice venue" } : {}), maxDelay: c.minutes.value * 60, refundAt: c.row.dueAt + REFUND_AFTER });
   } else {
-    terms.textContent = !c.amount.ok && c.recipient.ok && c.row ? c.amount.error : rows.length === 0 ? (closedWords(rows) ?? "There is no train to pick yet.") : !c.row ? (closedWords(rows) ?? "Pick a train above.") : !c.recipient.ok ? (form.recipient.trim() === "" ? "Paste who to pay." : c.recipient.error) : "Check the amount and the minutes.";
+    // What is wrong with a box is said under that box and nowhere else. This line says which one to look at.
+    terms.textContent = rows.length === 0 ? (closedWords(rows) ?? "There is no train to pick yet.") : !c.row ? (closedWords(rows) ?? "Pick a train above.") : `The terms show here once ${!c.recipient.ok ? "their address is" : !c.amount.ok ? "the deposit is" : "the minutes are"} right.`;
   }
   if (go) {
     go.textContent = c.amount.ok && c.row ? `Leave ${usd(c.amount.value)} on the ${hhmm(c.row.dueAt)} to ${trainNames(c.row.train).to}` : "Leave the deposit";
@@ -257,6 +265,7 @@ export function mountPay(main: HTMLElement, market?: number, req?: DepositReques
     const t = e.target as HTMLInputElement;
     if (t.name === "recipient" || t.name === "amount" || t.name === "minutes") {
       form[t.name] = t.value;
+      if (settled(t.name, t.value)) touched.add(t.name);
       syncForm(main, rows, touched);
     }
   });
@@ -339,8 +348,16 @@ export function mountPay(main: HTMLElement, market?: number, req?: DepositReques
       patch(region("sync"), syncLine(s));
       const markup = payForm(rows, s, now, req);
       const before = region("form").dataset.html;
+      // The form is drawn again as an account is set up, which must not take the cursor out of a box.
+      const typing = document.activeElement instanceof HTMLInputElement && region("form").contains(document.activeElement) ? document.activeElement : undefined;
+      const [inId, caret] = [typing?.id, typing?.type === "radio" ? null : typing?.selectionStart];
       patch(region("form"), markup);
-      if (before !== markup.value) fillIn();
+      if (before !== markup.value) {
+        fillIn();
+        const box = inId ? region("form").querySelector<HTMLInputElement>(`#${inId}`) : null;
+        box?.focus({ preventScroll: true });
+        if (caret != null) box?.setSelectionRange(caret, caret);
+      }
       syncForm(main, rows, touched);
     },
   };

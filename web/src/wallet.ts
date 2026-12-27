@@ -17,8 +17,13 @@ export interface Wallet {
   status: Status;
   usdc?: bigint;
   note?: string;
+  /** Which part of making the account is under way, from 1 to SETUP_STEPS. Absent when nothing is being made. */
+  step?: number;
   lastTx?: { hash: string; label: string };
 }
+
+/** Making either kind of account takes three transactions or prompts. */
+export const SETUP_STEPS = 3;
 
 /** Plain words for each stage of a signed action. */
 export type OnStep = (text: string) => void;
@@ -28,11 +33,11 @@ export const passkeysOffered = passkey.available;
 export function get(): Wallet | undefined {
   const p = passkey.get();
   if (p.status !== "none") {
-    return { kind: "passkey", address: p.contractId ?? "", status: p.status, usdc: p.usdc, note: p.note, lastTx: p.lastTx };
+    return { kind: "passkey", address: p.contractId ?? "", status: p.status, usdc: p.usdc, note: p.note, step: p.status === "working" ? p.step : undefined, lastTx: p.lastTx };
   }
   const a = test.get();
   if (!a || a.status === "none") return undefined;
-  return { kind: "test", address: a.publicKey, status: a.status === "creating" ? "working" : a.status, usdc: a.usdc, note: a.note };
+  return { kind: "test", address: a.publicKey, status: a.status === "creating" ? "working" : a.status, usdc: a.usdc, note: a.note, step: a.step };
 }
 
 export function subscribe(fn: () => void): () => void {

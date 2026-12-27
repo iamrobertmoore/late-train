@@ -48,7 +48,7 @@ function markup(): Html {
         <p class="acct-help__row"><button class="btn btn--small btn--primary" type="button" data-act="signin">Try again</button><button class="btn btn--small" type="button" data-act="test">Use a test account</button><button class="btn btn--small btn--quiet" type="button" data-act="dismiss">Close</button></p>
       </div></details>`;
   }
-  if (w.status === "working") return html`<dl>${who}<div><dt>Setting up</dt><dd aria-live="polite" data-setup>${w.note ?? ""}</dd></div>${lastTx(w)}</dl>`;
+  if (w.status === "working") return html`<dl>${who}<div><dt>${w.step === undefined ? "Setting up" : `Setting up, step ${w.step} of ${wallet.SETUP_STEPS}`}</dt><dd aria-live="polite" data-setup>${w.note ?? ""}</dd></div>${lastTx(w)}</dl>`;
   if (w.status === "ready") {
     return html`<dl>${who}<div><dt>Balance</dt><dd data-balance>${usd(w.usdc ?? 0n)} USDC</dd></div><div class="acct-fees"><dt>Network fees</dt><dd>${isPasskey ? "Paid by Late Train" : "Test XLM"}</dd></div>${lastTx(w)}</dl>
       <button class="btn btn--small btn--quiet" type="button" data-act="signout">${isPasskey ? "Sign out" : "Forget"}</button>`;

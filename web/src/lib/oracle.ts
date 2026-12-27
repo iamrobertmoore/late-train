@@ -52,6 +52,34 @@ function neverAgreed(ev: OracleRecord, reporters: readonly string[], cfg: Oracle
   };
 }
 
+/**
+ * The same event in a passenger's words, for the deposit's page: how the arrival was checked and what the checks
+ * said. The full panel is one click below it.
+ */
+export function arrivalWords(ev: OracleRecord, reporters: readonly string[], cfg: OracleConfig, now: number, ended?: { refused?: RefusedPair }): string {
+  const status = effectiveStatus(ev, now);
+  const apart = cfg.tolerance % 60 === 0 ? (cfg.tolerance === 60 ? "a minute" : `${cfg.tolerance / 60} minutes`) : `${cfg.tolerance} seconds`;
+  const two = reporters.length === 2 ? "two" : String(reporters.length);
+  if (status === "Disputed") return "The arrival time has been questioned, so nothing is paid until that is settled.";
+  if (status !== "Open") {
+    if (ev.value === VOID) return `It was checked ${two === "two" ? "twice" : `${two} times`}, separately, and every check said the train did not run.`;
+    const said = ev.reads.map((r) => readValue(r.value));
+    const same = said.length > 0 && said.every((x) => x === said[0]);
+    const what = same ? `both had it in ${said[0]}` : `one had it in ${said[0]} and the other ${said[1]}`;
+    if (said.length !== 2) return `It was checked ${two} times, separately, and the checks agreed to within ${apart}: ${readValue(ev.value)}.`;
+    return `It was checked twice, separately: ${what}. That is within ${apart}, so it counts${same ? "." : `, and the earlier time, ${readValue(ev.value)}, is the one used.`}`;
+  }
+  if (ended && ev.reads.length < reporters.length) {
+    const vals = ended.refused?.reads.map((r) => r.value);
+    return vals
+      ? `It was checked twice, separately, and the two times were ${Math.max(...vals) - Math.min(...vals)} seconds apart. They have to be within ${apart}, so neither counted.`
+      : `The ${two} separate checks never agreed to within ${apart}, so none counted.`;
+  }
+  const seen = ev.reads.length;
+  if (seen === 0) return `When it gets in, the time is checked ${two === "two" ? "twice" : `${two} times`}, separately. Nothing is paid unless the checks agree to within ${apart}.`;
+  return `${seen} of ${reporters.length} checks ${seen === 1 ? "is" : "are"} in: ${ev.reads.map((r) => readValue(r.value)).join(", ")}. Nothing is paid until they agree to within ${apart}.`;
+}
+
 export function oraclePanel(ev: OracleRecord, reporters: readonly string[], cfg: OracleConfig, now: number, ended?: { refused?: RefusedPair }): OraclePanel {
   const status = effectiveStatus(ev, now);
   if (ended && status === "Open" && ev.reads.length < reporters.length) return neverAgreed(ev, reporters, cfg, ended.refused);

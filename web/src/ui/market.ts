@@ -5,6 +5,7 @@ import { closedEarly, didNotRun, overCap, toRow, type MarketRecord, type OracleR
 import { oraclePanel, type OracleConfig } from "../lib/oracle";
 import * as wallet from "../wallet";
 import { act } from "./accountbar";
+import { setupProgress } from "./setup";
 import { refresh, watch, type State } from "../store";
 import type { RefusedPair } from "../lib/receipts";
 import type { TxIndex } from "../chain/events";
@@ -31,7 +32,7 @@ export function plates(r: Row, m: MarketRecord): Html {
 }
 
 function setupButton(acct: wallet.Wallet | undefined): Html {
-  if (acct?.status === "working") return html`<button class="btn btn--primary stake__go" type="button" disabled aria-busy="true">Setting up…</button>`;
+  if (acct?.status === "working") return setupProgress(acct, "stake__go");
   if (acct) return html`<button class="btn btn--primary stake__go" type="button" data-act="finish">${wallet.setupLabel(acct)}</button>`;
   if (wallet.passkeysOffered()) {
     return html`<div class="stake__go stake__signin"><button class="btn btn--primary" type="button" data-act="signin">Sign in with a passkey</button><button class="btn" type="button" data-act="test">Use a test account</button></div>`;
@@ -68,7 +69,7 @@ function stakeForm(r: Row, s: State): Html {
       <small id="pays" data-pays aria-live="polite"></small>
     </div>
     ${ready ? html`<button class="btn btn--primary stake__go" type="submit" data-go></button>` : setupButton(acct)}
-    <p class="stake__note" data-note>${signerNote(acct)}</p>
+    ${acct?.status === "working" ? "" : html`<p class="stake__note" data-note>${signerNote(acct)}</p>`}
     <p class="stake__note" data-result role="status"></p>
     <input type="hidden" data-min value="${s.pool?.minStake ?? 0n}">
   </form>`;

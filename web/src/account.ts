@@ -27,6 +27,8 @@ export interface Account {
   usdc?: bigint;
   /** What is happening or went wrong, in words. */
   note?: string;
+  /** Which part of the setup is under way, counted from 1. */
+  step?: number;
 }
 
 let current: Account | undefined;
@@ -126,11 +128,13 @@ export async function create(): Promise<void> {
   }
   const publicKey = kp.publicKey();
   const account = kp;
-  const say = (note: string) => set({ publicKey, status: "creating", note });
-  const step = <T>(doing: string, fn: () => Promise<T>) => (say(doing), again(fn, { say, sleep }, doing));
+  let at = 0;
+  const say = (note: string) => set({ publicKey, status: "creating", note, step: at });
+  const step = <T>(doing: string, fn: () => Promise<T>) => (at++, say(doing), again(fn, { say, sleep }, doing));
   try {
     await step("Opening a test account…", () => friendbot(publicKey));
     await step("Getting it ready to hold test dollars…", () => trustUsdc(account));
+    at++;
     say("Adding $0.50 of test money…");
     const got = await topUp({ ask: () => askSite(publicKey), say, sleep, now: () => Date.now() / 1000 });
     await reload();

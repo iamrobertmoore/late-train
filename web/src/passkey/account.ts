@@ -31,6 +31,8 @@ export interface PasskeyAccount {
   usdc?: bigint;
   /** What is happening or went wrong, in words. */
   note?: string;
+  /** Which part of making the account is under way, counted from 1. */
+  step?: number;
   /** The last transaction this account made, for a link. */
   lastTx?: { hash: string; label: string };
 }
@@ -177,18 +179,18 @@ export async function create(): Promise<void> {
     set({ status: "error", note: "The fee sponsor is not running here, so passkeys cannot be used. Use a test account instead." }, true);
     return;
   }
-  set({ status: "working", note: "Loading…", contractId: undefined, usdc: undefined, lastTx: undefined }, true);
+  set({ status: "working", note: "Loading…", step: 1, contractId: undefined, usdc: undefined, lastTx: undefined }, true);
   try {
     const kit = await loadKit();
     const r = await withSteps(
-      (s) => set({ status: "working", note: s === "passkey" ? "Waiting for your passkey…" : "Creating your account on testnet. Late Train pays the fee…" }),
+      (s) => set({ status: "working", step: s === "passkey" ? 1 : 2, note: s === "passkey" ? "Waiting for your passkey…" : "Creating your account on testnet. Late Train pays the fee…" }),
       () => kit.createWallet("Late Train", "Late Train rider", { autoSubmit: true }),
     );
     if (!r.submitResult?.success) {
       throw new Error(r.submitResult && !r.submitResult.success ? r.submitResult.error.message : "The account was not created.");
     }
     localStorage.setItem(KNOWN, "1");
-    set({ status: "working", contractId: r.contractId, lastTx: { hash: r.submitResult.hash, label: "Account created" } });
+    set({ status: "working", step: 3, contractId: r.contractId, lastTx: { hash: r.submitResult.hash, label: "Account created" } });
     await fund(r.contractId);
   } catch (err) {
     set({ status: current.contractId ? "needs-usdc" : "error", note: explainPasskey(err) ?? (err instanceof Error ? err.message : String(err)) });
@@ -215,7 +217,9 @@ export async function find(): Promise<void> {
 
 /** Retries the drip for an account that still holds no USDC. */
 export async function finish(): Promise<void> {
-  if (current.contractId) await fund(current.contractId);
+  if (!current.contractId) return;
+  set({ status: "working", step: undefined });
+  await fund(current.contractId);
 }
 
 /** Signs out here. The passkey and the account stay; "find my passkey" reconnects. */

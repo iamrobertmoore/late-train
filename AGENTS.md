@@ -62,7 +62,7 @@ missing or failed. Last run, 26 Dec 2026: 61 of 61 found and successful.
 | Mutation testing | `cargo mutants -p event-oracle -p market -p arrival-escrow -p rehearsal` | 415 of 415 viable mutants caught (30 more do not compile), 32 min, 26 Dec |
 | Deployed code matches source | `scripts/verify-deployed.sh` | 6 of 6 contracts match, 26 Dec |
 | On-chain evidence | `node scripts/verify-evidence.mjs` | 61 of 61 successful, 26 Dec |
-| TypeScript tests | `pnpm test` | 377 passed, 1 skipped (the live test), 27 Dec |
+| TypeScript tests | `pnpm test` | 383 passed, 1 skipped (the live test), 27 Dec |
 | Site, in a browser | `cd web && node e2e/listeners.mjs`, `e2e/balance.mjs`, `e2e/widths.mjs`, `e2e/testers.mjs` (dev server running) | one submit handler per screen; the first testers' problems stay fixed; a payout shows without a reload; no overflow from 360 to 1600 px |
 
 Tests per crate and package:

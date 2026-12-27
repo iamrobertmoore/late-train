@@ -454,3 +454,16 @@ h1[tabindex="-1"]:focus { outline: none; }
 }
 .panel__body > [data-region="deal"]:empty { display: none; }
 @media (max-width: 22.5rem) { .price-rec { padding: 0 var(--space-2xs); } .cells a { padding: 0 var(--space-xs); font-size: var(--text-xs); } }
+
+/* making an account: one block per step, filled as each one lands on testnet */
+.setup { display: grid; gap: var(--space-xs); font-size: var(--text-sm); }
+.setup__bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2xs); }
+.setup__bar i { height: 12px; background: var(--color-paper-2); border: var(--rule-bar) solid var(--color-ink); }
+.setup__bar .is-done { background: var(--color-accent); }
+.setup__bar .is-now { background: var(--color-accent-2); animation: step-on 1.2s steps(2, jump-none) infinite alternate; }
+@keyframes step-on { from { opacity: 0.5; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .setup__bar .is-now { animation: none; } }
+
+/* a deposit's page: the arrival check in words, the table folded under it */
+.checked__title { font-size: var(--text-md); font-weight: 800; margin-bottom: var(--space-xs); }
+.checked { margin-bottom: var(--space-sm); }

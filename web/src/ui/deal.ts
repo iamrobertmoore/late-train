@@ -2,13 +2,13 @@
  * One arrival escrow deal (#/pay/:id): what it holds and for whom, the oracle's reads for its train,
  * and a Release button anyone can press once the outcome is final.
  */
-import { CONTRACTS, POLL_MS, escrowOf, expert, horizonTx, PRACTICE_VENUE } from "../config";
+import { CONTRACTS, POLL_MS, REPORTERS, escrowOf, expert, horizonTx, PRACTICE_VENUE } from "../config";
 import { RelayUnavailable, dealTxs, noteTx, readDeal, releaseViaRelay, type DealTxs } from "../chain/escrow";
 import { readOracleConfig, readOracleEvents } from "../chain/reads";
 import { dealStatus, dealWarnings, isOurs, type DealRecord } from "../lib/escrow";
 import { dayLabel, hhmm, hhmmss, shortId, usd } from "../lib/format";
 import { toRow, type OracleRecord } from "../lib/model";
-import type { OracleConfig } from "../lib/oracle";
+import { arrivalWords, type OracleConfig } from "../lib/oracle";
 import * as wallet from "../wallet";
 import type { State } from "../store";
 import { html, patch, type Html } from "./dom";
@@ -125,7 +125,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
           ? html`<p><button class="btn btn--primary" type="button" data-release ${busy ? html`disabled aria-busy="true"` : ""}>${st.payee === "recipient" ? `Release: pay ${shortId(d.recipient)}` : `Release: refund ${shortId(d.sender)}`}</button></p>`
           : ""}
         ${release && paidTo ? html`<p data-release-tx="${release.hash}" data-paid-to="${paidTo}">${paidTo === d.sender ? "Refunded" : "Paid"} ${who(paidTo)} ${usd(d.amount)} in ${txLink(release.hash, `tx ${shortId(release.hash)}`)}${release.at ? `, ${hhmmss(release.at)}` : ""}.</p>` : ""}
-        ${st.canRelease || local.releasing || local.releaseError ? html`<p class="stake__note" role="status" data-release-note>${local.releasing ?? local.releaseError ?? "Anyone can press this: the escrow pays by its rule, not by who asks. Late Train pays the fee."}</p>` : ""}
+        ${st.canRelease || local.releasing || local.releaseError ? html`<p class="stake__note" role="status" data-release-note>${local.releasing ?? local.releaseError ?? "Anyone can press this. Who gets the money depends only on the train. Late Train pays the fee."}</p>` : ""}
       </div>`}`,
     );
     if (st.state === "waiting" && !others) {
@@ -133,7 +133,18 @@ export function mountDeal(main: HTMLElement, id: number): View {
       void loadRecord().then(render, () => undefined);
     }
     patch(region("others"), st.state === "waiting" ? finishedDeals(cachedRecord(), id) : html``);
-    patch(region("oracle"), oracleChecks(local.event, local.cfg, d.released ? { refused: local.refused } : undefined));
+    const ended = d.released ? { refused: local.refused } : undefined;
+    const open = region("oracle").querySelector("details")?.open ?? false;
+    patch(
+      region("oracle"),
+      local.event && local.cfg
+        ? html`<h2 class="checked__title">How the arrival ${d.released ? "was" : "is"} checked</h2>
+          <p class="checked" data-checked>${arrivalWords(local.event, REPORTERS, local.cfg, now, ended)}</p>
+          <details class="how"><summary>Every check, with who made it</summary>${oracleChecks(local.event, local.cfg, ended)}</details>`
+        : oracleChecks(local.event, local.cfg, ended),
+    );
+    const checks = region("oracle").querySelector("details");
+    if (checks) checks.open = open;
     const missing = html`<span class="quiet">${local.searched ? "Older than the week testnet keeps" : "Searching recent ledgers"}</span>`;
     patch(
       region("facts"),
@@ -204,7 +215,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
     } catch (err) {
       local.releasing = undefined;
       const text = err instanceof Error ? err.message : String(err);
-      local.releaseError = /NotFinal|#3\b/.test(text) ? "The oracle has not made the outcome final yet." : /Released|#4\b/.test(text) ? "Someone has already released this deal." : wallet.explainEscrow(err);
+      local.releaseError = /NotFinal|#3\b/.test(text) ? "The arrival time is not final yet." : /Released|#4\b/.test(text) ? "Someone has already released this deal." : wallet.explainEscrow(err);
     }
     render();
   });

@@ -1,10 +1,10 @@
 # What the first testers did
 
-On 27 Dec 2026 I posted the site in a local WhatsApp group and people tried it that morning. They made 12 deposits on testnet, [18](https://late-train-uk.vercel.app/#/pay/18) to [29](https://late-train-uk.vercel.app/#/pay/29), with test money and the practice venue. They were testing it because I asked, so this says how usable it was that day. It doesn't show that anyone would pay a real deposit this way.
+On 27 Dec 2026 I posted the site in a local WhatsApp group and people tried it that morning. They made 12 deposits on testnet, [18](https://late-train-uk.vercel.app/#/pay/18) to [29](https://late-train-uk.vercel.app/#/pay/29), with test money and the practice venue. They were testing it because I asked, so this says how usable it was that day. It doesn't show that anyone would pay a real deposit this way. I left it open to anyone in the group, so I don't know how many people it was.
 
-They scored it 7 out of 10 overall. The highest mark was 9 for the idea and the lowest was 5 for getting started the first time.
+They scored it 7 out of 10 overall. The highest mark was 9 for the idea and the lowest was 5 for getting started the first time. I fixed what they'd hit, and more people from the group tried it that afternoon. The second score was 8.5.
 
-## What broke, and what I changed the same day
+## What broke in the morning, and what I changed
 
 | What they hit | Why | What changed |
 |---|---|---|
@@ -18,7 +18,20 @@ They scored it 7 out of 10 overall. The highest mark was 9 for the idea and the 
 | Some explorer links said the transaction wasn't found | The explorer was running behind. The four I checked later all opened | Each deal also links to the raw transaction, which is there straight away |
 | It wasn't clear who decides how late is too late | The form didn't say | It does now: you set it, or the venue's link sets it for you |
 
-`web/e2e/testers.mjs` checks most of these in a browser, so they don't come back.
+## The afternoon
+
+They left five more deposits, [31](https://late-train-uk.vercel.app/#/pay/31) to [35](https://late-train-uk.vercel.app/#/pay/35). Four trains were in time and the practice venue was paid. The fifth, the 14:23 into Gatwick Airport, got in four minutes late on a three minute limit, and [the deposit went back](https://late-train-uk.vercel.app/#/pay/32) with nobody asking for it. Every account got its test money. This is what was left, and what I changed:
+
+| What they hit | What changed |
+|---|---|
+| A mistake in the form was explained twice, under the box and again in the summary | It's explained once, under the box. The summary says which box to look at |
+| Making an account took long enough to need a progress bar | It has one now, with a block for each of the three steps. It usually takes about 15 seconds |
+| The receipt used the oracle's own terms | It says in two sentences how the arrival was checked. The full table is folded under that |
+| They hadn't been able to test the two-tab problem again | A browser test opens two tabs and swaps the account in one. The other says so and won't pay until you accept it |
+
+Timing the setup for the progress bar turned up a bug of my own. Testnet takes one transaction from an account at a time, and all the test money came from one account. When several people signed up in the same few seconds they got in each other's way, and in my test one of them waited 45 seconds. Each top-up now travels on its own account. I sent six at once and all six arrived within five seconds.
+
+`web/e2e/testers.mjs` checks most of both lists in a browser, so they don't come back.
 
 ## What they liked
 

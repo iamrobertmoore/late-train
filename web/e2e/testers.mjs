@@ -40,7 +40,9 @@ async function deposit() {
   for (const [typed, words] of [["0.001", /least.*\$0\.01/], ["0.155", /whole cents/]]) {
     await p.$eval("#pay-amount", (e) => (e.value = ""));
     await p.type("#pay-amount", typed);
-    check(`${typed} is refused in words`, words.test(await text(p, "[data-terms]")), await text(p, "[data-terms]"));
+    const said = await text(p, "[data-region=form]");
+    check(`${typed} is refused in words, once`, (said.match(new RegExp(words, "g")) ?? []).length === 1, said.slice(-500));
+    check("the summary says which box to look at", /once the deposit is right\.$/.test(await text(p, "[data-terms]")), await text(p, "[data-terms]"));
   }
   await p.click("label[for=payto-other]");
   check("someone else asks for an address", !(await p.$eval("[data-other]", (e) => e.hidden)));
@@ -76,6 +78,9 @@ async function noAnswer() {
   check("a deposit that never got an answer says why", /61 s apart, limit 60 s/.test(t) && !/Waiting/.test(t.replace(/Freshness.*?Waiting/, "")), t);
   const quick = await p.$$eval("[data-region=facts] a", (l) => l.filter((a) => a.textContent === "raw").length);
   check("both proof links are there", quick === 2, quick);
+  const plain = await text(p, "[data-checked]");
+  check("the receipt says it in plain words", /61 seconds apart/.test(plain) && !/oracle|reporter|escrow/i.test(plain), plain);
+  check("and folds the full check away", await p.$eval("[data-region=oracle] details", (d) => !d.open).catch(() => false));
   await shot(p, "deal-14");
   await ctx.close();
 }

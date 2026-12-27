@@ -15,6 +15,7 @@
  * already holds testnet USDC.
  */
 import { Address, Asset, BASE_FEE, Contract, Horizon, Keypair, Networks, Operation, StrKey, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "sdk17";
+import { Channels, channelKey } from "./_lib/channels.js";
 import { ACCOUNT_WASM_HASH, RPC_URL, USDC_SAC } from "./_lib/chain.js";
 import { RateLimiter, clientIp, hashHex } from "./_lib/policy.js";
 
@@ -22,11 +23,24 @@ declare const process: { env: Record<string, string | undefined> };
 
 const HORIZON_URL = "https://horizon-testnet.stellar.org";
 const USDC = new Asset("USDC", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5");
+const FRIENDBOT_URL = "https://friendbot.stellar.org";
 const AMOUNT = "0.5";
 const AMOUNT_UNITS = 5_000_000n;
 
 /** 20 drips per IP per hour: enough for a room of people on one connection. Only drips that are sent count. */
 export const dripsPerIp = new RateLimiter(20, 60 * 60_000);
+
+const channels = new Channels();
+
+/** Loads the account that will carry a top-up, opening it with friendbot the first time. */
+async function openChannel<T>(key: Keypair, load: (publicKey: string) => Promise<T>): Promise<T> {
+  try {
+    return await load(key.publicKey());
+  } catch {
+    await fetch(`${FRIENDBOT_URL}?addr=${key.publicKey()}`);
+    return load(key.publicKey());
+  }
+}
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -57,17 +71,20 @@ async function dripToAccount(kp: Keypair, address: string): Promise<Response> {
   if (held === undefined) return json(400, { error: "That account has no USDC trustline." });
   if (held >= Number(AMOUNT)) return json(429, { error: "That account already holds testnet USDC." });
 
-  // Two visitors in the same few seconds build on the same sequence number and one payment is refused, so try again on a fresh one.
+  // Another copy of this function can still pick the same channel, and then one payment is refused: try again on another.
   for (let i = 0; i < 3; i++) {
     try {
-      const source = await horizon.loadAccount(kp.publicKey());
-      const tx = new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
-        .addOperation(Operation.payment({ destination: address, asset: USDC, amount: AMOUNT }))
-        .setTimeout(60)
-        .build();
-      tx.sign(kp);
-      const res = await horizon.submitTransaction(tx);
-      return json(200, { hash: res.hash, amount: AMOUNT });
+      const hash = await channels.with(async (n) => {
+        const channel = channelKey(kp.secret(), n);
+        const source = await openChannel(channel, (k) => horizon.loadAccount(k));
+        const tx = new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+          .addOperation(Operation.payment({ source: kp.publicKey(), destination: address, asset: USDC, amount: AMOUNT }))
+          .setTimeout(60)
+          .build();
+        tx.sign(channel, kp);
+        return (await horizon.submitTransaction(tx)).hash;
+      });
+      return json(200, { hash, amount: AMOUNT });
     } catch (err) {
       const code = (err as { response?: { data?: { extras?: { result_codes?: { transaction?: string } } } } }).response?.data?.extras?.result_codes?.transaction;
       if (code !== "tx_bad_seq") break;
@@ -135,18 +152,35 @@ export function rpcDeps(kp: Keypair): ContractDripDeps {
       return BigInt(scValToNative(sim.result.retval) as bigint);
     },
     async transfer(contract, amount) {
-      const source = await server.getAccount(kp.publicKey());
-      const raw = new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
-        .addOperation(usdc.call("transfer", new Address(kp.publicKey()).toScVal(), new Address(contract).toScVal(), nativeToScVal(amount, { type: "i128" })))
-        .setTimeout(60)
-        .build();
-      const tx = await server.prepareTransaction(raw);
-      tx.sign(kp);
-      const sent = await server.sendTransaction(tx);
-      if (sent.status === "ERROR" || sent.status === "TRY_AGAIN_LATER") throw new Error(sent.status);
-      const final = await server.pollTransaction(sent.hash, { attempts: 30 });
-      if (final.status !== "SUCCESS") throw new Error(String(final.status));
-      return sent.hash;
+      for (let i = 1; ; i++) {
+        const hash = await channels.with(async (n) => {
+          const channel = channelKey(kp.secret(), n);
+          const source = await openChannel(channel, (k) => server.getAccount(k));
+          const raw = new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+            .addOperation(
+              Operation.invokeContractFunction({
+                source: kp.publicKey(),
+                contract: USDC_SAC,
+                function: "transfer",
+                args: [new Address(kp.publicKey()).toScVal(), new Address(contract).toScVal(), nativeToScVal(amount, { type: "i128" })],
+              }),
+            )
+            .setTimeout(60)
+            .build();
+          const tx = await server.prepareTransaction(raw);
+          tx.sign(channel, kp);
+          const sent = await server.sendTransaction(tx);
+          // Turned away before it reached a ledger, so nothing was sent and another channel can carry it.
+          if (sent.status === "ERROR" || sent.status === "TRY_AGAIN_LATER") {
+            if (i < 3) return undefined;
+            throw new Error(sent.status);
+          }
+          const final = await server.pollTransaction(sent.hash, { attempts: 30 });
+          if (final.status !== "SUCCESS") throw new Error(String(final.status));
+          return sent.hash;
+        });
+        if (hash) return hash;
+      }
     },
   };
 }
