@@ -20,10 +20,10 @@ import { MAX_BODY_BYTES, RateLimiter, Refusal, assertNoSourceAccountAuth, checkF
 
 declare const process: { env: Record<string, string | undefined> };
 
-/** Any sponsored request: 20 per IP per 10 minutes. */
-export const perIp = new RateLimiter(20, 10 * 60_000);
-/** Account creation: 3 per IP per hour. */
-export const deploysPerIp = new RateLimiter(3, 60 * 60_000);
+/** Any sponsored request: 40 per IP per 10 minutes. */
+export const perIp = new RateLimiter(40, 10 * 60_000);
+/** Account creation: 12 per IP per hour, so people trying it on one wifi or one mobile network are not turned away. */
+export const deploysPerIp = new RateLimiter(12, 60 * 60_000);
 /** Fees this instance will pay per UTC day, in stroops (1,000 XLM of testnet). */
 const DAILY_BUDGET = 10_000_000_000n;
 let spent = { day: "", stroops: 0n };

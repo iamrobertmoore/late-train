@@ -61,3 +61,4 @@
 - The record page shows deposits above the trains, with what each train did, and says how many trains the CSV holds.
 - The list of transactions moved from the README to `docs/EVIDENCE.md`; `verify-evidence.mjs` checks both.
 - Removed the `hello` and `escrow` contracts and the `hello` client from day one. Nothing used them.
+- Several people can try the site from one wifi or mobile network: 12 new passkey accounts and 12 test-money top-ups an hour per connection, up from 3 and 5.

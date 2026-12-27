@@ -25,8 +25,8 @@ const USDC = new Asset("USDC", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH
 const AMOUNT = "0.5";
 const AMOUNT_UNITS = 5_000_000n;
 
-/** 5 drips per IP per hour. */
-export const dripsPerIp = new RateLimiter(5, 60 * 60_000);
+/** 12 drips per IP per hour, the same as account creation. */
+export const dripsPerIp = new RateLimiter(12, 60 * 60_000);
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
