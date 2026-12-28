@@ -57,7 +57,7 @@ Take a restaurant near a station. It wants a deposit in case the table stays emp
 
 **Why the restaurant would agree:** the money is locked before the traveller sets off, so if the train is on time and nobody turns up, it is already paid. What it gives up is the deposit on a late train, and it decides what counts as late. It can also say which station and by what time, so nobody can pick a train that was never going to make the booking. A tour, a guest house or a driver at the station can use the same link.
 
-**What a venue told me:** on 28 Dec I rang an escape room that can cancel a game when a group turns up more than 15 minutes late. The owner was away for the holidays. The person I spoke to thought it sounded interesting, and said they're always up for trialling things that make customers more willing to book. It's the only venue I've spoken to so far, and nobody has agreed to use it yet.
+**What two venues told me:** on 28 Dec I rang an escape room that can cancel a game when a group turns up more than 15 minutes late, and a family-run hotel a short walk from a main station. Neither owner was in. At the escape room they thought it sounded interesting, and said they're always up for trialling things that make customers more willing to book. The person at the hotel thought it was a very exciting idea and said the team will consider it at their next meeting after New Year. Those are the only two I've spoken to, and nobody has agreed to use it yet.
 
 If the train got in on time, whoever holds the booking gets the deposit, to take off the bill if the traveller turned up. The contract checks the train, not the person, so that last part is between the two of them. If it was late, the contract sends it back within a minute or two of the answer. A cancelled train often gets no answer, and then it comes back at the refund time, six hours after the train was due. There is no form and no argument about whose fault it was. It does not keep the table: a late traveller gets the deposit back and may still have lost the place.
 
@@ -124,7 +124,7 @@ Any Soroban contract can import `event-oracle-interface` and act on an event onc
 |---|---|
 | Working product | [Try it](#try-it), then [Check every claim](#check-every-claim) |
 | Innovation | [The oracle](#the-oracle): a contract that settles on an event in the world, needs two reporters to agree and logs every refusal. [Pay on arrival](#pay-on-arrival) is the first thing built on it |
-| Market fit | [Who agrees to it, why, and what a venue told me](#pay-on-arrival), and [what the first testers did](docs/TESTERS.md) |
+| Market fit | [Who agrees to it, why, and what two venues told me](#pay-on-arrival), and [what the first testers did](docs/TESTERS.md) |
 | Code quality | [AGENTS.md](AGENTS.md) for how each part is tested, `contracts/`, and the CI runs on `main` |
 
 ## How to run
