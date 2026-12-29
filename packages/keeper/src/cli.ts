@@ -14,7 +14,7 @@ import { formatStats } from './stats.ts';
 const USAGE = `usage: pnpm keeper <command> [options]
 
   open                 open markets on trains due 10 to 40 min from now (up to --max taking stakes),
-                       and on up to --later trains due 2 to 8 hours from now;
+                       and on up to --later trains due 2 to 26 hours from now;
                        a route with no record is first seeded from its operator's ORR punctuality
   open --dry-run       print what open would seed and list, and at what prices; sends nothing
   report --as a|b      report arrivals: a reads Darwin (marketplace); b reads TRUST when it is set up, else a Darwin relay

@@ -54,7 +54,7 @@ export default defineConfig(({ command, mode }) => {
   for (const k of ["DRIP_SECRET", "SPONSOR_SECRET"]) if (env[k] && !process.env[k]) process.env[k] = env[k];
   if (command === "serve" && mode !== "test") {
     loadDevSecret("SPONSOR_SECRET", "passkey-sponsor");
-    loadDevSecret("DRIP_SECRET", "treasury");
+    loadDevSecret("DRIP_SECRET", "drip");
   }
   return {
     define: { global: "globalThis" },

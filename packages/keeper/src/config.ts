@@ -38,10 +38,10 @@ export const OPEN_DEFAULTS = {
   max: 6,
   minMinutes: 10,
   maxMinutes: 40,
-  /** Markets kept open on trains due hours ahead, on top of `max`, and how far ahead those are looked for. */
-  later: 4,
+  /** Markets kept open on trains due hours ahead, on top of `max`, and how far ahead those are looked for: into tomorrow, so a venue can ask the day before. */
+  later: 8,
   laterMinMinutes: 120,
-  laterMaxMinutes: 480,
+  laterMaxMinutes: 26 * 60,
   /** Trains hours ahead are searched for, and markets on them checked for early closing, at most this often. */
   laterEverySeconds: 10 * 60,
   /** Oracle reads observed before scheduled arrival minus this are refused. */

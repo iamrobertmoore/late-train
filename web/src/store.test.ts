@@ -6,11 +6,11 @@ const m = (status: "Open" | "SettledLate" | "Void", hoursAgo: number) => ({ stat
 
 describe("how far back the board reads", () => {
   it("stops at a batch where everything settled long ago", () => {
-    expect(reachesHistory([m("SettledLate", 9), m("Void", 20)], now)).toBe(true);
+    expect(reachesHistory([m("SettledLate", 34), m("Void", 40)], now)).toBe(true);
   });
   it("keeps going while anything is open or recent, or nothing came back", () => {
-    expect(reachesHistory([m("SettledLate", 9), m("Open", 9)], now)).toBe(false);
-    expect(reachesHistory([m("SettledLate", 2), m("SettledLate", 9)], now)).toBe(false);
+    expect(reachesHistory([m("SettledLate", 34), m("Open", 34)], now)).toBe(false);
+    expect(reachesHistory([m("SettledLate", 32), m("SettledLate", 40)], now)).toBe(false);
     expect(reachesHistory([], now)).toBe(false);
   });
 });

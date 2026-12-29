@@ -6,7 +6,7 @@ import { CONTRACTS, PRACTICE_VENUE } from "../config";
 import { canReceiveUsdc, noteTx } from "../chain/escrow";
 import { eventBytes } from "../chain/ledger";
 import { DEFAULT_MINUTES, MAX_MINUTES, PRACTICE_REFUND, REFUND_AFTER, checkAmount, checkMinutes, checkRecipient, finishedTrains, maxDelaySeconds, practiceTrain, termsLine } from "../lib/escrow";
-import { delay, hhmm, shortId, usd, usdcExact } from "../lib/format";
+import { dayLabel, delay, hhmm, shortId, usd, usdcExact } from "../lib/format";
 import { fits, wanted, type DepositRequest } from "../lib/request";
 import { nextListingHint, toRow, type Row } from "../lib/model";
 import * as wallet from "../wallet";
@@ -30,7 +30,7 @@ const pick = (r: Row) => ({ id: r.id, words: trainWords(r), closesAt: r.closesAt
 
 const trainWords = (r: Row): string => {
   const n = trainNames(r.train);
-  return `${hhmm(r.dueAt)}${n.from ? ` from ${n.from}` : ""} to ${n.to}`;
+  return `${hhmm(r.dueAt)}${n.from ? ` from ${n.from}` : ""} to ${n.to}${dayLabel(r.dueAt) === dayLabel(Date.now() / 1000) ? "" : ` on ${dayLabel(r.dueAt)}`}`;
 };
 
 /** Trains someone can still be paid on: real, live, with stakes open (so the oracle has not decided). */
@@ -67,7 +67,7 @@ function practiceBox(rows: Row[], s: State, now: number): Html {
 function trainPicker(rows: Row[], s: State, now: number, req?: DepositRequest): Html {
   if (!s.loaded) return html`<p class="quiet">Reading open trains from testnet…</p>`;
   if (rows.length === 0 && req && wanted(req)) {
-    return html`<div class="result pay__wide"><b>No open train ${wanted(req)} yet</b><p>Trains are listed from about eight hours to ten minutes before they are due, and not every train is. Open this link again nearer the time.</p></div>`;
+    return html`<div class="result pay__wide"><b>No open train ${wanted(req)} yet</b><p>Some trains are listed from the day before, most from about 40 minutes before they are due, and not every train is. Open this link again nearer the time.</p></div>`;
   }
   if (rows.length === 0) {
     return html`<div class="result"><b>No train is open right now</b><p>${nextListingHint(now)} </p></div>${finishedDeals(cachedRecord(), -1)}`;
@@ -77,7 +77,7 @@ function trainPicker(rows: Row[], s: State, now: number, req?: DepositRequest): 
     <div class="pick__rows">${rows.map((r) => {
       const n = trainNames(r.train);
       return html`<input type="radio" name="train" id="train-${r.id}" value="${r.id}">
-      <label for="train-${r.id}" data-closes="${r.closesAt}"><b>${hhmm(r.dueAt)}</b><span>${n.to}<small>from ${n.from}</small></span><small class="pick__close">Open until ${hhmm(r.closesAt)}</small></label>`;
+      <label for="train-${r.id}" data-closes="${r.closesAt}"><b>${hhmm(r.dueAt)}</b><span>${n.to}<small>from ${n.from}</small></span><small class="pick__close">${dayLabel(r.dueAt) === dayLabel(now) ? "" : html`<b>${dayLabel(r.dueAt)}</b> `}Open until ${hhmm(r.closesAt)}</small></label>`;
     })}</div>
   </fieldset>`;
 }
@@ -386,7 +386,7 @@ export function mountPay(main: HTMLElement, market?: number, req?: DepositReques
     update(s) {
       s0 = s;
       const now = Math.floor(Date.now() / 1000);
-      rows = payableRows(s, now).filter((r) => !req || fits(req, { toCrs: r.train.toCrs, due: hhmm(r.dueAt) }));
+      rows = payableRows(s, now).filter((r) => !req || fits(req, { toCrs: r.train.toCrs, dueAt: r.dueAt }, now));
       // A train picked on an earlier screen may not be one this link asks for.
       if (req && s.loaded && form.market !== undefined && picked?.id !== form.market && !rows.some((r) => r.id === form.market)) form.market = undefined;
       if (form.market !== undefined && !rows.some((r) => r.id === form.market) && s.count !== undefined && form.market >= s.count) form.market = undefined;

@@ -140,9 +140,9 @@ const SWAPPED = "The test account was changed in another tab, so nothing was sen
 
 const ESCROW_WORDS: Record<string, string> = {
   "1": "The amount must be at least $0.01.",
-  "2": "There is no such deal on the escrow contract.",
+  "2": "There is no such deposit on the escrow contract.",
   "3": "The oracle has not written this train's arrival yet, so the escrow cannot release.",
-  "4": "This deal has already been released.",
+  "4": "This deposit has already been released.",
   "5": "The refund time must be in the next 30 days.",
   "7": "The escrow contract cannot be the one you pay.",
   "6": "The recipient cannot receive testnet USDC yet. If that is not fixed by the refund time, the payer gets it back.",

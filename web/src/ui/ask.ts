@@ -9,7 +9,7 @@ import { act } from "./accountbar";
 import { html, patch, type Html } from "./dom";
 import { ATTRIBUTION, NOTICE, type View } from "./parts";
 
-const form = { what: "Table for two", to: "", amount: "0.20", minutes: String(DEFAULT_MINUTES), at: "", by: "" };
+const form = { what: "Table for two", to: "", amount: "0.20", minutes: String(DEFAULT_MINUTES), at: "", by: "", on: "" };
 type Field = keyof typeof form;
 
 function mine(): Html {
@@ -34,6 +34,7 @@ export function mountAsk(main: HTMLElement): View {
             <div class="field"><label for="ask-minutes">How late still counts, minutes</label><input id="ask-minutes" name="minutes" inputmode="numeric" autocomplete="off" aria-describedby="ask-minutes-note"><small id="ask-minutes-note" data-note-for="minutes"></small></div>
             <div class="field"><label for="ask-at">Arriving at</label><select id="ask-at" name="at"><option value="">Any listed station</option>${ASKABLE.map((c) => html`<option value="${c}">${stationName(c)}</option>`)}</select><small>Only trains to here are offered.</small></div>
             <div class="field"><label for="ask-by">Due by, UK time</label><input id="ask-by" name="by" type="time"><small>Leave it empty for any time.</small></div>
+            <div class="field"><label for="ask-on">Day of the booking</label><input id="ask-on" name="on" type="date"><small>Trains open for deposits from the day before.</small></div>
             <p class="terms pay__wide" data-terms aria-live="polite"></p>
             <button class="btn btn--primary pay__go" type="submit" data-go>Copy the link</button>
             <p class="stake__note pay__wide" data-result role="status"></p>
@@ -45,7 +46,7 @@ export function mountAsk(main: HTMLElement): View {
         <div class="panel__body">
           <ul class="uses">
             <li><b>They pick a train</b> that fits what you asked for, and leave the deposit.</li>
-            <li><b>They send you the deal page.</b> Check the train and the amount on it.</li>
+            <li><b>They send you the deposit's page.</b> Check the train, the amount and how late counts. It warns you if the deposit was left after the train closed.</li>
             <li><b>The train gets in on time:</b> the deposit is yours. If they turn up, take it off their bill.</li>
             <li><b>The train is late or cancelled:</b> it goes back to them.</li>
           </ul>
@@ -79,7 +80,7 @@ export function mountAsk(main: HTMLElement): View {
       terms.textContent = to.ok ? "Check what you typed above." : "Say who gets the deposit.";
       return undefined;
     }
-    const limits = { ...(form.at ? { at: form.at } : {}), ...(form.by ? { by: form.by } : {}) };
+    const limits = { ...(form.at ? { at: form.at } : {}), ...(form.by ? { by: form.by } : {}), ...(form.on ? { on: form.on } : {}) };
     const train = wanted(limits) ? `the train they pick, ${wanted(limits)},` : "their train";
     terms.textContent = `${what.value}: ${usd(amount.value)} to ${to.value === PRACTICE_VENUE ? "the practice venue" : shortId(to.value)} if ${train} is no more than ${minutes.value} min late. Otherwise they get it back.`;
     return `${location.origin}${location.pathname}${requestHash({ what: what.value, to: to.value, amount: amount.value, minutes: minutes.value, ...limits })}`;

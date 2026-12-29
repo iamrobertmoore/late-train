@@ -31,10 +31,10 @@ function dealBlock(rm: ReplayMarket, t: number): Html {
   return html`${deals.map((d) => {
     const limit = d.maxDelay % 60 === 0 ? `${d.maxDelay / 60} minutes` : `${d.maxDelay} seconds`;
     if (t < d.releasedAt) {
-      return html`<div class="result result--closed"><b>Pay on arrival: ${usd(BigInt(d.amount))} held</b><p>Deal ${d.id} pays the recipient if this train arrives within ${limit} of its timetable, and refunds the payer if not.</p></div>`;
+      return html`<div class="result result--closed"><b>Pay on arrival: ${usd(BigInt(d.amount))} held</b><p>Deposit ${d.id} pays the recipient if this train arrives within ${limit} of its timetable, and refunds the payer if not.</p></div>`;
     }
     const paid = d.payee === "recipient";
-    return html`<div class="result${paid ? " result--paid" : ""}"><b>${paid ? "Paid" : "Refunded"} on arrival: ${usd(BigInt(d.amount))}</b><p>Deal ${d.id} ${paid ? "paid the recipient" : "refunded the payer"} at ${hhmmss(d.releasedAt)}: the train ${paid ? "arrived" : "did not arrive"} within ${limit} of its timetable. ${txLink(d.releaseTx, `Release tx ${shortId(d.releaseTx)}`)}</p></div>`;
+    return html`<div class="result${paid ? " result--paid" : ""}"><b>${paid ? "Paid" : "Refunded"} on arrival: ${usd(BigInt(d.amount))}</b><p>Deposit ${d.id} ${paid ? "paid the recipient" : "refunded the payer"} at ${hhmmss(d.releasedAt)}: the train ${paid ? "arrived" : "did not arrive"} within ${limit} of its timetable. ${txLink(d.releaseTx, `Release tx ${shortId(d.releaseTx)}`)}</p></div>`;
   })}`;
 }
 

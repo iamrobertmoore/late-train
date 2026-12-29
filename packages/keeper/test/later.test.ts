@@ -113,11 +113,11 @@ describe('keeping markets open on later trains', () => {
   };
 
   it('opens them across the window, with one board for each part of it', async () => {
-    const { k, boards, due } = setup(Array.from({ length: 36 }, (_, i) => train(120 + i * 10)));
+    const { k, boards, due } = setup(Array.from({ length: 144 }, (_, i) => train(120 + i * 10)));
     await k.openLater(4);
-    expect(due()).toEqual([120, 210, 300, 390]);
-    expect(boards.map((q) => [q.minMinutes, q.maxMinutes])).toEqual(spans(120, 480));
-    expect(new Set(boards.map((q) => q.stations.join())).size).toBe(4);
+    expect(due()).toEqual([120, 480, 840, 1200]);
+    expect(boards.map((q) => [q.minMinutes, q.maxMinutes])).toEqual(spans(120, 1560));
+    expect(new Set(boards.map((q) => q.stations.join())).size).toBe(5);
   });
 
   it('counts the two pools apart, and a train that comes within 40 minutes moves to the near one', async () => {
@@ -160,14 +160,14 @@ describe('keeping markets open on later trains', () => {
     expect(boards).toHaveLength(2 * once);
   });
 
-  it('says nothing and reads at most twelve boards when no train runs', async () => {
+  it('says nothing and reads at most three rounds of boards when no train runs', async () => {
     const out = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
     const { k, boards } = setup([]);
     await k.openLater(4);
     const said = out.mock.calls.length;
     out.mockRestore();
     expect(said).toBe(0);
-    expect(boards).toHaveLength(12);
+    expect(boards).toHaveLength(3 * 16);
   });
 
   it('still checks each train, and gives up after a few that fail', async () => {

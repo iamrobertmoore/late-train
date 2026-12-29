@@ -3,7 +3,7 @@
  * With no live train listed (or on Christmas Day, or at #/replay) the same board plays back a recorded
  * evening, labelled as a replay on every frame, with the clock on the recorded time and no price to press.
  */
-import { delay, hhmm, hhmmss, londonDate, priceColumn, shortId } from "../lib/format";
+import { dayLabel, delay, hhmm, hhmmss, londonDate, priceColumn, shortId } from "../lib/format";
 import { boardRows, nextListingHint, splitOpen, toRow, type Row } from "../lib/model";
 import * as player from "../replay/player";
 import { snapshotAt, type WatchedRow } from "../replay/timeline";
@@ -45,8 +45,8 @@ function headings(replay: boolean): Html {
             <th scope="col">Due</th>
             <th scope="col">Arriving at</th>
             <th scope="col" class="from">From</th>
-            <th scope="col" class="exp">Expected</th>
-            ${replay ? html`<th scope="col" class="price">Back late</th><th scope="col" class="price">Back on time</th>` : html`<th scope="col" class="price" colspan="2">Deposit</th>`}
+            <th scope="col" class="exp">Arrival</th>
+            ${replay ? html`<th scope="col" class="price">Back late</th><th scope="col" class="price">Back on time</th>` : html`<th scope="col" class="price" colspan="2">Result</th>`}
           </tr>`;
 }
 
@@ -196,8 +196,15 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
       });
     }
     for (const r of backable) items.push({ key: `m${r.id}`, markup: rowMarkup(r, false) });
-    if (later.length > 0) items.push({ key: "later", markup: html`<tr class="row row--group"><th scope="rowgroup" colspan="${COLS}">Due later</th></tr>` });
-    for (const r of later) items.push({ key: `m${r.id}`, markup: rowMarkup(r, false) });
+    // A time alone would not say which day, so each later day has its own heading.
+    const today = dayLabel(now);
+    let heading = "";
+    for (const r of later) {
+      const day = dayLabel(r.dueAt);
+      if (day !== heading) items.push({ key: `later ${day}`, markup: html`<tr class="row row--group"><th scope="rowgroup" colspan="${COLS}">${day === today ? "Due later" : day}</th></tr>` });
+      heading = day;
+      items.push({ key: `m${r.id}`, markup: rowMarkup(r, false) });
+    }
     if (waiting.length > 0) items.push({ key: "waiting", markup: html`<tr class="row row--group"><th scope="rowgroup" colspan="${COLS}">Closed, waiting for the train</th></tr>` });
     for (const r of waiting) items.push({ key: `m${r.id}`, markup: rowMarkup(r, false) });
     if (stuck > 0) items.push({ key: "stuck", markup: html`<tr class="row row--note"><td colspan="${COLS}">${stuck} older ${stuck === 1 ? "train has" : "trains have"} no agreed answer yet. If none comes within six hours, the money goes back.</td></tr>` });

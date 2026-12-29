@@ -185,7 +185,7 @@ export type DealState = "waiting" | "proposed" | "disputed" | "pay" | "refund" |
 
 export interface DealStatus {
   state: DealState;
-  /** "Paid the recipient", "Waiting for the train". */
+  /** "Paid to the venue", "Waiting for the train". */
   title: string;
   text: string;
   /** True once the outcome is final and nothing has been released. */
@@ -231,25 +231,25 @@ export function dealStatus(d: DealRecord, ev: OracleRecord | undefined, now: num
   if (d.released) {
     const to = paidTo === d.recipient ? "recipient" : paidTo === d.sender ? "sender" : ev && releasedTo(d, ev);
     if (to === "sender" && payee === "recipient") {
-      return { state: "refunded", title: "Refunded the payer", text: `The recipient had not been paid by ${hhmm(d.refundAt ?? now)}. The payer got ${usd(d.amount)} back.`, canRelease: false, payee: "sender" };
+      return { state: "refunded", title: "Deposit sent back", text: `The venue had not been paid by ${hhmm(d.refundAt ?? now)}. The payer got ${usd(d.amount)} back.`, canRelease: false, payee: "sender" };
     }
-    if (timedOut && ev) return { state: "refunded", title: "Refunded the payer", text: `${noAnswer} The payer got ${usd(d.amount)} back.`, canRelease: false, payee: "sender" };
+    if (timedOut && ev) return { state: "refunded", title: "Deposit sent back", text: `${noAnswer} The payer got ${usd(d.amount)} back.`, canRelease: false, payee: "sender" };
     // Otherwise it was paid from a final outcome; without the event read, say only that it is done.
     if (!payee || !to) return { state: "paid", title: "Released", text: "The money has been paid out.", canRelease: false };
     return payee === "recipient"
-      ? { state: "paid", title: "Paid the recipient", text: `${why} The recipient was paid ${usd(d.amount)}.`, canRelease: false, payee }
-      : { state: "refunded", title: "Refunded the payer", text: `${why} The payer got ${usd(d.amount)} back.`, canRelease: false, payee };
+      ? { state: "paid", title: "Paid to the venue", text: `${why} The venue was paid ${usd(d.amount)}.`, canRelease: false, payee }
+      : { state: "refunded", title: "Deposit sent back", text: `${why} The payer got ${usd(d.amount)} back.`, canRelease: false, payee };
   }
   if (d.refundAt !== undefined && now >= d.refundAt + GRACE) {
-    return { state: "refund", title: "Ready to refund the payer", text: `Nobody released it within 7 days of its refund time, so it goes back. Anyone can release it now; it refunds the payer ${usd(d.amount)}.`, canRelease: true, payee: "sender" };
+    return { state: "refund", title: "Ready to send back", text: `Nobody released it within 7 days of its refund time, so it goes back. Anyone can release it now; it refunds the payer ${usd(d.amount)}.`, canRelease: true, payee: "sender" };
   }
   if (final) {
     return payee === "recipient"
-      ? { state: "pay", title: "Ready to pay the recipient", text: `${why} Anyone can release it now; it pays the recipient ${usd(d.amount)}.`, canRelease: true, payee }
-      : { state: "refund", title: "Ready to refund the payer", text: `${why} Anyone can release it now; it refunds the payer ${usd(d.amount)}.`, canRelease: true, payee };
+      ? { state: "pay", title: "Ready to pay the venue", text: `${why} Anyone can release it now; it pays the venue ${usd(d.amount)}.`, canRelease: true, payee }
+      : { state: "refund", title: "Ready to send back", text: `${why} Anyone can release it now; it refunds the payer ${usd(d.amount)}.`, canRelease: true, payee };
   }
   if (timedOut) {
-    return { state: "refund", title: "Ready to refund the payer", text: `${noAnswer} Anyone can release it now; it refunds the payer ${usd(d.amount)}.`, canRelease: true, payee: "sender" };
+    return { state: "refund", title: "Ready to send back", text: `${noAnswer} Anyone can release it now; it refunds the payer ${usd(d.amount)}.`, canRelease: true, payee: "sender" };
   }
   if (status === "Proposed") {
     return { state: "proposed", title: "Outcome proposed", text: "The arrival time is in. It becomes final if nobody questions it before its waiting time ends.", canRelease: false };

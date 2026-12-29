@@ -85,7 +85,7 @@ export function answerWords(a: Answer, cfg: { maxAge: number; tolerance: number 
 /** The headline, from what the oracle answered. `outcome` is what any contract asking it would now be told. */
 export function headline(attack: Attack, outcome: number | undefined): { title: string; text: string; fooled: boolean } {
   if (outcome === undefined) {
-    return { title: "Not decided", text: "A contract that asks about this train is told nothing, so no money moves. If it stays that way, stakes and deals are refunded.", fooled: false };
+    return { title: "Not decided", text: "A contract that asks about this train is told nothing, so no money moves. If it stays that way, stakes and deposits go back.", fooled: false };
   }
   if (attack.id === "own") return { title: `Decided: ${delay(outcome)}`, text: "Both reads were fresh and close enough together, so every contract that asks is now told this.", fooled: false };
   if (attack.id === "nudge" && outcome < 300) {

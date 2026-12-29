@@ -5,7 +5,7 @@
  * Pure: no network, no DOM.
  */
 import { DEFAULT_MINUTES, checkAmount, checkMinutes, checkRecipient, type Check } from "./escrow";
-import { usdcExact } from "./format";
+import { dayLabel, fromLondon, londonDate, usdcExact } from "./format";
 import { STATIONS } from "./stations";
 
 export interface DepositRequest {
@@ -18,6 +18,8 @@ export interface DepositRequest {
   at?: string;
   /** The latest scheduled arrival, "19:30", UK time. Absent: any. */
   by?: string;
+  /** The day of the booking, "2026-12-30". Absent: the next time it is `by`, or any day. */
+  on?: string;
 }
 
 export const MAX_WHAT = 40;
@@ -32,26 +34,52 @@ export function checkWhat(text: string): Check<string> {
 
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-const minutesOf = (hhmm: string): number => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+const DAY = /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const dayParts = (day: string) => day.split("-").map(Number) as [number, number, number];
+
+/** A day that exists: 31 February does not. */
+function isDay(text: string): boolean {
+  if (!DAY.test(text)) return false;
+  const [y, m, d] = dayParts(text);
+  const got = londonDate(fromLondon(y, m, d, 12, 0));
+  return got.m === m && got.d === d;
+}
+
+/** The moment "by" means, UK time: on the day asked for, or the next time the clock says it. */
+function deadline(by: string, on: string | undefined, now: number): number {
+  const [h, min] = by.split(":").map(Number) as [number, number];
+  if (on !== undefined) return fromLondon(...dayParts(on), h, min);
+  const t = londonDate(now);
+  const today = fromLondon(t.y, t.m, t.d, h, min);
+  return today >= now ? today : today + 86_400;
+}
 
 /**
- * Whether a train fits what the venue asked for. Times carry no date, so "by" reaches back twelve hours:
- * a table at 00:30 takes the 23:50, and one at 19:30 does not take the 07:42 of the morning after.
+ * Whether a train fits what the venue asked for. "By" reaches back twelve hours from the booking: a table at 00:30
+ * takes the 23:50 of the evening before, and one at 19:30 does not take the 07:12 of that morning.
  */
-export function fits(r: Pick<DepositRequest, "at" | "by">, train: { toCrs?: string; due: string }): boolean {
+export function fits(r: Pick<DepositRequest, "at" | "by" | "on">, train: { toCrs?: string; dueAt: number }, now: number): boolean {
   if (r.at !== undefined && train.toCrs !== r.at) return false;
-  return r.by === undefined || (minutesOf(r.by) - minutesOf(train.due) + 1440) % 1440 < 720;
+  if (r.by !== undefined) {
+    const end = deadline(r.by, r.on, now);
+    return train.dueAt <= end && train.dueAt > end - 12 * 3600;
+  }
+  if (r.on === undefined) return true;
+  const t = londonDate(train.dueAt);
+  const [y, m, d] = dayParts(r.on);
+  return t.y === y && t.m === m && t.d === d;
 }
 
-/** "arriving at East Croydon by 19:30", or nothing when the link leaves both open. */
-export function wanted(r: Pick<DepositRequest, "at" | "by">): string {
+/** "arriving at East Croydon by 19:30 on Wed 30 Dec", or nothing when the link leaves it all open. */
+export function wanted(r: Pick<DepositRequest, "at" | "by" | "on">): string {
   const at = r.at === undefined ? "" : ` at ${STATIONS[r.at] ?? r.at}`;
-  return at || r.by ? `arriving${at}${r.by ? ` by ${r.by}` : ""}` : "";
+  const on = r.on === undefined ? "" : ` on ${dayLabel(fromLondon(...dayParts(r.on), 12, 0))}`;
+  return at || r.by || on ? `arriving${at}${r.by ? ` by ${r.by}` : ""}${on}` : "";
 }
 
-/** "#/pay?for=Table+for+two&to=C...&amount=0.20&within=10&at=ECR&by=19:30" */
+/** "#/pay?for=Table+for+two&to=C...&amount=0.20&within=10&at=ECR&by=19:30&on=2026-12-30" */
 export function requestHash(r: DepositRequest): string {
-  return `#/pay?${new URLSearchParams({ for: r.what, to: r.to, amount: usdcExact(r.amount), within: String(r.minutes), ...(r.at ? { at: r.at } : {}), ...(r.by ? { by: r.by } : {}) })}`;
+  return `#/pay?${new URLSearchParams({ for: r.what, to: r.to, amount: usdcExact(r.amount), within: String(r.minutes), ...(r.at ? { at: r.at } : {}), ...(r.by ? { by: r.by } : {}), ...(r.on ? { on: r.on } : {}) })}`;
 }
 
 /** Reads a request back, or undefined when any part of it is missing or wrong. */
@@ -62,7 +90,8 @@ export function parseRequest(q: URLSearchParams): DepositRequest | undefined {
   const what = checkWhat(q.get("for") ?? "");
   const at = q.get("at") ?? undefined;
   const by = q.get("by") ?? undefined;
+  const on = q.get("on") ?? undefined;
   if (!to.ok || !amount.ok || !minutes.ok || !what.ok) return undefined;
-  if ((at !== undefined && !Object.hasOwn(STATIONS, at)) || (by !== undefined && !CLOCK.test(by))) return undefined;
-  return { to: to.value, amount: amount.value, minutes: minutes.value, what: what.value, ...(at ? { at } : {}), ...(by ? { by } : {}) };
+  if ((at !== undefined && !Object.hasOwn(STATIONS, at)) || (by !== undefined && !CLOCK.test(by)) || (on !== undefined && !isDay(on))) return undefined;
+  return { to: to.value, amount: amount.value, minutes: minutes.value, what: what.value, ...(at ? { at } : {}), ...(by ? { by } : {}), ...(on ? { on } : {}) };
 }

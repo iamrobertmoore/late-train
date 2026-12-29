@@ -44,4 +44,6 @@ jobs:
           REPORTER_B_SECRET: ${{ secrets.REPORTER_B_SECRET }}
           RDM_BOARD_URL: ${{ secrets.RDM_BOARD_URL }}
           RDM_BOARD_KEY: ${{ secrets.RDM_BOARD_KEY }}
+          # No TRUST_* here: the licence for that feed covers one machine for now. Started this way, reporter B
+          # reads Darwin through the public relay, so both reads come from one rail system.
         run: timeout --signal=INT "${MINUTES}m" pnpm keeper loop --max 8 || [ $? -eq 124 ]

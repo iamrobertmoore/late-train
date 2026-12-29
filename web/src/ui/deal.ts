@@ -54,10 +54,10 @@ interface Local {
 
 export function mountDeal(main: HTMLElement, id: number): View {
   main.innerHTML = html`
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Board</a> <span aria-hidden="true">/</span> <a href="#/pay">Pay on arrival</a> <span aria-hidden="true">/</span> <span aria-current="page">Deal ${id}</span></nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Board</a> <span aria-hidden="true">/</span> <a href="#/pay">Pay on arrival</a> <span aria-hidden="true">/</span> <span aria-current="page">Deposit ${id}</span></nav>
     <div class="split">
       <section class="panel" aria-labelledby="deal-title">
-        <header class="panel__head" data-region="head"><h1 id="deal-title" tabindex="-1">Deal ${id}</h1></header>
+        <header class="panel__head" data-region="head"><h1 id="deal-title" tabindex="-1">Deposit ${id}</h1></header>
         <div class="panel__body">
           <div data-region="plates"></div>
           <div data-region="status"></div>
@@ -71,7 +71,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
       </aside>
     </div>
     <div class="plain"><p>${ATTRIBUTION}</p><p><strong>${NOTICE}</strong></p></div>`.value;
-  document.title = `Deal ${id}: Late Train`;
+  document.title = `Deposit ${id}: Late Train`;
 
   const region = (name: string) => main.querySelector<HTMLElement>(`[data-region=${name}]`)!;
   const local: Local = { txs: {} };
@@ -91,7 +91,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
       return;
     }
     if (d === null) {
-      patch(region("plates"), html`<div class="result"><b>No deal ${id}</b><p>The escrow contract has no deal with that number. <a href="#/pay">Make one</a>.</p></div>`);
+      patch(region("plates"), html`<div class="result"><b>No deposit ${id}</b><p>The escrow contract has none with that number. <a href="#/pay">Make one</a>.</p></div>`);
       return;
     }
     const now = Math.floor(Date.now() / 1000);
@@ -108,14 +108,14 @@ export function mountDeal(main: HTMLElement, id: number): View {
 
     patch(
       region("head"),
-      html`<div><h1 id="deal-title" tabindex="-1">${names ? names.to : `Deal ${id}`}${names?.from ? html`<br><span class="from-line">from ${names.from}</span>` : ""}</h1></div><p>Deal ${id}${m ? html`, <a href="#/market/${m.id}">market ${m.id}</a>` : ""}</p>`,
+      html`<div><h1 id="deal-title" tabindex="-1">${names ? names.to : `Deposit ${id}`}${names?.from ? html`<br><span class="from-line">from ${names.from}</span>` : ""}</h1></div><p>Deposit ${id}</p>`,
     );
-    if (names && row) document.title = `Deal ${id}, ${hhmm(row.dueAt)} to ${names.to}: Late Train`;
+    if (names && row) document.title = `Deposit ${id}, ${hhmm(row.dueAt)} to ${names.to}: Late Train`;
     patch(
       region("plates"),
       html`<div class="plates">
         <div><small>Amount</small><b>${amount}</b></div>
-        <div><small>${row?.dueKnown ? "Due" : "Train"}</small><b>${row ? hhmm(row.dueAt) : local.market === null ? "Not listed" : "…"}</b></div>
+        <div><small>${row?.dueKnown ? `Due${dayLabel(row.dueAt) === dayLabel(now) ? "" : ` ${dayLabel(row.dueAt)}`}` : "Train"}</small><b>${row ? hhmm(row.dueAt) : local.market === null ? "Not listed" : "…"}</b></div>
         <div><small>Late after</small><b>${d.maxDelay % 60 === 0 ? `${d.maxDelay / 60} min` : `${d.maxDelay} s`}</b></div>
       </div>`,
     );
@@ -125,7 +125,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
     const paidTo = release?.to || (st.payee === "recipient" ? d.recipient : st.payee === "sender" ? d.sender : undefined);
     patch(
       region("status"),
-      html`${warnings.length ? html`<div class="result result--warn" role="alert" data-deal-warning><b>Do not rely on this deal</b>${warnings.map((w) => html`<p>${w}</p>`)}</div>` : ""}${!isOurs(d, CONTRACTS) ? "" : html`<div class="result result--deal result--${st.state}" data-deal-state="${st.state}">
+      html`${warnings.length ? html`<div class="result result--warn" role="alert" data-deal-warning><b>Do not rely on this deposit</b>${warnings.map((w) => html`<p>${w}</p>`)}</div>` : ""}${!isOurs(d, CONTRACTS) ? "" : html`<div class="result result--deal result--${st.state}" data-deal-state="${st.state}">
         <b>${st.title}</b>
         <p>${st.text}</p>
         ${practice ? html`<p class="stake__note" data-practice>This was a practice run. The train was already in when the deposit was left, so the answer was known. On a real booking, deposits close before the train is due.</p>` : ""}
@@ -165,6 +165,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
         <div><dt>Late or cancelled</dt><dd>Refunds the payer</dd></div>
         ${d.refundAt === undefined ? "" : html`<div><dt>No result</dt><dd>Refunds the payer from ${hhmm(d.refundAt)}, ${dayLabel(d.refundAt)}</dd></div>`}
         ${row?.dueKnown ? html`<div><dt>Due</dt><dd>${hhmm(row.dueAt)}, ${dayLabel(row.dueAt)}</dd></div>` : ""}
+        ${m ? html`<div><dt>This train on the board</dt><dd><a href="#/market/${m.id}">Market ${m.id}</a></dd></div>` : ""}
         <div><dt>Oracle event</dt><dd class="quiet">${local.event?.subject ?? shortId(d.event, 6, 6)}</dd></div>
         <div><dt>Escrow contract</dt><dd>${contractLink(escrowOf(id))}</dd></div>
         <div><dt>Oracle contract</dt><dd>${contractLink(d.oracle)}</dd></div>
@@ -230,7 +231,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
     } catch (err) {
       local.releasing = undefined;
       const text = err instanceof Error ? err.message : String(err);
-      local.releaseError = /NotFinal|#3\b/.test(text) ? "The arrival time is not final yet." : /Released|#4\b/.test(text) ? "Someone has already released this deal." : wallet.explainEscrow(err);
+      local.releaseError = /NotFinal|#3\b/.test(text) ? "The arrival time is not final yet." : /Released|#4\b/.test(text) ? "Someone has already released this deposit." : wallet.explainEscrow(err);
     }
     render();
   });

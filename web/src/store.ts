@@ -74,8 +74,11 @@ async function readBatch(ids: number[]): Promise<void> {
   answers.forEach((e, i) => e && state.oracle.set(ask[i]!.id, e));
 }
 
-/** Stakes go back 6 hours after a market closes, so nothing listed long before that can still be open. */
-const LIVE_FOR = 8 * 3600;
+/**
+ * The keeper lists trains up to 26 hours ahead, and stakes go back 6 hours after a market closes, so nothing
+ * listed long before that can still be open.
+ */
+const LIVE_FOR = 33 * 3600;
 
 /** A batch, newest first, reaches back past everything that could still be open. */
 export function reachesHistory(batch: Pick<MarketRecord, "status" | "closesAt">[], at: number): boolean {

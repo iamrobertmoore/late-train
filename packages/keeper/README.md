@@ -47,13 +47,13 @@ its hash on the next run, and everything else is on chain or in the state file.
 
 | Command | What it does |
 |---|---|
-| `open [--max 6] [--later 4]` | Keeps up to `--max` markets taking stakes on trains due soon, and up to `--later` on trains due hours ahead (see "Trains hours ahead"). For the first, picks trains due 10 to 40 minutes from now at a fixed set of large stations (`--stations` to change it), one per route, none that join or divide, and only trains that both the marketplace and the relay know. For each: oracle `open` with subject `gb-rail:arr:<rid>:<CRS>`, `not_before` 15 minutes before the scheduled arrival and no dispute window; then, if the route has no record on the market contract yet, `seed_route` with its operator's published punctuality (see "Where prices start"); then market `list` with route `<origin>-<station>`, a label such as "16:15 Leicester from London St Pancras (Intl)", staking closing 2 minutes before the scheduled arrival, and "late" meaning 300 seconds or more. |
+| `open [--max 6] [--later 8]` | Keeps up to `--max` markets taking stakes on trains due soon, and up to `--later` on trains due hours ahead (see "Trains hours ahead"). For the first, picks trains due 10 to 40 minutes from now at a fixed set of large stations (`--stations` to change it), one per route, none that join or divide, and only trains that both the marketplace and the relay know. For each: oracle `open` with subject `gb-rail:arr:<rid>:<CRS>`, `not_before` 15 minutes before the scheduled arrival and no dispute window; then, if the route has no record on the market contract yet, `seed_route` with its operator's published punctuality (see "Where prices start"); then market `list` with route `<origin>-<station>`, a label such as "16:15 Leicester from London St Pancras (Intl)", staking closing 2 minutes before the scheduled arrival, and "late" meaning 300 seconds or more. |
 | `report --as a` / `--as b` | For every open market whose scheduled arrival has passed, reads that reporter's source only (for B, TRUST or its backup as above). If the train has arrived it reports the delay in seconds (actual minus scheduled arrival, negative when early); if it was cancelled or will not call there it reports VOID (`-170141183460469231731687303715884105728`, i128::MIN). `observed_at` is the time the source answered. A read already on chain with the same value is left until it nears the oracle's 180 s freshness limit, then refreshed. A train with no outcome 6 hours after its scheduled arrival is no longer read. |
-| `open --dry-run [--max 6] [--later 4]` | Plans up to `--max` and `--later` trains as `open` would, whatever is already open: for each, the route's record, the seed it would send and the prices the listing would fix. The seed is simulated as the admin but nothing is sent and no state file is written. |
+| `open --dry-run [--max 6] [--later 8]` | Plans up to `--max` and `--later` trains as `open` would, whatever is already open: for each, the route's record, the seed it would send and the prices the listing would fix. The seed is simulated as the admin but nothing is sent and no state file is written. |
 | `settle` | Settles every market whose oracle outcome is final. Winners are paid in the settle transaction. |
-| `tick [--max 6] [--later 4]` | Once: close early, open, `report --as a`, `report --as b`, `settle`, release pay-on-arrival deals whose event is decided, then open later trains. A step that fails is logged and the rest go on. |
-| `loop [--interval 60] [--max 6] [--later 4]` | `tick` every 60 seconds. |
-| `scan [--max 6] [--later 4]` | Shows what `open` would pick now. Sends nothing. |
+| `tick [--max 6] [--later 8]` | Once: close early, open, `report --as a`, `report --as b`, `settle`, release pay-on-arrival deals whose event is decided, then open later trains. A step that fails is logged and the rest go on. |
+| `loop [--interval 60] [--max 6] [--later 8]` | `tick` every 60 seconds. |
+| `scan [--max 6] [--later 8]` | Shows what `open` would pick now. Sends nothing. |
 | `rebuild` | Rebuilds the state file from chain (`market_count`, `market(i)` and each market's oracle subject). |
 | `status` | Lists the markets in the state file. |
 | `stats [--json]` | Totals for the current market contract, read from chain only: markets listed, open, settled late, settled on time, void (the train did not run) and expired; total staked; reads the oracle refused across those events; and, of the decided events, how many had two identical reads and how many differed but stayed inside the oracle's tolerance. `--json` prints the same as JSON on stdout (log lines go to stderr). |
@@ -84,16 +84,17 @@ Contract ids and the RPC URL come from `deployments/testnet.json`.
 ## Trains hours ahead
 
 A train due in 20 minutes is too soon to plan a deposit around, so the keeper also keeps up to
-`--later` markets (4 unless told otherwise, 0 for none) on trains due 2 to 8 hours from now.
+`--later` markets (8 unless told otherwise, 0 for none) on trains due 2 to 26 hours from now, so
+someone can ask for a deposit the day before.
 
 - **Counted apart.** `--max` counts open markets on trains due within 40 minutes, `--later` those
   due after that. A later train becomes a near one when it gets there. A route may have one
   market in each group, but one train never has two.
-- **Spread out.** The 2 to 8 hours are cut into as many equal parts as markets wanted. The next
+- **Spread out.** The 2 to 26 hours are cut into as many equal parts as markets wanted. The next
   train comes from the part with the fewest, then the station with the fewest, then it is the
   soonest.
 - **Few feed calls.** It searches at most every 10 minutes and only when there is room: one
-  station's board for each 90 minutes of the window, and at most three rounds of that (12 boards).
+  station's board for each 90 minutes of the window, and at most three rounds of that (48 boards).
   When no train runs that far ahead, it logs nothing.
 - **Same checks as any other train.** TRUST is not asked, as it only knows a train once it is
   activated, not long before it runs.

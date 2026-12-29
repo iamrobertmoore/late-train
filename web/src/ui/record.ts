@@ -18,8 +18,8 @@ function plates(s: RecordSummary | undefined): Html {
       <div><small>Trains settled</small><b>${v((s) => count(decidedTrains(s)))}</b></div>
       <div><small>Late, 5 min or more</small><b>${v((s) => s.late.toLocaleString("en-GB"))}</b></div>
       <div><small>On time</small><b>${v((s) => s.onTime.toLocaleString("en-GB"))}</b></div>
-      <div><small>Refunded: cancelled or no answer</small><b>${v((s) => s.void + s.expired)}</b></div>
-      <div><small>Deals paid / refunded</small><b>${v((s) => `${s.deals.paid} / ${s.deals.refunded}`)}</b></div>
+      <div><small>No result: cancelled or reads disagreed</small><b>${v((s) => s.void + s.expired)}</b></div>
+      <div><small>Deposits paid out / sent back</small><b>${v((s) => `${s.deals.paid} / ${s.deals.refunded}`)}</b></div>
     </div>
     <div class="plates plates--wide plates--second">
       <div><small>Trains with a stake</small><b>${v((s) => s.stakedTrains)}</b></div>
@@ -111,13 +111,13 @@ const FIRST_DEALS = 6;
 
 function deals(s: RecordSummary | undefined, all: boolean): Html {
   if (!s) return html`<p class="quiet">Reading the escrow…</p>`;
-  if (s.deals.rows.length === 0) return html`<p class="quiet">No deal has been made yet.</p>`;
-  const word = { paid: "Paid the recipient", refunded: "Refunded the payer", waiting: "Waiting for the train" };
+  if (s.deals.rows.length === 0) return html`<p class="quiet">No deposit has been left yet.</p>`;
+  const word = { paid: "Paid to the venue", refunded: "Deposit sent back", waiting: "Waiting for the train" };
   return html`<table class="data">
-    <caption class="visually-hidden">Pay on arrival deals</caption>
-    <thead><tr><th scope="col">Deal</th><th scope="col">What happened</th><th scope="col" class="num">Amount</th></tr></thead>
-    <tbody>${s.deals.rows.slice(0, all ? undefined : FIRST_DEALS).map((d) => html`<tr><td><a href="#/pay/${d.id}">Deal ${d.id}</a></td><td>${word[d.state]}${d.to !== undefined && d.value !== undefined ? html`<br><small class="quiet">${dealStory({ to: d.to, value: d.value, ...(d.limit === undefined ? {} : { limit: d.limit }) })}</small>` : ""}</td><td class="num">${usd(d.amount)}</td></tr>`)}</tbody>
-  </table>${all || s.deals.rows.length <= FIRST_DEALS ? "" : html`<p><button class="btn btn--small" type="button" data-act="all-deals">Show all ${s.deals.rows.length} deposits</button></p>`}`;
+    <caption class="visually-hidden">Pay on arrival deposits</caption>
+    <thead><tr><th scope="col">Deposit</th><th scope="col">What happened</th><th scope="col" class="num">Amount</th></tr></thead>
+    <tbody>${s.deals.rows.slice(0, all ? undefined : FIRST_DEALS).map((d) => html`<tr><td><a href="#/pay/${d.id}">Deposit ${d.id}</a></td><td>${word[d.state]}${d.to !== undefined && d.value !== undefined ? html`<br><small class="quiet">${dealStory({ to: d.to, value: d.value, ...(d.limit === undefined ? {} : { limit: d.limit }) })}</small>` : ""}</td><td class="num">${usd(d.amount)}</td></tr>`)}</tbody>
+  </table>${all || s.deals.rows.length <= FIRST_DEALS ? "" : html`<p><button class="btn btn--small" type="button" data-act="all-deals">Show all ${s.deals.rows.length} deposits</button></p>`}${s.deals.practice ? html`<p class="quiet">Not counted: ${s.deals.practice} practice ${s.deals.practice === 1 ? "deposit" : "deposits"} left on trains that were already in.</p>` : ""}`;
 }
 
 function syncText(d: RecordData | undefined, error: string | undefined, counting: boolean): Html {
@@ -134,7 +134,7 @@ export function mountRecord(main: HTMLElement): View {
     <div class="head">
       <div>
         <h1 tabindex="-1">The record</h1>
-        <p>Every train the oracle settled on testnet, counted from the contracts. <a href="#/fool">Try to fool the oracle</a>.</p>
+        <p>Every train the oracle settled on testnet, counted from the contracts. <a href="#/fool">Try to fool the oracle</a>, or see <a href="#/pool">the pool</a> that takes the other side of each stake.</p>
       </div>
       <p class="sync" data-region="sync" aria-live="polite"></p>
     </div>
@@ -146,7 +146,7 @@ export function mountRecord(main: HTMLElement): View {
         <div class="panel__body" data-region="checks"></div>
       </section>
       <section class="panel" aria-labelledby="deals-title">
-        <header class="panel__head"><h2 id="deals-title">Pay on arrival</h2><p><a href="#/pay">Make a deal</a></p></header>
+        <header class="panel__head"><h2 id="deals-title">Pay on arrival</h2><p><a href="#/pay">Leave a deposit</a></p></header>
         <div class="panel__body" data-region="deals"></div>
       </section>
     </div>
