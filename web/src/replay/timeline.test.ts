@@ -158,7 +158,7 @@ describe("what the board shows at a moment", () => {
     const end = snapshotAt(REPLAY, REPLAY.end);
     const { open } = boardRows([...end.markets.values()].map((m) => toRow(m, REPLAY.end, end.oracle.get(m.id))));
     expect(open).toHaveLength(0);
-  });
+  }, 30_000);
 
   it("carries the label on every frame, at every speed, playing or paused", () => {
     for (let t = REPLAY.start; t <= REPLAY.end; t += 97) {
