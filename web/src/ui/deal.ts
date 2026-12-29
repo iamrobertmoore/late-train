@@ -113,7 +113,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
       html`<div class="plates">
         <div><small>Amount</small><b>${amount}</b></div>
         <div><small>${row?.dueKnown ? "Due" : "Train"}</small><b>${row ? hhmm(row.dueAt) : local.market === null ? "Not listed" : "…"}</b></div>
-        <div><small>Pays within</small><b>${d.maxDelay % 60 === 0 ? `${d.maxDelay / 60} min` : `${d.maxDelay} s`}</b></div>
+        <div><small>Late after</small><b>${d.maxDelay % 60 === 0 ? `${d.maxDelay / 60} min` : `${d.maxDelay} s`}</b></div>
       </div>`,
     );
 
@@ -181,8 +181,8 @@ export function mountDeal(main: HTMLElement, id: number): View {
         local.cfg = cfg;
       }
       render();
-      if (r && !local.market && !listed(r.event)) {
-        // Older than the board reads. A failed look-up is tried again with the next poll.
+      if (r && local.market === undefined && !listed(r.event)) {
+        // Older than the board reads. Looked up once: null means no market names it. A failed look-up is tried again with the next poll.
         local.market = await findMarket(r.event);
         render();
       }

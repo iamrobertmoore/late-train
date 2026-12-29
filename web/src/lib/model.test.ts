@@ -108,7 +108,7 @@ describe("expected column", () => {
   const due = { at: at(15, 57), known: true };
   it("waits for a read before the train is due, then says the feed is being read", () => {
     expect(expectedText(market({}), due, at(15, 40))).toEqual({ text: "No read yet", tone: "muted" });
-    expect(expectedText(market({}), due, at(15, 58))).toEqual({ text: "Reading feed", tone: "muted" });
+    expect(expectedText(market({}), due, at(15, 58))).toEqual({ text: "Checking the feed", tone: "muted" });
   });
   it("shows the arrival from a read, amber when late", () => {
     const ev = oracle({ reads: [{ reporter: "A", value: 372n, observedAt: at(16, 4) }, { reporter: "B", value: 365n, observedAt: at(16, 4) }] });

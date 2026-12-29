@@ -21,12 +21,18 @@ failed=""
 fail() { failed="$failed  $1"$'\n'; echo "FAILED: $1"; }
 say() { printf '[%3d s] %s\n' "$SECONDS" "$1"; }
 
+node_major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+if [ "$node_major" -lt 24 ]; then
+  echo "This needs Node 24 or newer, which runs the TypeScript files directly. Found: $(node -v 2>/dev/null || echo none)."
+  exit 1
+fi
+
 if ! command -v cargo >/dev/null; then
   echo "This takes about 1 minute. cargo is not installed, so the contract tests will be skipped."
 elif [ -d target/debug/deps ]; then
   echo "This takes about 1 minute."
 else
-  echo "This takes about 2 minutes on a fresh clone (longer if the crates have to be downloaded on a slow line), most of it compiling the contracts and their tests."
+  echo "This takes 2 to 5 minutes on a fresh clone (longer if the crates have to be downloaded on a slow line), most of it compiling the contracts and their tests."
 fi
 
 # The contracts compile and test in the background, at low priority, while the rest runs.

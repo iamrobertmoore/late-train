@@ -163,7 +163,7 @@ export function expectedText(
     const s = Number(reads.reduce((lo, r) => (r.value < lo ? r.value : lo), reads[0]!.value));
     return { text: arrivalText(s, due), tone: s >= m.lateAfter ? "late" : "plain" };
   }
-  return { text: now < due.at ? "No read yet" : "Reading feed", tone: "muted" };
+  return { text: now < due.at ? "No read yet" : "Checking the feed", tone: "muted" };
 }
 
 export function toRow(m: MarketRecord, now: number, oracle?: OracleRecord): Row {

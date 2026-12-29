@@ -1,8 +1,8 @@
-# What the first testers did
+# What outside testing found
 
-On 27 Dec 2026 I posted the site in a local WhatsApp group and people tried it that morning. They made 12 deposits on testnet, [18](https://late-train-uk.vercel.app/#/pay/18) to [29](https://late-train-uk.vercel.app/#/pay/29), with test money and the practice venue. They were testing it because I asked, so this says how usable it was that day. It doesn't show that anyone would pay a real deposit this way. I left it open to anyone in the group, so I don't know how many people it was.
+On 27 Dec 2026 I posted the site in a local WhatsApp group and asked for testing. I don't know who tested it or how many they were, and the feedback reached me as one list each time. The record shows 12 deposits that morning, [18](https://late-train-uk.vercel.app/#/pay/18) to [29](https://late-train-uk.vercel.app/#/pay/29), from 12 new accounts inside eleven minutes, several of them 25 seconds apart and all, as far as my logs show, from one connection. So read it as one methodical round of testing, not as twelve people. It was test money and the practice venue, and it was done because I asked, so this says how usable the site was that day. It doesn't show that anyone would pay a real deposit this way.
 
-They scored it 7 out of 10 overall. The highest mark was 9 for the idea and the lowest was 5 for getting started the first time. I fixed what they'd hit, and more people from the group tried it that afternoon. The second score was 8.5.
+The first list gave it 7 out of 10 overall, with 9 for the idea and 5 for getting started the first time. I fixed what it named and asked again that afternoon. The second list gave it 8.5.
 
 ## What broke in the morning, and what I changed
 
@@ -20,7 +20,7 @@ They scored it 7 out of 10 overall. The highest mark was 9 for the idea and the 
 
 ## The afternoon
 
-They left five more deposits, [31](https://late-train-uk.vercel.app/#/pay/31) to [35](https://late-train-uk.vercel.app/#/pay/35). Four trains were in time and the practice venue was paid. The fifth, the 14:23 into Gatwick Airport, got in four minutes late on a three minute limit, and [the deposit went back](https://late-train-uk.vercel.app/#/pay/32) with nobody asking for it. Every account got its test money. This is what was left, and what I changed:
+The second round left five more deposits, one after another, [31](https://late-train-uk.vercel.app/#/pay/31) to [35](https://late-train-uk.vercel.app/#/pay/35). Four trains were in time and the practice venue was paid. The fifth, the 14:23 into Gatwick Airport, got in four minutes late on a three minute limit, and [the deposit went back](https://late-train-uk.vercel.app/#/pay/32) with nobody asking for it. Every account got its test money. This is what was left, and what I changed:
 
 | What they hit | What changed |
 |---|---|

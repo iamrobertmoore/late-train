@@ -48,7 +48,7 @@ function results(d: RecordData | undefined): Html {
         <td class="num">${usd(r.staked - r.paid, { sign: true })}</td>
       </tr>`;
     })}</tbody>
-    <tfoot><tr><td class="opt"></td><th scope="row" colspan="2">${backed} backed of ${settled} settled${latest.length < backed ? html`, latest ${latest.length} shown` : ""}</th><td class="opt"></td><td class="opt"></td><td class="num">${usd(result, { sign: true })}</td></tr></tfoot>
+    <tfoot><tr><td class="opt"></td><th scope="row" colspan="2">${backed} backed of ${settled} ended${latest.length < backed ? html`, latest ${latest.length} shown` : ""}</th><td class="opt"></td><td class="opt"></td><td class="num">${usd(result, { sign: true })}</td></tr></tfoot>
   </table>`;
 }
 
@@ -95,7 +95,7 @@ export function mountPool(main: HTMLElement): View {
     <div class="head">
       <div>
         <h1 tabindex="-1">The pool</h1>
-        <p>The counterparty to every market. Providers fund it and take its result.</p>
+        <p>The counterparty to every market. Anyone can fund it, and shares its profit or loss.</p>
       </div>
       <p class="sync" data-region="sync" aria-live="polite"></p>
     </div>

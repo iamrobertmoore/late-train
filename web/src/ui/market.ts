@@ -129,7 +129,7 @@ function closedBlock(r: Row): Html {
     return html`<div class="result result--closed"><b>Held: reads refused</b><p>The oracle turned down a read that was stale or did not match the other reporter's. They keep reading. If the two never agree, every stake is refunded.</p></div>`;
   }
   const early = closedEarly(r) ? `They closed early, at ${hhmm(r.closesAt)}, because the live feed no longer matched the price: the train was forecast late, cancelled or already in. Stakes placed before that keep their price. ` : "";
-  return html`<div class="result result--closed"><b>Stakes are closed</b><p>${early}The market settles once the oracle writes the arrival. ${r.expected.text === "Reading feed" ? "The reporters are reading the feed now." : ""}</p></div>`;
+  return html`<div class="result result--closed"><b>Stakes are closed</b><p>${early}The market settles once the oracle writes the arrival. ${r.expected.text === "Checking the feed" ? "The reporters are reading the feed now." : ""}</p></div>`;
 }
 
 export function positionsTable(m: MarketRecord, index: TxIndex, none = "No one has backed this train yet."): Html {

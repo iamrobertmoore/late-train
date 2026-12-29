@@ -32,7 +32,7 @@ For the checks that need no keys, no rail licence and nothing sent (Node 24 and 
 pnpm judge
 ```
 
-It takes about 2 minutes on a fresh clone and under 1 minute after that. It checks every
+It takes 2 to 5 minutes on a fresh clone, most of it compiling, and under 1 minute after that. It checks every
 transaction cited in the README and docs/EVIDENCE.md on Horizon, prints what the market and oracle contracts hold now (markets listed,
 settled late and on time, how closely the two reporters agreed), and runs the tests. It exits
 non-zero if anything fails. Without cargo it skips the contract tests, says so, and can still exit 0.
@@ -51,7 +51,7 @@ node scripts/verify-evidence.mjs
 
 It finds every transaction hash in `README.md` and `docs/EVIDENCE.md`, looks each one up on Horizon testnet and
 prints whether it succeeded and when its ledger closed. It exits non-zero if any hash is
-missing or failed. Last run, 26 Dec 2026: 61 of 61 found and successful.
+missing or failed. Last run, 29 Dec 2026: 61 of 61 found and successful.
 
 | Check | Command | Last result (21 Dec 2026 unless dated) |
 |---|---|---|
@@ -63,7 +63,7 @@ missing or failed. Last run, 26 Dec 2026: 61 of 61 found and successful.
 | Deployed code matches source | `scripts/verify-deployed.sh` | 6 of 6 contracts match with rustc 1.98.1, 29 Dec |
 | On-chain evidence | `node scripts/verify-evidence.mjs` | 61 of 61 successful, 29 Dec |
 | TypeScript tests | `pnpm test` | 384 passed, 1 skipped (the live test), 29 Dec |
-| Site, in a browser | `cd web && node e2e/listeners.mjs`, `e2e/balance.mjs`, `e2e/widths.mjs`, `e2e/testers.mjs` (dev server running) | one submit handler per screen; the first testers' problems stay fixed; a payout shows without a reload; no overflow from 360 to 1600 px |
+| Site, in a browser | `cd web && node e2e/listeners.mjs`, `e2e/balance.mjs`, `e2e/widths.mjs`, `e2e/testers.mjs` (dev server running) | one submit handler per screen; the problems outside testing found stay fixed; a payout shows without a reload; no overflow from 360 to 1600 px |
 
 Tests per crate and package:
 

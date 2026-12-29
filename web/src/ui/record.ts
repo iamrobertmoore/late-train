@@ -18,7 +18,7 @@ function plates(s: RecordSummary | undefined): Html {
       <div><small>Trains settled</small><b>${v((s) => count(decidedTrains(s)))}</b></div>
       <div><small>Late, 5 min or more</small><b>${v((s) => s.late.toLocaleString("en-GB"))}</b></div>
       <div><small>On time</small><b>${v((s) => s.onTime.toLocaleString("en-GB"))}</b></div>
-      <div><small>Refunded: no run or no answer</small><b>${v((s) => s.void + s.expired)}</b></div>
+      <div><small>Refunded: cancelled or no answer</small><b>${v((s) => s.void + s.expired)}</b></div>
       <div><small>Deals paid / refunded</small><b>${v((s) => `${s.deals.paid} / ${s.deals.refunded}`)}</b></div>
     </div>
     <div class="plates plates--wide plates--second">
@@ -64,7 +64,7 @@ function trains(s: RecordSummary | undefined, error: string | undefined, all: bo
   }
   if (s.rows.length === 0) return html`<tr class="row row--note"><td colspan="6"><b>No train has settled yet.</b></td></tr>`;
   const shown = all ? s.rows : s.rows.slice(0, FIRST_ROWS);
-  const every = d?.csv && d.countedTrains !== undefined && d.countedTo !== undefined ? html` <a href="${d.csv}" download="late-train-record.csv">The ${count(d.countedTrains)} settled by ${hhmm(d.countedTo)} on ${dayLabel(d.countedTo)}, as a CSV</a>` : "";
+  const every = d?.csv && d.countedTrains !== undefined && d.countedTo !== undefined ? html` <a href="${d.csv}" download="late-train-record.csv">All ${count(d.countedTrains)} that ended by ${hhmm(d.countedTo)} on ${dayLabel(d.countedTo)}, refunds included, as a CSV</a>` : "";
   const more =
     shown.length < s.rows.length
       ? html`<tr class="row row--note"><td colspan="6"><button class="btn btn--small btn--board" type="button" data-act="all">Show ${s.rows.length < s.trains ? `the latest ${s.rows.length}` : `all ${s.rows.length} trains`}</button> Latest ${shown.length} shown.${every}</td></tr>`
@@ -99,8 +99,8 @@ function checks(d: RecordData | undefined): Html {
     <div><dt>Market v1, 21 Dec</dt><dd>${contractLink(CONTRACTS.marketV1)}</dd></div>
     <div><dt>Oracle</dt><dd>${contractLink(CONTRACTS.oracle)}</dd></div>
     <div><dt>Pay on arrival escrow</dt><dd>${contractLink(CONTRACTS.escrow)}</dd></div>
-    <div><dt>Settled on v2, on v1</dt><dd>${s ? `${s.byContract.v2}, ${s.byContract.v1}` : "…"}</dd></div>
-    <div><dt>Reads that differed, within ${s?.oracle.tolerance ?? 60} s</dt><dd>${s ? s.oracle.withinTolerance : "…"}</dd></div>
+    <div><dt>Ended on v2, on v1, refunds included</dt><dd>${s ? `${s.byContract.v2}, ${s.byContract.v1}` : "…"}</dd></div>
+    <div><dt>Reads 1 to ${s?.oracle.tolerance ?? 60} s apart</dt><dd>${s ? s.oracle.withinTolerance : "…"}</dd></div>
     <div><dt>Largest gap between two reads</dt><dd>${gap === null || gap === undefined ? "…" : `${gap} s`}</dd></div>
     <div><dt>Not settled: open now, or left on v1</dt><dd>${s ? s.open : "…"}</dd></div>
   </dl>`;
@@ -228,7 +228,7 @@ export function recordLine(d: RecordData | undefined): Html {
   if (!d) return html``;
   const back = lastDeal(d.summary, "refunded");
   return html`<ul class="proofs">
-      ${back ? html`<li><a href="#/pay/${back.id}"><b>See the last deposit sent back</b><span>${dealStory(back)}</span></a></li>` : ""}
+      ${back ? html`<li><a href="#/pay/${back.id}"><b>See the last deposit sent back</b><span>${usd(back.amount)} back. ${dealStory(back)}</span></a></li>` : ""}
       <li><a href="#/record"><b>See the record</b><span>${recordStrip(d.summary)}</span></a></li>
       <li><a href="#/fool"><b>Try to fool the oracle</b><span>Send it two false reads and see what it says</span></a></li>
     </ul>`;

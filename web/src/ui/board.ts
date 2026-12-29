@@ -200,7 +200,7 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
     for (const r of later) items.push({ key: `m${r.id}`, markup: rowMarkup(r, false) });
     if (waiting.length > 0) items.push({ key: "waiting", markup: html`<tr class="row row--group"><th scope="rowgroup" colspan="${COLS}">Closed, waiting for the train</th></tr>` });
     for (const r of waiting) items.push({ key: `m${r.id}`, markup: rowMarkup(r, false) });
-    if (stuck > 0) items.push({ key: "stuck", markup: html`<tr class="row row--note"><td colspan="${COLS}">${stuck} older ${stuck === 1 ? "train has" : "trains have"} no agreed answer yet. With none six hours after stakes closed, the money goes back.</td></tr>` });
+    if (stuck > 0) items.push({ key: "stuck", markup: html`<tr class="row row--note"><td colspan="${COLS}">${stuck} older ${stuck === 1 ? "train has" : "trains have"} no agreed answer yet. If none comes within six hours, the money goes back.</td></tr>` });
     patchKeyed(body, items);
     // Settlement links arrive from the event feed after the rows; filling them in place keeps the write-in running.
     for (const r of recent) {
@@ -209,7 +209,7 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
       if (slot && hash) patch(slot, txLink(hash, `tx ${shortId(hash)}`));
     }
     remember(live, rows);
-    patch(region("rule"), html`Open a train to see its prices and back it late or on time. There, late means ${lateWords(open.length ? open : rows)} or more.`);
+    patch(region("rule"), html`Each train also has a market: open one to back it late or on time. In the market, late means ${lateWords(open.length ? open : rows)} or more.`);
     patch(region("replay"), replayBar(open.find((r) => r.train.replay)?.train));
     patch(region("plain"), html`An arrival counts only when two reporters read it separately, at the time, and agree. <a href="#/pool">See the pool</a>`);
   }
