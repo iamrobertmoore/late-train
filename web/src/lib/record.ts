@@ -5,7 +5,7 @@
  */
 import type { DealRecord } from "./escrow";
 import { count } from "./format";
-import { payeeFor, releasedTo } from "./escrow";
+import { isPractice, payeeFor, releasedTo } from "./escrow";
 import { isCheck, parseTrain } from "./label";
 import { dueAt, paidOut, VOID, type MarketRecord, type OracleRecord } from "./model";
 
@@ -93,6 +93,8 @@ export interface RecordSummary {
     refunded: number;
     /** Not released yet. */
     waiting: number;
+    /** Made on a train already in, to see one finish. In none of the numbers above, nor in `rows`. */
+    practice: number;
     /** USDC paid to recipients. */
     paidAmount: bigint;
     /** Each deal, latest first. */
@@ -169,7 +171,7 @@ export function aggregateRecord(i: RecordInput): RecordSummary {
     paid: 0n,
     refunded: 0n,
     oracle: { reads: 0, refusals: 0, eventsWithRefusals: 0, decided: 0, identical: 0, withinTolerance: 0, tolerance: i.tolerance, maxGap: null },
-    deals: { total: i.deals.length, paid: 0, refunded: 0, waiting: 0, paidAmount: 0n, rows: [] },
+    deals: { total: 0, paid: 0, refunded: 0, waiting: 0, practice: 0, paidAmount: 0n, rows: [] },
     pool: { settled: 0, backed: 0, result: 0n, rows: [] },
     rows: [],
   };
@@ -269,6 +271,11 @@ export function aggregateRecord(i: RecordInput): RecordSummary {
 
   for (const d of i.deals) {
     const ev = i.events.get(d.event);
+    if (isPractice(d, ev)) {
+      s.deals.practice++;
+      continue;
+    }
+    s.deals.total++;
     // Counted as paid only when the outcome proves it: a deal that ran out of time was refunded.
     const state = !d.released ? "waiting" : ev && releasedTo(d, ev) === "recipient" ? "paid" : "refunded";
     s.deals[state]++;

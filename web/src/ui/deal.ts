@@ -6,7 +6,7 @@ import { CONTRACTS, POLL_MS, REPORTERS, escrowOf, expert, horizonTx, PRACTICE_VE
 import { RelayUnavailable, dealTxs, noteTx, readDeal, releaseViaRelay, type DealTxs } from "../chain/escrow";
 import { findMarket } from "../chain/find";
 import { readOracleConfig, readOracleEvents } from "../chain/reads";
-import { dealStatus, dealWarnings, isOurs, type DealRecord } from "../lib/escrow";
+import { dealStatus, dealWarnings, isOurs, isPractice, span, type DealRecord } from "../lib/escrow";
 import { dayLabel, hhmm, hhmmss, shortId, usd } from "../lib/format";
 import { toRow, type MarketRecord, type OracleRecord } from "../lib/model";
 import { arrivalWords, type OracleConfig } from "../lib/oracle";
@@ -99,7 +99,10 @@ export function mountDeal(main: HTMLElement, id: number): View {
     const row = m ? toRow(m, now, local.event) : undefined;
     const names = row ? trainNames(row.train) : undefined;
     const st = dealStatus(d, local.event, now, local.txs.release?.to);
-    const warnings = dealWarnings(d, CONTRACTS, row?.dueKnown ? row.dueAt : undefined);
+    const practice = isPractice(d, local.event) && d.recipient === PRACTICE_VENUE;
+    const lockedAt = local.txs.lock?.at || undefined;
+    const settledAt = local.event?.status === "Final" ? local.event.decidedAt : undefined;
+    const warnings = dealWarnings(d, CONTRACTS, row?.dueKnown ? row.dueAt : undefined, practice ? {} : { lockedAt, closedAt: m?.closesAt, decidedAt: settledAt });
     const usdc = d.token === CONTRACTS.usdc;
     const amount = usdc ? usd(d.amount) : `${d.amount} units`;
 
@@ -125,7 +128,8 @@ export function mountDeal(main: HTMLElement, id: number): View {
       html`${warnings.length ? html`<div class="result result--warn" role="alert" data-deal-warning><b>Do not rely on this deal</b>${warnings.map((w) => html`<p>${w}</p>`)}</div>` : ""}${!isOurs(d, CONTRACTS) ? "" : html`<div class="result result--deal result--${st.state}" data-deal-state="${st.state}">
         <b>${st.title}</b>
         <p>${st.text}</p>
-        ${d.released ? "" : html`<p class="stake__note">Send this page to whoever holds your booking, so they can check it. <button class="btn btn--small" type="button" data-copy>Copy the link</button></p>`}
+        ${practice ? html`<p class="stake__note" data-practice>This was a practice run. The train was already in when the deposit was left, so the answer was known. On a real booking, deposits close before the train is due.</p>` : ""}
+        ${d.released || practice ? "" : html`<p class="stake__note">Send this page to whoever holds your booking, so they can check it. <button class="btn btn--small" type="button" data-copy>Copy the link</button></p>`}
         ${st.canRelease
           ? html`<p><button class="btn btn--primary" type="button" data-release ${busy ? html`disabled aria-busy="true"` : ""}>${st.payee === "recipient" ? `Release: pay ${shortId(d.recipient)}` : `Release: refund ${shortId(d.sender)}`}</button></p>`
           : ""}
@@ -160,10 +164,11 @@ export function mountDeal(main: HTMLElement, id: number): View {
         <div><dt>In time means</dt><dd>${d.maxDelay <= 0 ? "No later than the timetable" : `${minutesWords(d.maxDelay).replace("Within ", "")} or less after the timetable`}</dd></div>
         <div><dt>Late or cancelled</dt><dd>Refunds the payer</dd></div>
         ${d.refundAt === undefined ? "" : html`<div><dt>No result</dt><dd>Refunds the payer from ${hhmm(d.refundAt)}, ${dayLabel(d.refundAt)}</dd></div>`}
+        ${row?.dueKnown ? html`<div><dt>Due</dt><dd>${hhmm(row.dueAt)}, ${dayLabel(row.dueAt)}</dd></div>` : ""}
         <div><dt>Oracle event</dt><dd class="quiet">${local.event?.subject ?? shortId(d.event, 6, 6)}</dd></div>
         <div><dt>Escrow contract</dt><dd>${contractLink(escrowOf(id))}</dd></div>
         <div><dt>Oracle contract</dt><dd>${contractLink(d.oracle)}</dd></div>
-        <div><dt>Locked</dt><dd>${local.txs.lock ? proof(local.txs.lock.hash) : missing}</dd></div>
+        <div><dt>Locked</dt><dd>${local.txs.lock ? proof(local.txs.lock.hash) : missing}${lockedAt ? html`<br><span class="quiet" data-locked>${hhmm(lockedAt)}, ${dayLabel(lockedAt)}${row?.dueKnown ? (lockedAt < row.dueAt ? `, ${span(row.dueAt - lockedAt)} before it was due` : `, after it was due`) : ""}</span>` : ""}</dd></div>
         <div><dt>Released</dt><dd>${release ? proof(release.hash) : d.released ? missing : "Not yet"}</dd></div>
       </dl>
       ${local.txs.lock ? html`<p class="stake__note">These open Stellar Expert, which can run a few minutes behind and say "not found". The raw link has the same transaction straight away.</p>` : ""}`,

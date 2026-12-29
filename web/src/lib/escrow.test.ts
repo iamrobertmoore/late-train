@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GRACE, checkAmount, checkMinutes, checkRecipient, dealStatus, dealWarnings, isOurs, maxDelaySeconds, payeeFor, practiceTrain, termsLine, type DealRecord } from "./escrow";
+import { GRACE, checkAmount, checkMinutes, checkRecipient, dealStatus, dealWarnings, finishedTrains, isOurs, isPractice, maxDelaySeconds, payeeFor, practiceTrain, termsLine, type DealRecord } from "./escrow";
 import { VOID, type OracleRecord } from "./model";
 
 const G = "GABCR2J27XZRA7BBBSFIFKFWA56XBFL5BXTWHIGDFY3V4WM7WIWOK3A2";
@@ -21,20 +21,27 @@ describe("the train for a practice deposit", () => {
 
 describe("terms line", () => {
   it("says who is paid, how much, on which train, and what happens otherwise", () => {
-    expect(termsLine({ recipient: G, amount: 2_000_000n, due: "16:10", to: "Wolverhampton", maxDelay: 600, refundAt: REFUND_AT })).toBe(
+    expect(termsLine({ recipient: G, amount: 2_000_000n, dueAt: Date.UTC(2026, 11, 21, 16, 10) / 1000, now: Date.UTC(2026, 11, 21, 12) / 1000, to: "Wolverhampton", maxDelay: 600, refundAt: REFUND_AT })).toBe(
       "Pays GABC…K3A2 $0.20 if the 16:10 to Wolverhampton arrives within 10 minutes of its timetable. Otherwise you get it back. A cancelled train refunds you, and so does one with no result by 22:10.",
     );
   });
 
   it("tells two trains to one station apart, and names a venue it knows", () => {
-    const t = { recipient: G, amount: 2_000_000n, due: "11:35", to: "Clapham Junction", maxDelay: 600, refundAt: REFUND_AT };
+    const t = { recipient: G, amount: 2_000_000n, dueAt: Date.UTC(2026, 11, 21, 11, 35) / 1000, now: Date.UTC(2026, 11, 21, 9) / 1000, to: "Clapham Junction", maxDelay: 600, refundAt: REFUND_AT };
     expect(termsLine({ ...t, from: "Kingston", name: "the practice venue" })).toContain("Pays the practice venue $0.20 if the 11:35 from Kingston to Clapham Junction arrives");
     expect(termsLine({ ...t, from: "Kingston" })).not.toBe(termsLine({ ...t, from: "Epsom" }));
   });
 
+  it("says which day when the train is not today", () => {
+    const tomorrow = Date.UTC(2026, 11, 22, 16, 10) / 1000;
+    expect(termsLine({ recipient: G, amount: 2_000_000n, dueAt: tomorrow, now: tomorrow - 24 * 3600, to: "Leeds", maxDelay: 600, refundAt: tomorrow + 6 * 3600 })).toBe(
+      "Pays GABC…K3A2 $0.20 if the 16:10 to Leeds on Tue 22 Dec arrives within 10 minutes of its timetable. Otherwise you get it back. A cancelled train refunds you, and so does one with no result by 22:10 on Tue 22 Dec.",
+    );
+  });
+
   it("reads one minute and zero minutes plainly", () => {
-    expect(termsLine({ recipient: C, amount: 10_000_000n, due: "09:02", to: "Leeds", maxDelay: 60, refundAt: REFUND_AT })).toContain("arrives within 1 minute of its timetable");
-    expect(termsLine({ recipient: C, amount: 10_000_000n, due: "09:02", to: "Leeds", maxDelay: 0, refundAt: REFUND_AT })).toContain("arrives no later than its timetable");
+    expect(termsLine({ recipient: C, amount: 10_000_000n, dueAt: Date.UTC(2026, 11, 21, 9, 2) / 1000, now: Date.UTC(2026, 11, 21, 8) / 1000, to: "Leeds", maxDelay: 60, refundAt: REFUND_AT })).toContain("arrives within 1 minute of its timetable");
+    expect(termsLine({ recipient: C, amount: 10_000_000n, dueAt: Date.UTC(2026, 11, 21, 9, 2) / 1000, now: Date.UTC(2026, 11, 21, 8) / 1000, to: "Leeds", maxDelay: 0, refundAt: REFUND_AT })).toContain("arrives no later than its timetable");
   });
 
   it("turns minutes into the contract's max_delay in seconds", () => {
@@ -244,5 +251,30 @@ describe("a deal someone was sent a link to", () => {
     expect(dealWarnings({ ...good, refundAt: due + 3599 }, ours, due)).toEqual([expect.stringContaining("little or no time")]);
     expect(dealWarnings({ ...good, refundAt: due + 3600 }, ours, due)).toEqual([]);
     expect(dealWarnings({ ...good, refundAt: due }, ours, undefined)).toEqual([]);
+  });
+
+  it("warns when it was locked after deposits closed or after the oracle had answered, however it was locked", () => {
+    const t = { closedAt: due - 120, decidedAt: due + 900 };
+    expect(dealWarnings(good, ours, due, { ...t, lockedAt: due - 7200 })).toEqual([]);
+    expect(dealWarnings(good, ours, due, { ...t, lockedAt: due - 90 })).toEqual([]);
+    expect(dealWarnings(good, ours, due, { ...t, lockedAt: due - 60 })).toEqual([expect.stringContaining("after deposits on this train closed at 16:08")]);
+    expect(dealWarnings(good, ours, due, { ...t, lockedAt: due + 900 })).toEqual([expect.stringContaining("after the oracle had settled this train at 16:25")]);
+    expect(dealWarnings(good, ours, due, { closedAt: due - 120 })).toEqual([]);
+  });
+
+  it("knows a practice deposit by its refund time, and never takes a train that got in early for one", () => {
+    const early = { status: "Final" as const, decidedAt: due - 300 };
+    expect(isPractice({ refundAt: due + 6 * 3600 }, early)).toBe(false);
+    expect(isPractice({ refundAt: due + 7 * 86_400 }, early)).toBe(true);
+    expect(isPractice({ refundAt: due + 7 * 86_400 }, { status: "Open", decidedAt: 0 })).toBe(false);
+    expect(isPractice({}, early)).toBe(false);
+  });
+
+  it("practises on the last train clearly late and the last clearly on time", () => {
+    const m = (id: number, status: string, outcome?: bigint) => ({ id, status, closesAt: id, ...(outcome === undefined ? {} : { outcome }) });
+    const all = [m(1, "SettledLate", 900n), m(2, "SettledOnTime", 30n), m(3, "SettledLate", 420n), m(4, "SettledOnTime", 280n), m(5, "Void", 9999n), m(6, "Open")];
+    const got = finishedTrains(all);
+    expect([got.late?.id, got.onTime?.id]).toEqual([1, 2]);
+    expect(finishedTrains([])).toEqual({ late: undefined, onTime: undefined });
   });
 });

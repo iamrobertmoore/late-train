@@ -38,7 +38,9 @@ export function chunks<T>(items: T[], size: number): T[][] {
 /** The stored value for each key, in order; undefined where nothing is stored. */
 export async function readEntries(keys: xdr.LedgerKey[]): Promise<(xdr.ScVal | undefined)[]> {
   const found = new Map<string, xdr.ScVal>();
-  await mapLimit(chunks(keys, BATCH), PARALLEL, async (part) => {
+  // Asked for the same key twice in one call, the RPC refuses the whole call.
+  const once = [...new Map(keys.map((k) => [k.toXDR("base64"), k])).values()];
+  await mapLimit(chunks(once, BATCH), PARALLEL, async (part) => {
     const r = await server.getLedgerEntries(...part);
     for (const e of r.entries) found.set(e.key.toXDR("base64"), e.val.contractData().val());
   });

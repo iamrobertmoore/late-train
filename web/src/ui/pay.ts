@@ -5,8 +5,8 @@
 import { CONTRACTS, PRACTICE_VENUE } from "../config";
 import { canReceiveUsdc, noteTx } from "../chain/escrow";
 import { eventBytes } from "../chain/ledger";
-import { DEFAULT_MINUTES, MAX_MINUTES, REFUND_AFTER, checkAmount, checkMinutes, checkRecipient, maxDelaySeconds, practiceTrain, termsLine } from "../lib/escrow";
-import { hhmm, shortId, usd, usdcExact } from "../lib/format";
+import { DEFAULT_MINUTES, MAX_MINUTES, PRACTICE_REFUND, REFUND_AFTER, checkAmount, checkMinutes, checkRecipient, finishedTrains, maxDelaySeconds, practiceTrain, termsLine } from "../lib/escrow";
+import { delay, hhmm, shortId, usd, usdcExact } from "../lib/format";
 import { fits, wanted, type DepositRequest } from "../lib/request";
 import { nextListingHint, toRow, type Row } from "../lib/model";
 import * as wallet from "../wallet";
@@ -39,6 +39,29 @@ export function payableRows(s: State, now: number): Row[] {
     .map((m) => toRow(m, now, s.oracle.get(m.id)))
     .filter((r) => r.state === "open" && !r.train.check && !r.train.replay)
     .sort((a, b) => a.dueAt - b.dueAt || a.id - b.id);
+}
+
+/** What a practice run is doing, said beside its buttons. Undefined when none is under way. */
+let trying: { busy: boolean; text: string } | undefined;
+const PRACTICE_AMOUNT = 2_000_000n;
+
+/** The last late and last on time train, for a deposit whose end does not have to be waited for. */
+function practiceRuns(s: State, now: number): Row[] {
+  const done = finishedTrains([...s.markets.values()].filter((m) => { const t = toRow(m, now).train; return !t.check && !t.replay; }));
+  return [done.late, done.onTime].flatMap((m) => (m ? [toRow(m, now, s.oracle.get(m.id))] : []));
+}
+
+function practiceBox(rows: Row[], s: State, now: number): Html {
+  const runs = practiceRuns(s, now);
+  if (rows.length === 0 && runs.length === 0) return html``;
+  return html`<div class="practice pay__wide" data-practice-box>
+    <p><b>Just trying it?</b> ${runs.length ? "See one through now, on a train that has already arrived. Test money, and it takes about half a minute." : "One press picks the next train and a pretend venue. It is all test money."}</p>
+    <div class="practice__go">
+      ${runs.map((r) => html`<button class="btn" type="button" data-try="${r.id}" ${trying?.busy ? html`disabled` : ""}><span>${hhmm(r.dueAt)} to ${trainNames(r.train).to}<small>${delay(r.arrivedAt - r.dueAt)}</small></span></button>`)}
+      ${rows.length ? html`<button class="btn btn--quiet" type="button" data-act="practice">Fill in the next train instead</button>` : ""}
+    </div>
+    ${trying ? html`<p class="practice__say" role="status">${trying.busy && wallet.get()?.status === "working" ? (wallet.get()?.note ?? trying.text) : trying.text}</p>` : ""}
+  </div>`;
 }
 
 function trainPicker(rows: Row[], s: State, now: number, req?: DepositRequest): Html {
@@ -93,7 +116,7 @@ function payForm(rows: Row[], s: State, now: number, req?: DepositRequest): Html
   const acct = wallet.get();
   const ready = acct?.status === "ready";
   return html`<form class="pay" data-pay novalidate>
-    ${req ? requested(req) : rows.length > 0 ? html`<div class="practice pay__wide"><p><b>Just trying it?</b> One press picks the next train and a pretend venue. It is all test money.</p><button class="btn" type="button" data-act="practice">Fill in a practice booking</button></div>` : ""}
+    ${req ? requested(req) : practiceBox(rows, s, now)}
     ${trainPicker(rows, s, now, req)}
     ${req ? "" : html`<fieldset class="pick pick--plain pay__wide">
       <legend>Who is holding your booking?</legend>
@@ -176,7 +199,7 @@ function syncForm(root: HTMLElement, rows: Row[], touched: Set<string>): void {
   const all = c.row && c.recipient.ok && c.amount.ok && c.minutes.ok;
   if (c.row && c.recipient.ok && c.amount.ok && c.minutes.ok) {
     const n = trainNames(c.row.train);
-    terms.textContent = termsLine({ recipient: c.recipient.value, amount: c.amount.value, due: hhmm(c.row.dueAt), to: n.to, from: n.from, ...(c.recipient.value === PRACTICE_VENUE ? { name: "the practice venue" } : {}), maxDelay: c.minutes.value * 60, refundAt: c.row.dueAt + REFUND_AFTER });
+    terms.textContent = termsLine({ recipient: c.recipient.value, amount: c.amount.value, dueAt: c.row.dueAt, now: Math.floor(Date.now() / 1000), to: n.to, from: n.from, ...(c.recipient.value === PRACTICE_VENUE ? { name: "the practice venue" } : {}), maxDelay: c.minutes.value * 60, refundAt: c.row.dueAt + REFUND_AFTER });
   } else {
     // What is wrong with a box is said under that box and nowhere else. This line says which one to look at.
     terms.textContent = rows.length === 0 ? (closedWords(rows) ?? "There is no train to pick yet.") : !c.row ? (closedWords(rows) ?? "Pick a train above.") : `The terms show here once ${!c.recipient.ok ? "their address is" : !c.amount.ok ? "the deposit is" : "the minutes are"} right.`;
@@ -276,7 +299,37 @@ export function mountPay(main: HTMLElement, market?: number, req?: DepositReques
       syncForm(main, rows, touched);
     }
   });
+  /** Leaves a practice deposit on a train already in. With no account yet, it makes a throwaway one first. */
+  async function tryOne(id: number): Promise<void> {
+    const m = s0?.markets.get(id);
+    if (!m || trying?.busy) return;
+    const say = (text: string, busy = true) => {
+      trying = { busy, text };
+      if (s0 && alive) view.update(s0);
+    };
+    try {
+      if (wallet.get()?.status !== "ready") {
+        say("Making a throwaway test account first, about 15 seconds.");
+        await (wallet.get() ? wallet.finishSetup() : wallet.useTestAccount());
+        const w = wallet.get();
+        if (w?.status !== "ready") return say(w?.note ?? "The test account did not finish. Try again in a moment.", false);
+      }
+      say("Leaving a $0.20 deposit…");
+      const r = await wallet.lock(
+        { recipient: PRACTICE_VENUE, amount: PRACTICE_AMOUNT, event: eventBytes(m.event), maxDelay: maxDelaySeconds(DEFAULT_MINUTES), refundAt: BigInt(Math.floor(Date.now() / 1000) + PRACTICE_REFUND) },
+        (text) => say(text),
+      );
+      noteTx(r.id, "lock", r.hash);
+      trying = undefined;
+      if (alive) location.hash = `#/pay/${r.id}`;
+    } catch (err) {
+      say(wallet.explainEscrow(err), false);
+    }
+  }
+
   main.addEventListener("click", (e) => {
+    const run = (e.target as HTMLElement).closest<HTMLElement>("[data-try]")?.dataset.try;
+    if (run !== undefined) return void tryOne(Number(run));
     const name = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
     if (name === "practice") {
       // A train already picked is kept while it is still open.
@@ -328,7 +381,8 @@ export function mountPay(main: HTMLElement, market?: number, req?: DepositReques
   let s0: State | undefined;
   /** Whether the finished deposits to show when no train is open have been asked for. */
   let finished = false;
-  return {
+  let alive = true;
+  const view: View = {
     update(s) {
       s0 = s;
       const now = Math.floor(Date.now() / 1000);
@@ -360,5 +414,9 @@ export function mountPay(main: HTMLElement, market?: number, req?: DepositReques
       }
       syncForm(main, rows, touched);
     },
+    destroy() {
+      alive = false;
+    },
   };
+  return view;
 }

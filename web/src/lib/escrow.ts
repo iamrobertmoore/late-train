@@ -7,7 +7,7 @@
  * oracle has no final outcome by the deal's refund time, the sender gets it back then.
  */
 import { StrKey } from "@stellar/stellar-sdk";
-import { delay, hhmm, parseUsdc, shortId, usd } from "./format";
+import { dayLabel, delay, hhmm, parseUsdc, shortId, usd } from "./format";
 import { VOID, type OracleRecord } from "./model";
 import { effectiveStatus } from "./oracle";
 
@@ -60,6 +60,11 @@ export const REFUND_AFTER = 6 * 3600;
 /** The contract's `max_delay`, in seconds. */
 export const maxDelaySeconds = (minutes: number): bigint => BigInt(minutes * 60);
 
+/** "18:36", or "18:36 on Wed 30 Dec" when that is not the day it is `now`. */
+export function clock(at: number, now: number): string {
+  return dayLabel(at) === dayLabel(now) ? hhmm(at) : `${hhmm(at)} on ${dayLabel(at)}`;
+}
+
 function within(seconds: number): string {
   if (seconds <= 0) return "no later than its timetable";
   const m = seconds / 60;
@@ -77,8 +82,9 @@ export interface Terms {
   /** What to call the recipient, when this site knows them: "the practice venue". */
   name?: string;
   amount: bigint;
-  /** "16:10", scheduled arrival, UK time. */
-  due: string;
+  /** Scheduled arrival, unix seconds. */
+  dueAt: number;
+  now: number;
   /** "Wolverhampton". */
   to: string;
   /** "Birmingham New Street". Two trains can reach one station in the same minute, so the line says where it starts. */
@@ -90,7 +96,7 @@ export interface Terms {
 
 /** The one line the form shows before anyone signs. */
 export function termsLine(t: Terms): string {
-  return `Pays ${t.name ?? shortId(t.recipient)} ${usd(t.amount)} if the ${t.due} ${t.from ? `from ${t.from} ` : ""}to ${t.to} arrives ${within(t.maxDelay)}. Otherwise you get it back. A cancelled train refunds you, and so does one with no result by ${hhmm(t.refundAt)}.`;
+  return `Pays ${t.name ?? shortId(t.recipient)} ${usd(t.amount)} if the ${hhmm(t.dueAt)} ${t.from ? `from ${t.from} ` : ""}to ${t.to}${dayLabel(t.dueAt) === dayLabel(t.now) ? "" : ` on ${dayLabel(t.dueAt)}`} arrives ${within(t.maxDelay)}. Otherwise you get it back. A cancelled train refunds you, and so does one with no result by ${clock(t.refundAt, t.now)}.`;
 }
 
 /** The deal as the contract stores it, with plain JS types. */
@@ -118,18 +124,61 @@ interface Ours {
 /** Whether a deal is in testnet USDC and decided by this project's oracle, like every deal made on this site. */
 export const isOurs = (d: Pick<DealRecord, "token" | "oracle">, ours: Ours): boolean => d.token === ours.usdc && d.oracle === ours.oracle;
 
+/** When a deposit was locked, beside the two moments after which its payer could already have known the answer. */
+export interface LockTiming {
+  lockedAt?: number;
+  /** When the train's market stopped taking money: two minutes before it was due, or once it was forecast late. */
+  closedAt?: number;
+  /** When the oracle settled the train, if it has. */
+  decidedAt?: number;
+}
+
+/** A lock sent just before closing can land in a ledger just after it. */
+const LOCK_GRACE = 30;
+
 /**
  * What is wrong with a deal someone was sent a link to. Anyone can lock any token against any oracle, their
- * own included, so the page must say so before the recipient relies on it. Empty when nothing is.
+ * own included, and the contract does not ask whether the train is already in, so the page must say so before
+ * the recipient relies on it. Empty when nothing is.
  */
-export function dealWarnings(d: DealRecord, ours: Ours, dueAt?: number): string[] {
+export function dealWarnings(d: DealRecord, ours: Ours, dueAt?: number, t: LockTiming = {}): string[] {
   const out: string[] = [];
   if (d.token !== ours.usdc) out.push(`It holds another token (${shortId(d.token)}), not Circle's testnet USDC.`);
   if (d.oracle !== ours.oracle) out.push(`It asks another oracle (${shortId(d.oracle)}), which may answer to whoever made the deal.`);
   if (d.refundAt !== undefined && dueAt !== undefined && d.refundAt < dueAt + 3600) {
     out.push(`It refunds the payer from ${hhmm(d.refundAt)}, which leaves the oracle little or no time after the ${hhmm(dueAt)} is due.`);
   }
+  if (t.lockedAt !== undefined) {
+    if (t.decidedAt !== undefined && t.lockedAt >= t.decidedAt) out.push(`It was locked at ${hhmm(t.lockedAt)}, after the oracle had settled this train at ${hhmm(t.decidedAt)}. Whoever locked it could see the answer first.`);
+    else if (t.closedAt !== undefined && t.lockedAt > t.closedAt + LOCK_GRACE) out.push(`It was locked at ${hhmm(t.lockedAt)}, after deposits on this train closed at ${hhmm(t.closedAt)}. By then it may have been known to be late.`);
+  }
   return out;
+}
+
+/** The refund time of a practice deposit, this long after it is made. */
+export const PRACTICE_REFUND = 7 * 86_400;
+
+/**
+ * Whether a deposit was made on a train already in, to see one finish at once. This site gives a real deposit six
+ * hours after the train is due and a practice one seven days, so the contract's own record tells them apart. (The
+ * order of events would not: a train that gets in early is decided before it is due.) They are never counted with
+ * the deposits that waited for a train.
+ */
+export function isPractice(d: Pick<DealRecord, "refundAt">, ev: Pick<OracleRecord, "status" | "decidedAt"> | undefined): boolean {
+  return d.refundAt !== undefined && ev?.status === "Final" && d.refundAt >= ev.decidedAt + 86_400;
+}
+
+/** The two trains to practise on: the last clearly late one and the last clearly on time, each already settled. */
+export function finishedTrains<T extends { status: string; outcome?: bigint; closesAt: number; id: number }>(markets: Iterable<T>, limit = DEFAULT_MINUTES * 60): { late?: T; onTime?: T } {
+  const done = [...markets].filter((m) => m.outcome !== undefined && (m.status === "SettledLate" || m.status === "SettledOnTime")).sort((a, b) => b.closesAt - a.closesAt || b.id - a.id);
+  return { late: done.find((m) => m.outcome! > BigInt(limit)), onTime: done.find((m) => m.outcome! <= 60n) };
+}
+
+/** "3 h 30 min", "12 min". */
+export function span(seconds: number): string {
+  const min = Math.floor(seconds / 60);
+  const h = Math.floor(min / 60);
+  return h === 0 ? `${min} min` : min % 60 === 0 ? `${h} h` : `${h} h ${min % 60} min`;
 }
 
 export type DealState = "waiting" | "proposed" | "disputed" | "pay" | "refund" | "paid" | "refunded";
