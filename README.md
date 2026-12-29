@@ -10,6 +10,8 @@ Most oracles on Stellar report a price. This one reports an event in the world, 
 
 It uses what Stellar shipped in 2026: passkey smart accounts made with Smart Account Kit, with fees paid by a sponsor; both contracts published in the Stellar Registry; and an oracle API paid per call over x402. The organisers' ideas list asks for a market "with proper oracle guards". The guards here are two reporters, a freshness limit, a tolerance, and every refusal logged on chain.
 
+[Watch the film](https://www.youtube.com/watch?v=nxbqvV_0yNE), two and a half minutes.
+
 [Try it](#try-it) · [Check every claim](#check-every-claim) · [Pay on arrival](#pay-on-arrival) · [The oracle](#the-oracle) · [Run it](#how-to-run) · [By judging criterion](#where-to-look-by-judging-criterion)
 
 > Testnet demonstration. Not a regulated product or a financial service.
