@@ -5,7 +5,7 @@
 # the wasm hash of each deployed contract from the network, and prints match or mismatch
 # per contract. Contract ids come from deployments/testnet.json.
 #
-# Usage: scripts/verify-deployed.sh            (needs stellar-cli 30.1.0, jq, network access)
+# Usage: scripts/verify-deployed.sh            (needs rustc 1.98.1, stellar-cli 30.1.0, jq, a full clone, network access)
 #        STELLAR=/path/to/stellar scripts/verify-deployed.sh
 # Exit status: 0 when every contract matches, 1 otherwise. Market v1 is superseded by v2;
 # it is checked against the commit it was deployed from (1b814e9), built in a temp folder.
@@ -32,6 +32,9 @@ build_at() {
 }
 
 echo "Building contracts ($("$STELLAR" --version | head -1), $(rustc --version))"
+# The same source gives different bytes on another compiler, so say so before calling anything a mismatch.
+WANT=1.98.1
+case "$(rustc --version)" in "rustc $WANT "*) same=1 ;; *) same=0; echo "Note: the deployed contracts were built with rustc $WANT. Another version can give different bytes: rustup toolchain install $WANT --target wasm32v1-none, then RUSTUP_TOOLCHAIN=$WANT $0" ;; esac
 "$STELLAR" contract build >/dev/null 2>&1 || { echo "build failed: run 'stellar contract build' to see why"; exit 1; }
 
 # name | crate wasm | contract id | commit it was deployed from (empty: this checkout)
@@ -67,6 +70,7 @@ echo
 if [ "$fail" = 0 ]; then
   echo "Every contract on testnet matches the wasm built from its source."
 else
-  echo "At least one contract does not match its source (see MISMATCH above)."
+  if [ "$same" = 1 ]; then echo "At least one contract does not match its source (see MISMATCH above)."
+  else echo "At least one hash differs. This was not built with rustc $WANT, so try that version before reading anything into it."; fi
 fi
 exit "$fail"

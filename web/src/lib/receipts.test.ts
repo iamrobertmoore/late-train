@@ -30,4 +30,11 @@ describe("receipts", () => {
     expect(m.refused.aa).toEqual(pair);
     expect(m.ledger).toBe(20);
   });
+
+  it("keeps which train each deposit was riding on, and reads files from before that was written down", () => {
+    const old = base({ trains: { aa: 4, bb: 5 } });
+    expect(mergeReceipts(old, base({ trains: { cc: 9 } })).trains).toEqual({ aa: 4, bb: 5, cc: 9 });
+    expect(mergeReceipts(base(), base({ trains: { cc: 9 } })).trains).toEqual({ cc: 9 });
+    expect(decodeReceipts(encodeReceipts(base()), contracts)!.trains).toBeUndefined();
+  });
 });

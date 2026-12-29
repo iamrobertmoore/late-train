@@ -15,6 +15,7 @@
  * --out <file> to write somewhere else.
  */
 import { existsSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { Asset, BASE_FEE, Horizon, Keypair, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 
@@ -22,7 +23,7 @@ const HORIZON = "https://horizon-testnet.stellar.org";
 const USDC = new Asset("USDC", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5");
 
 const { values } = parseArgs({ options: { force: { type: "boolean" }, out: { type: "string" } } });
-const out = values.out ?? new URL("../.env.local", import.meta.url).pathname;
+const out = values.out ?? fileURLToPath(new URL("../.env.local", import.meta.url));
 if (existsSync(out) && !values.force) {
   console.log(`${out} exists; leaving it as it is (pass --force to replace it).`);
   process.exit(0);

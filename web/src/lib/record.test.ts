@@ -154,7 +154,7 @@ describe("finished deposits", () => {
       [deal(1, ev(1)), deal(2, ev(2)), deal(3, ev(3)), deal(4, ev(4)), deal(5, ev(5), { released: false })],
       [[ev(1), outcome(660n)], [ev(2), outcome(900n)], [ev(3), outcome(120n)], [ev(4), outcome(0n, { status: "Open", reads: [] })], [ev(5), outcome(5000n)]],
     );
-    expect(lastDeal(s, "refunded")).toMatchObject({ id: 2, to: "Leeds", value: 900n });
+    expect(lastDeal(s, "refunded")).toMatchObject({ id: 2, to: "Leeds", value: 900n, limit: expect.any(Number) });
     expect(lastDeal(s, "paid")).toMatchObject({ id: 3, to: "Leeds", value: 120n });
     expect(s.deals.rows.find((d) => d.id === 4)).toEqual({ id: 4, amount: 1_000_000n, state: "refunded" });
     expect(s.deals.rows.find((d) => d.id === 5)!.value).toBeUndefined();
@@ -162,7 +162,9 @@ describe("finished deposits", () => {
 
   it("tells each in a few words", () => {
     expect(dealStory({ to: "Leeds", value: 900n })).toBe("Leeds, 15 min late");
-    expect(dealStory({ to: "Leeds", value: -61n })).toBe("Leeds, 1 min early");
+    expect(dealStory({ to: "Leeds", value: 270n, limit: 180 })).toBe("Leeds, 4 min late on a 3 min limit");
+    expect(dealStory({ to: "Leeds", value: 270n, limit: 0 })).toBe("Leeds, 4 min late");
+    expect(dealStory({ to: "Leeds", value: -61n, limit: 180 })).toBe("Leeds, 1 min early");
     expect(dealStory({ to: "Leeds", value: 30n })).toBe("Leeds, on time");
     expect(dealStory({ to: "Leeds", value: VOID })).toBe("Leeds, cancelled");
   });

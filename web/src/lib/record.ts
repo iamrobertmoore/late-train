@@ -135,6 +135,8 @@ export interface DealRow {
   to?: string;
   /** The oracle's outcome: seconds late, or VOID for a train that did not run. */
   value?: bigint;
+  /** The most seconds late the deal allowed. */
+  limit?: number;
 }
 
 /** The newest deal that ended `state` because of what its train did, not because time ran out. */
@@ -142,11 +144,13 @@ export function lastDeal(s: Pick<RecordSummary, "deals">, state: "paid" | "refun
   return s.deals.rows.find((d): d is Required<DealRow> => d.state === state && d.to !== undefined && d.value !== undefined);
 }
 
-/** "East Croydon, 6 min late", "Leeds, cancelled". */
-export function dealStory(d: Pick<Required<DealRow>, "to" | "value">): string {
+/** "East Croydon, 6 min late on a 5 min limit", "Leeds, cancelled". */
+export function dealStory(d: Pick<Required<DealRow>, "to" | "value"> & Pick<DealRow, "limit">): string {
   if (d.value === VOID) return `${d.to}, cancelled`;
   const min = Math.floor(Math.abs(Number(d.value)) / 60);
-  return `${d.to}, ${min === 0 ? "on time" : `${min} min ${d.value > 0n ? "late" : "early"}`}`;
+  if (min === 0) return `${d.to}, on time`;
+  const limit = d.limit !== undefined && d.limit >= 60 && d.value > 0n ? ` on a ${Math.floor(d.limit / 60)} min limit` : "";
+  return `${d.to}, ${min} min ${d.value > 0n ? "late" : "early"}${limit}`;
 }
 
 export function aggregateRecord(i: RecordInput): RecordSummary {
@@ -272,7 +276,7 @@ export function aggregateRecord(i: RecordInput): RecordSummary {
     const to = ev && parseTrain("", "", ev.subject).to;
     // A refund counts as the train's doing only when the outcome sends the money back.
     const told = ev?.status === "Final" && state !== "waiting" && payeeFor(ev.value, d.maxDelay) === (state === "paid" ? "recipient" : "sender");
-    s.deals.rows.push({ id: d.id, amount: d.amount, state, ...(told && to ? { to, value: ev.value } : {}) });
+    s.deals.rows.push({ id: d.id, amount: d.amount, state, ...(told && to ? { to, value: ev.value, limit: d.maxDelay } : {}) });
   }
   s.deals.rows.sort((a, b) => b.id - a.id);
   return s;

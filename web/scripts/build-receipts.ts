@@ -17,6 +17,7 @@ try {
   const load = async <T>(file: string) => (await vite.ssrLoadModule(file)) as T;
   const { allDealTxs, readDeal } = await load<typeof import("../src/chain/escrow")>("/src/chain/escrow.ts");
   const { weekOfMarkets } = await load<typeof import("../src/chain/events")>("/src/chain/events.ts");
+  const { findMarkets } = await load<typeof import("../src/chain/find")>("/src/chain/find.ts");
   const { refusedPairs } = await load<typeof import("../src/chain/refused")>("/src/chain/refused.ts");
   const { RECEIPT_CONTRACTS } = await load<typeof import("../src/chain/receipts")>("/src/chain/receipts.ts");
   const { decodeReceipts, encodeReceipts, mergeReceipts } = await load<typeof import("../src/lib/receipts")>("/src/lib/receipts.ts");
@@ -39,7 +40,7 @@ try {
     const d = await readDeal(id);
     if (d) events.add(d.event);
   }
-  const next = { version: 1 as const, contracts: RECEIPT_CONTRACTS, asOf: Math.floor(Date.now() / 1000), ledger, deals: Object.fromEntries(deals), markets, refused: Object.fromEntries(await refusedPairs([...events])) };
+  const next = { version: 1 as const, contracts: RECEIPT_CONTRACTS, asOf: Math.floor(Date.now() / 1000), ledger, deals: Object.fromEntries(deals), markets, refused: Object.fromEntries(await refusedPairs([...events])), trains: { ...prev?.trains, ...Object.fromEntries([...(await findMarkets([...events].filter((e) => prev?.trains?.[e] === undefined)))].map(([e, m]) => [e, m.id])) } };
   const all = mergeReceipts(prev, next);
   mkdirSync(outDir, { recursive: true });
   writeFileSync(path.join(outDir, "receipts.json"), encodeReceipts(all));

@@ -32,7 +32,7 @@ export function mountFool(main: HTMLElement): View {
       <section class="panel" aria-labelledby="fool-title">
         <header class="panel__head"><h1 id="fool-title" tabindex="-1">Try to fool the oracle</h1><p>${contractLink(CONTRACTS.oracle)}</p></header>
         <div class="panel__body">
-          <p class="pay__lead">You backed the wrong side of a train. Get paid anyway.</p>
+          <p class="pay__lead">Try to make the oracle give the wrong arrival time, and get money you shouldn't.</p>
           <form class="pay" data-fool novalidate>
             <fieldset class="pick pick--plain">
               <legend>Your attack</legend>

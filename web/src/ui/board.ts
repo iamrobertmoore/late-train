@@ -46,7 +46,7 @@ function headings(replay: boolean): Html {
             <th scope="col">Arriving at</th>
             <th scope="col" class="from">From</th>
             <th scope="col" class="exp">Expected</th>
-            ${replay ? html`<th scope="col" class="price">Back late</th><th scope="col" class="price">Back on time</th>` : html`<th scope="col" class="price" colspan="2">Comes back if late</th>`}
+            ${replay ? html`<th scope="col" class="price">Back late</th><th scope="col" class="price">Back on time</th>` : html`<th scope="col" class="price" colspan="2">Deposit</th>`}
           </tr>`;
 }
 
@@ -118,7 +118,7 @@ export function mountBoard(main: HTMLElement, opts: { replay?: boolean } = {}): 
     <ul class="outcomes">
       <li><b>In on time</b> The venue gets it, to take off your bill when you turn up.</li>
       <li><b>Late or cancelled</b> It comes back to you. A cancelled train can take six hours.</li>
-      <li><b>Who decides</b> Nobody by hand. A Stellar contract does, once two reporters agree on the arrival.</li>
+      <li><b>Who decides</b> A Stellar contract, once two separate readings of the arrival time agree.</li>
     </ul>
     <div data-region="replay"></div>
     <div data-region="record"></div>

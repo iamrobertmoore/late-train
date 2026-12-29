@@ -9,7 +9,7 @@
  * `from` and settled by `to`; leave them out for the whole day. The day-one replay the board played before
  * 21 Dec evening is `--contract marketV1`, whole day, default lead-in.
  *
- * Inputs outside the repo (private working folder, never committed): the keeper's state for that contract
+ * Inputs that are not in the repository, all under `--records <folder>`: the keeper's state for that contract
  * (`--keeper`, what each source said for each report), the keeper's log (`--log`, when each pay-on-arrival
  * deal was released) and the minute-by-minute Darwin recordings of three trains. Only the fields the replay
  * shows are kept. No key or secret is read or written.
@@ -30,6 +30,8 @@ const { values: args } = parseArgs({
     day: { type: "string", default: "2026-12-21" },
     from: { type: "string" },
     to: { type: "string" },
+    /** The folder holding the keeper's files and `recordings/`. */
+    records: { type: "string", default: "." },
     keeper: { type: "string" },
     log: { type: "string" },
     /** Seconds of board before the first listing (default 300); 0 opens on it, for a stretch with no recorded train to show. */
@@ -40,7 +42,7 @@ const { values: args } = parseArgs({
 });
 const DAY = args.day!;
 const here = (p: string) => new URL(p, import.meta.url);
-const WORKING = here("../../../working/");
+const RECORDS = new URL(`${args.records}/`, `file://${process.cwd()}/`);
 
 const readJson = <T>(u: URL): T => JSON.parse(readFileSync(u, "utf8")) as T;
 
@@ -54,11 +56,11 @@ function onDay(hhmm: string | undefined): number | undefined {
 
 const chain = readJson<ChainSnapshot>(here(`./replay-chain-${DAY}-${args.contract}.json`));
 const files = KEEPER[args.contract!] ?? { state: "" };
-const keeperFile = args.keeper ? new URL(args.keeper, `file://${process.cwd()}/`) : new URL(files.state, WORKING);
+const keeperFile = args.keeper ? new URL(args.keeper, `file://${process.cwd()}/`) : new URL(files.state, RECORDS);
 const keeper = existsSync(keeperFile) ? readJson<KeeperState>(keeperFile) : undefined;
 
 // "2026-12-21T18:02:58Z release: deal 3 outcome 502s paid 0.1 USDC to the recipient GA4JS4B2, tx ec78..."
-const logFile = args.log ? new URL(args.log, `file://${process.cwd()}/`) : files.log ? new URL(files.log, WORKING) : undefined;
+const logFile = args.log ? new URL(args.log, `file://${process.cwd()}/`) : files.log ? new URL(files.log, RECORDS) : undefined;
 const releases: Release[] = [];
 if (logFile && existsSync(logFile)) {
   for (const line of readFileSync(logFile, "utf8").split("\n")) {
@@ -67,7 +69,7 @@ if (logFile && existsSync(logFile)) {
   }
 }
 
-const recDir = new URL("recordings/", WORKING);
+const recDir = new URL("recordings/", RECORDS);
 const recordings: Recording[] = readdirSync(recDir)
   .filter((d) => d.startsWith(DAY.replaceAll("-", "")))
   .map((d) => ({

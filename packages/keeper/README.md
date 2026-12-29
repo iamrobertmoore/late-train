@@ -73,7 +73,7 @@ its hash on the next run, and everything else is on chain or in the state file.
 | `RELAY_URL` | Reporter B's backup and the check before listing, if not the public relay. |
 | `KEEPER_MAX_OPEN_XLM` | Opens no train while an oracle event costs more than this many XLM. Default 40. |
 | `KEEPER_STATE` | State file path. Default `.keeper/testnet.json` (git-ignored). |
-| `ST_BIN` | Optional. A Stellar CLI to ask for a secret that is not set, for example `stellar`. Without it a missing secret is an error. (On my own machine it defaults to a wrapper outside this repository, which a clone does not have.) |
+| `ST_BIN` | Optional. A Stellar CLI to ask for a secret that is not set, for example `stellar`. Without it a missing secret is an error. |
 
 Secrets are read when a command needs them, from the variable or else from `ST_BIN`
 (`stellar keys secret <identity>`). They are kept in memory only, never written to disk and

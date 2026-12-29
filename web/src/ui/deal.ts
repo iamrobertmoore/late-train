@@ -4,10 +4,11 @@
  */
 import { CONTRACTS, POLL_MS, REPORTERS, escrowOf, expert, horizonTx, PRACTICE_VENUE } from "../config";
 import { RelayUnavailable, dealTxs, noteTx, readDeal, releaseViaRelay, type DealTxs } from "../chain/escrow";
+import { findMarket } from "../chain/find";
 import { readOracleConfig, readOracleEvents } from "../chain/reads";
 import { dealStatus, dealWarnings, isOurs, type DealRecord } from "../lib/escrow";
 import { dayLabel, hhmm, hhmmss, shortId, usd } from "../lib/format";
-import { toRow, type OracleRecord } from "../lib/model";
+import { toRow, type MarketRecord, type OracleRecord } from "../lib/model";
 import { arrivalWords, type OracleConfig } from "../lib/oracle";
 import * as wallet from "../wallet";
 import type { State } from "../store";
@@ -42,6 +43,8 @@ interface Local {
   searched?: boolean;
   deal?: DealRecord | null;
   event?: OracleRecord;
+  /** The market that names this deal's train, once the board no longer holds it. Null when there is none. */
+  market?: MarketRecord | null;
   cfg?: OracleConfig;
   txs: DealTxs;
   error?: string;
@@ -78,6 +81,8 @@ export function mountDeal(main: HTMLElement, id: number): View {
   let others = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
+  const listed = (event: string) => (store ? [...store.markets.values()].find((x) => x.event === event) : undefined);
+
   const render = () => {
     if (!alive) return;
     const d = local.deal;
@@ -90,7 +95,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
       return;
     }
     const now = Math.floor(Date.now() / 1000);
-    const m = store ? [...store.markets.values()].find((x) => x.event === d.event) : undefined;
+    const m = listed(d.event) ?? local.market ?? undefined;
     const row = m ? toRow(m, now, local.event) : undefined;
     const names = row ? trainNames(row.train) : undefined;
     const st = dealStatus(d, local.event, now, local.txs.release?.to);
@@ -107,7 +112,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
       region("plates"),
       html`<div class="plates">
         <div><small>Amount</small><b>${amount}</b></div>
-        <div><small>${row?.dueKnown ? "Due" : "Train"}</small><b>${row ? hhmm(row.dueAt) : store?.loaded ? "Not listed" : "…"}</b></div>
+        <div><small>${row?.dueKnown ? "Due" : "Train"}</small><b>${row ? hhmm(row.dueAt) : local.market === null ? "Not listed" : "…"}</b></div>
         <div><small>Pays within</small><b>${d.maxDelay % 60 === 0 ? `${d.maxDelay / 60} min` : `${d.maxDelay} s`}</b></div>
       </div>`,
     );
@@ -176,6 +181,11 @@ export function mountDeal(main: HTMLElement, id: number): View {
         local.cfg = cfg;
       }
       render();
+      if (r && !local.market && !listed(r.event)) {
+        // Older than the board reads. A failed look-up is tried again with the next poll.
+        local.market = await findMarket(r.event);
+        render();
+      }
       if (r) {
         local.refused ??= (await loadReceipts())?.refused[r.event];
         local.txs = await dealTxs(id);

@@ -81,7 +81,7 @@ function plainly(d: RecordData | undefined): Html {
   if (!d) return html``;
   const s = d.summary;
   const f = d.feeds;
-  return html`<p class="record-strip">The keeper lists trains whether or not anyone backs them, so most had no money on them: ${count(s.stakedTrains)} had a stake, all testnet USDC.${f && f.trust + f.relay > 0 ? html` By the keeper's own log, ${count(f.trust)} were decided by two separate rail systems, Darwin and TRUST, and ${count(f.relay)} by Darwin read twice over two servers. TRUST joined on 22 December, and Darwin still stands in when TRUST has no arrival.` : ""}</p>`;
+  return html`<p class="record-strip">The keeper lists trains whether or not anyone backs them, so most had no money on them: ${count(s.stakedTrains)} had a stake, all testnet USDC.${f && f.trust + f.relay > 0 ? html` By the keeper's own log, of those settled${d.countedTo === undefined ? "" : ` by ${hhmm(d.countedTo)} on ${dayLabel(d.countedTo)}`}, ${count(f.trust)} were decided by two separate rail systems, Darwin and TRUST, and ${count(f.relay)} by Darwin read twice over two servers. TRUST joined on 22 December, and Darwin still stands in when TRUST has no arrival.` : ""}</p>`;
 }
 
 /** Where the numbers come from, and the button that proves them. */
@@ -116,7 +116,7 @@ function deals(s: RecordSummary | undefined, all: boolean): Html {
   return html`<table class="data">
     <caption class="visually-hidden">Pay on arrival deals</caption>
     <thead><tr><th scope="col">Deal</th><th scope="col">What happened</th><th scope="col" class="num">Amount</th></tr></thead>
-    <tbody>${s.deals.rows.slice(0, all ? undefined : FIRST_DEALS).map((d) => html`<tr><td><a href="#/pay/${d.id}">Deal ${d.id}</a></td><td>${word[d.state]}${d.to !== undefined && d.value !== undefined ? html`<br><small class="quiet">${dealStory({ to: d.to, value: d.value })}</small>` : ""}</td><td class="num">${usd(d.amount)}</td></tr>`)}</tbody>
+    <tbody>${s.deals.rows.slice(0, all ? undefined : FIRST_DEALS).map((d) => html`<tr><td><a href="#/pay/${d.id}">Deal ${d.id}</a></td><td>${word[d.state]}${d.to !== undefined && d.value !== undefined ? html`<br><small class="quiet">${dealStory({ to: d.to, value: d.value, ...(d.limit === undefined ? {} : { limit: d.limit }) })}</small>` : ""}</td><td class="num">${usd(d.amount)}</td></tr>`)}</tbody>
   </table>${all || s.deals.rows.length <= FIRST_DEALS ? "" : html`<p><button class="btn btn--small" type="button" data-act="all-deals">Show all ${s.deals.rows.length} deposits</button></p>`}`;
 }
 
@@ -228,8 +228,8 @@ export function recordLine(d: RecordData | undefined): Html {
   if (!d) return html``;
   const back = lastDeal(d.summary, "refunded");
   return html`<ul class="proofs">
-      <li><a href="#/record"><b>See the record</b><span>${recordStrip(d.summary)}</span></a></li>
       ${back ? html`<li><a href="#/pay/${back.id}"><b>See the last deposit sent back</b><span>${dealStory(back)}</span></a></li>` : ""}
+      <li><a href="#/record"><b>See the record</b><span>${recordStrip(d.summary)}</span></a></li>
       <li><a href="#/fool"><b>Try to fool the oracle</b><span>Send it two false reads and see what it says</span></a></li>
     </ul>`;
 }

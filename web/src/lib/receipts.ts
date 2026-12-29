@@ -37,6 +37,8 @@ export interface Receipts {
   markets: Record<string, MarketReceipt>;
   /** By oracle event (hex): the last disagreement on a train a deposit was riding on. */
   refused: Record<string, RefusedPair>;
+  /** By oracle event (hex): the market that names the train a deposit is riding on. */
+  trains?: Record<string, number>;
 }
 
 const big = (_: string, v: unknown) => (typeof v === "bigint" ? { $n: v.toString() } : v);
@@ -69,5 +71,5 @@ export function mergeReceipts(prev: Receipts | undefined, next: Receipts): Recei
     const fresh = m.backed.filter((b) => !old?.backed.some((o) => o.hash === b.hash));
     markets[id] = { ...old, ...m, backed: [...(old?.backed ?? []), ...fresh].sort((a, b) => a.at - b.at) };
   }
-  return { ...next, deals, markets, refused: { ...prev.refused, ...next.refused } };
+  return { ...next, deals, markets, refused: { ...prev.refused, ...next.refused }, trains: { ...prev.trains, ...next.trains } };
 }

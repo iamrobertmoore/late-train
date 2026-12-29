@@ -1,14 +1,4 @@
-/* Hallmark · shape: app screen · genre: modern-minimal · theme: Wayfind (deal 1/3, seed late-train-event-market-4f69·25ea7829·2026-12-21·r0, direction A "Platform board" chosen by Robert)
- * nav: top bar, wordmark, square cells, account cell · signature: the arrivals board as one ink plate, the paid row turned amber and written in · states: loading, empty, error, full, closed, settled, replay
- * axes: light/mono/cool · posture: committed · contrast: pass · data: live testnet reads · v2.0.0 */
-/* Hallmark · pre-emit critique: P4 H5 E4 S5 R4 V4 · weakest: P, a board alone could read as a timetable; the two price cells on every row and the paid row make the argument that a train is a market */
-/* Hallmark · finish-review: subagent · 8 findings · 8 resolved (live cue as cobalt read time, not a dot: floor 10) · sloplint --render clean on board, market, pool */
-/* Hallmark · edit (lane passkey, 21 Dec): passkey first in the account cell, test account second; board folds origin (to 82rem) and expected (to 60rem) under the destination so both price columns fit from 360 to 1600 · sloplint --render: 0 FAIL in app.css, 49b at 320px answered (station names wrap below the supported range) */
-/* Hallmark · edit (lane replay, 21 Dec): the replay bar grows controls (play, 1x 20x 60x, recorded time) in the same ink tab and paper strip; replayed prices are plain amber text, never a button; watched-only rows reuse the on-time row · no new colour, face or motion · sloplint --render on #/replay: 0 FAIL; 49b at 320px answered as before; F4 dismissed (the pressed speed is a toggle state in the board's ink, like the current nav cell, not a second primary) */
-/* Hallmark · edit (lane escrow, 21 Dec): Pay on arrival (#/pay, #/pay/:id) in the market page's split panels; the train picker is a column of board rows (amber time on ink when picked), fields and buttons are the stake form's, deal states reuse .result (amber when it pays) · no new colour, face or motion */
-/* Hallmark · edit (lane record, 21 Dec): the record (#/record) is the pool's plates twice over, then the board plate as a table of every settled train beside two paper panels; the board carries one paper strip that links it, the pay-link strip's look; a fourth nav cell, so phone cells pad 12px (8px under 360) · no new colour, face or motion · sloplint --render on #/record: 0 FAIL; 49b at 320px answered as before (station names wrap below the supported range) */
-/* Hallmark · edit (polish before filming, 22 Dec): phone price cells fit their box, the wordmark shows on phones, board prices keep four places, a refused read is named on the board, expired markets no longer say cancelled, the pool lists backed markets only · no new colour, face or motion */
-/* Hallmark · waive 64 · Chivo Mono is the material of the whole Wayfind board page, labels included · the departure board face sets every glyph here */
+/* The site's own styles. Colours, type and spacing come from tokens.css; the resets are in base.css. */
 @import url("./tokens.css");
 @import url("./base.css");
 

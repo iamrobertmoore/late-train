@@ -17,7 +17,7 @@ describe("passkey RP ID", () => {
   });
 
   it("offers no passkeys on preview deployments, other hosts or plain http", () => {
-    expect(at("https://late-train-git-lane-passkey-robert.vercel.app/")).toBeUndefined();
+    expect(at("https://late-train-git-passkey-example.vercel.app/")).toBeUndefined();
     expect(at("https://late-train-abc123.vercel.app/")).toBeUndefined();
     expect(at("http://late-train-uk.vercel.app/")).toBeUndefined();
     expect(at("http://127.0.0.1:5175/")).toBeUndefined();
