@@ -171,7 +171,7 @@ The transactions, from real trains to the contract upgrades, are listed in [docs
 
 ## What was built during the hackathon
 
-Everything in this repository, starting 21 Dec 2026. The commit history shows each step.
+In early December I built a late-train market on another chain for a different event. No code from it is here; everything in this repo was written from 21 December 2026. The commit history shows each step.
 
 ## Licence
 
