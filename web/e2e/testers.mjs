@@ -47,7 +47,7 @@ async function deposit() {
   await p.click("label[for=payto-other]");
   check("someone else asks for an address", !(await p.$eval("[data-other]", (e) => e.hidden)));
   // Put the page's clock past the closing time: the train leaves the list and the page says so.
-  await p.evaluate(() => { const real = Date.now; Date.now = () => real() + 9 * 3600_000; });
+  await p.evaluate(() => { const real = Date.now; Date.now = () => real() + 30 * 3600_000; });
   const closed = await p.waitForFunction(() => /closed at \d\d:\d\d/.test(document.querySelector("[data-terms]")?.textContent ?? ""), { timeout: 25_000 }).then(() => true, () => false);
   check("a train that closes says so", closed, await text(p, "[data-terms]"));
   await shot(p, "pay-closed");
@@ -97,7 +97,7 @@ async function board() {
   const ctx = await browser.createBrowserContext();
   const p = await open(ctx, "#/");
   await p.waitForSelector(".proofs a[href^='#/pay/']", { timeout: 60_000 }).catch(() => {});
-  check("the board links the last deposit sent back", !!(await p.$(".proofs a[href^='#/pay/']")));
+  check("the board links the last deposit that came back", !!(await p.$(".proofs a[href^='#/pay/']")));
   await shot(p, "board");
   await p.setViewport({ width: 390, height: 844 });
   await shot(p, "board-phone");

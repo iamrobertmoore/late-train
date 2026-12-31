@@ -81,7 +81,7 @@ function plainly(d: RecordData | undefined): Html {
   if (!d) return html``;
   const s = d.summary;
   const f = d.feeds;
-  return html`<p class="record-strip">The keeper lists trains whether or not anyone backs them, so most had no money on them: ${count(s.stakedTrains)} had a stake, all testnet USDC.${f && f.trust + f.relay > 0 ? html` By the keeper's own log, of those settled${d.countedTo === undefined ? "" : ` by ${hhmm(d.countedTo)} on ${dayLabel(d.countedTo)}`}, ${count(f.trust)} were decided by two separate rail systems, Darwin and TRUST, and ${count(f.relay)} by Darwin read twice over two servers. TRUST joined on 22 December, and Darwin still stands in when TRUST has no arrival.` : ""}</p>`;
+  return html`<p class="record-strip">The keeper lists trains whether or not anyone backs them, so most had no money on them: ${count(s.stakedTrains)} had a stake, all testnet USDC.${f && f.trust + f.relay > 0 ? html` By the keeper's own log, which I add by hand, of those${d.feedsTo === undefined ? " it covers" : ` due by ${hhmm(d.feedsTo)} on ${dayLabel(d.feedsTo)}`}, ${count(f.trust)} were decided by two separate rail systems, Darwin and TRUST, and ${count(f.relay)} by Darwin read twice over two servers. TRUST joined on 22 December, and Darwin still stands in when TRUST has no arrival.` : ""}</p>`;
 }
 
 /** Where the numbers come from, and the button that proves them. */
@@ -146,7 +146,7 @@ export function mountRecord(main: HTMLElement): View {
         <div class="panel__body" data-region="checks"></div>
       </section>
       <section class="panel" aria-labelledby="deals-title">
-        <header class="panel__head"><h2 id="deals-title">Pay on arrival</h2><p><a href="#/pay">Leave a deposit</a></p></header>
+        <header class="panel__head"><h2 id="deals-title">Pay on arrival</h2><p><a href="#/pay">Leave a deposit</a>, or <a href="#/deposits">see yours</a></p></header>
         <div class="panel__body" data-region="deals"></div>
       </section>
     </div>
@@ -228,7 +228,8 @@ export function recordLine(d: RecordData | undefined): Html {
   if (!d) return html``;
   const back = lastDeal(d.summary, "refunded");
   return html`<ul class="proofs">
-      ${back ? html`<li><a href="#/pay/${back.id}"><b>See the last deposit sent back</b><span>${usd(back.amount)} back. ${dealStory(back)}</span></a></li>` : ""}
+      ${back ? html`<li><a href="#/pay/${back.id}"><b>See the last one sent back</b><span>${usd(back.amount)} back. ${dealStory(back)}</span></a></li>` : ""}
+      <li><a href="#/pay"><b>Settle one in 30 seconds</b><span>Leave a test deposit on a train that is already in</span></a></li>
       <li><a href="#/record"><b>See the record</b><span>${recordStrip(d.summary)}</span></a></li>
       <li><a href="#/fool"><b>Try to fool the oracle</b><span>Send it two false reads and see what it says</span></a></li>
     </ul>`;

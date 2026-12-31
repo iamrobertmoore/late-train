@@ -26,6 +26,8 @@ export interface History {
   summary: RecordSummary;
   /** Trains by the feed behind reporter B, where the keeper's log says. */
   feeds?: Feeds;
+  /** When the last of those trains was due, unix seconds. The log is added by hand, so it can stop before the count does. */
+  feedsTo?: number;
 }
 
 const big = (_: string, v: unknown) => (typeof v === "bigint" ? { $n: v.toString() } : v);

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased, 31 December 2026
+
+- A page of deposits for any account (`#/deposits?to=ADDRESS`, or `#/deposits` for your own): which train each is on, how much, and whether it is locked, paid or sent back. Read from the escrow by the browser.
+- A deposit made from a venue's link keeps the request in its own link. Its page names the booking, says the words are the link's, and lists each way the deposit falls short of what was asked: another account, less money, a shorter limit, another train.
+- A link that pays the account you are signed in with, or asks for more than a test account holds, now says so. Before, the button stayed dead with no reason given.
+- "Ask for a deposit" says how many open trains fit the link before you send it, and warns above $0.50, the most a new test account holds.
+- The keeper holds four places for trains into East Croydon at lunch and dinner, today and tomorrow, on top of its eight later trains.
+- The record page dated the split between the two rail feeds by the daily count, but the split comes from the keeper's log, which is added by hand. It now has a date of its own.
+- The deposit form said nobody could touch the money, me included. The oracle's admin picks the reporters, so that was too strong. It says what the contract does: it pays the venue or refunds you.
+- 401 TypeScript tests.
+
 ## v0.1.0, 29 December 2026
 
 - Soroban workspace, `hello` contract deployed to testnet, web page calling it, tests and CI.

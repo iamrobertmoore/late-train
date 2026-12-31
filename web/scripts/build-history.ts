@@ -73,15 +73,17 @@ try {
   const csv = ["contract,market,due_utc,to,from,result,seconds_late,staked_usdc,paid_usdc,reporter_b,settle_tx"];
   const decided = (r: { state: string }) => r.state === "late" || r.state === "ontime";
   const feeds = { trust: 0, relay: 0 };
+  let feedsTo = 0;
   for (const r of settled.rows) {
     const b = decided(r) ? feedB.get(r.key) : undefined;
     if (b === "trust") feeds.trust++;
     else if (b === "darwin-relay") feeds.relay++;
+    if (b) feedsTo = Math.max(feedsTo, r.dueAt);
     csv.push([r.contract, r.id, new Date(r.dueAt * 1000).toISOString(), cell(r.to), cell(r.from), r.state, r.outcome ?? "", usdc(r.staked), usdc(r.paid), decided(r) ? (feedB.get(r.key) ?? "") : "", r.settleTx?.hash ?? ""].join(","));
   }
   writeFileSync(path.join(outDir, "record.csv"), csv.join("\n") + "\n");
   const brief = { ...settled, rows: settled.rows.slice(0, HISTORY_ROWS), pool: { ...settled.pool, rows: settled.pool.rows.slice(0, HISTORY_BACKED) } };
-  writeFileSync(path.join(outDir, "history.json"), encodeHistory({ version: 1, contracts: { v2: CONTRACTS.market, v1: CONTRACTS.marketV1, oracle: CONTRACTS.oracle }, asOf: readAt, ledger, upTo, pending, summary: brief, feeds }));
+  writeFileSync(path.join(outDir, "history.json"), encodeHistory({ version: 1, contracts: { v2: CONTRACTS.market, v1: CONTRACTS.marketV1, oracle: CONTRACTS.oracle }, asOf: readAt, ledger, upTo, pending, summary: brief, feeds, ...(feedsTo ? { feedsTo } : {}) }));
   const linked = settled.rows.filter((r) => r.settleTx).length;
   console.log(`reporter B: ${feeds.trust} from TRUST, ${feeds.relay} from the Darwin relay`);
   console.log(`${settled.trains} settled trains to ledger ${ledger}, ${linked} with their settlement transaction, ${pending.length} left to the page`);

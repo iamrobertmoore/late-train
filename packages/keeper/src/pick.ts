@@ -66,6 +66,15 @@ export function spans(minMinutes: number, maxMinutes: number, piece = 90): [numb
   return Array.from({ length: n }, (_, i) => [edge(i), edge(i + 1)]);
 }
 
+const LONDON = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+/** Whether someone off this train could be sitting down to lunch or dinner: due 11:30 to 14:30 or 17:00 to 21:00, UK time. */
+export function atMealtime(sta: number): boolean {
+  const [h, m] = LONDON.format(sta * 1000).split(':').map(Number);
+  const min = h * 60 + m;
+  return (min >= 690 && min <= 870) || (min >= 1020 && min <= 1260);
+}
+
 export interface LaterOptions {
   now: number;
   minMinutes: number;

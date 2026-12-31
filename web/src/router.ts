@@ -1,3 +1,4 @@
+import { checkRecipient } from "./lib/escrow";
 import type { Side } from "./lib/model";
 import { parseRequest, type DepositRequest } from "./lib/request";
 
@@ -8,7 +9,8 @@ type Route =
   | { name: "fool" }
   | { name: "ask" }
   | { name: "pay"; market?: number; request?: DepositRequest }
-  | { name: "deal"; id: number }
+  | { name: "deal"; id: number; request?: DepositRequest }
+  | { name: "deposits"; address?: string }
   | { name: "market"; id: number; side?: Side }
   | { name: "replay"; at?: string; speed?: number }
   | { name: "replay-market"; id: number; at?: string; speed?: number };
@@ -23,7 +25,7 @@ function replayQuery(q: URLSearchParams): { at?: string; speed?: number } {
   return out;
 }
 
-/** Reads the hash: "#/", "#/pool", "#/record", "#/fool", "#/market/3?side=late", "#/pay?market=3", "#/ask", "#/pay/0", "#/replay?at=18:05&speed=60", "#/replay/market/4". */
+/** Reads the hash: "#/", "#/pool", "#/record", "#/fool", "#/market/3?side=late", "#/pay?market=3", "#/ask", "#/pay/0", "#/deposits?to=C...", "#/replay?at=18:05&speed=60", "#/replay/market/4". */
 export function parseRoute(hash: string): Route {
   const [path = "", query = ""] = hash.replace(/^#/, "").split("?");
   const q = new URLSearchParams(query);
@@ -40,7 +42,14 @@ export function parseRoute(hash: string): Route {
   if (path === "/fool") return { name: "fool" };
   if (path === "/ask") return { name: "ask" };
   const deal = /^\/pay\/(\d+)$/.exec(path);
-  if (deal) return { name: "deal", id: Number(deal[1]) };
+  if (deal) {
+    const request = parseRequest(q);
+    return { name: "deal", id: Number(deal[1]), ...(request ? { request } : {}) };
+  }
+  if (path === "/deposits") {
+    const to = checkRecipient(q.get("to") ?? "");
+    return { name: "deposits", ...(to.ok ? { address: to.value } : {}) };
+  }
   if (path === "/pay") {
     const m = q.get("market");
     const request = parseRequest(q);

@@ -4,7 +4,7 @@ import { BackedUpSource, MarketplaceSource, RelaySource, openTrust, trustEnv, ty
 import { ContractError, nativeOf, short, sleep, type Chain, type Decision } from './chain.ts';
 import { OPEN_DEFAULTS, STATIONS } from './config.ts';
 import { log } from './log.ts';
-import { describeRead, fmtUsdc, fmtValue, labelOf, pickLater, pickTrains, repeatsRefused, routeOf, shouldReport, spans, valueOf, whyClose, type OwnRead } from './pick.ts';
+import { atMealtime, describeRead, fmtUsdc, fmtValue, labelOf, pickLater, pickTrains, repeatsRefused, routeOf, shouldReport, spans, valueOf, whyClose, type OwnRead } from './pick.ts';
 import { fmtPrice, loadPunctuality, operatorFor, pricesBps, seedPlan, type PunctualityTable, type RouteStats, type SeedPlan } from './prior.ts';
 import { keypair } from './secrets.ts';
 import { aggregateStats, type Stats, type StatsEvent, type StatsMarket } from './stats.ts';
@@ -309,18 +309,23 @@ export class Keeper {
 
   /**
    * Keeps up to `max` markets open on trains due hours ahead, for anyone who wants to back or pay on a train
-   * before leaving home. Finding none, as in the evening, is normal and logs nothing.
+   * before leaving home, and a few more to one station at mealtimes (`mealStation`). Finding none, as in the evening, is normal and logs nothing.
    */
   async openLater(max = OPEN_DEFAULTS.later) {
     const dry = !!this.o.dryRun;
-    if (!dry) await this.finishPending('later', max - this.takingStakes('later').length);
-    const held = dry ? [] : this.takingStakes('later');
+    const meals = max > 0 && (this.o.stations ?? STATIONS).includes(OPEN_DEFAULTS.mealStation) ? OPEN_DEFAULTS.meals : 0;
+    if (!dry) await this.finishPending('later', max + meals - this.takingStakes('later').length);
+    const isMeal = (c: Pick<Candidate, 'sta' | 'destCrs'>) => c.destCrs === OPEN_DEFAULTS.mealStation && atMealtime(c.sta);
+    const all = dry ? [] : this.takingStakes('later');
+    // The first few trains to the meal station at mealtimes have places of their own; the rest share the others.
+    const mealsHeld = all.filter(isMeal).slice(0, meals);
+    const held = all.filter((m) => !mealsHeld.includes(m));
     const now = Date.now() / 1000;
-    if (held.length >= max || now - this.searchedLater < OPEN_DEFAULTS.laterEverySeconds) return [];
+    if ((held.length >= max && mealsHeld.length >= meals) || now - this.searchedLater < OPEN_DEFAULTS.laterEverySeconds) return [];
     this.searchedLater = now;
     if (!dry && !(await this.mayOpen('later'))) return [];
     const opened: (MarketRecord | ListingPlan)[] = [];
-    await this.searchLater(max, held, async (c) => {
+    const take = async (c: Candidate) => {
       const why = await this.vet(c);
       if (why) {
         log(`open later: skip ${c.trainid} ${routeOf(c)}: ${why}`);
@@ -335,9 +340,11 @@ export class Keeper {
       } catch (e) {
         throw new Error(`${c.trainid} ${routeOf(c)} failed, stopping this search: ${short(e)}`);
       }
-    });
-    if (dry) log(`open later (dry run): planned ${opened.length} of ${max}; nothing sent, no state written`);
-    else if (opened.length) log(`open later: opened ${opened.length} of ${max - held.length} wanted`);
+    };
+    await this.searchLater(meals, mealsHeld, take, { stations: [OPEN_DEFAULTS.mealStation], fits: isMeal });
+    await this.searchLater(max, held, take);
+    if (dry) log(`open later (dry run): planned ${opened.length} of ${max + meals}; nothing sent, no state written`);
+    else if (opened.length) log(`open later: opened ${opened.length} of ${Math.max(0, max - held.length) + meals - mealsHeld.length} wanted`);
     return opened;
   }
 
@@ -345,20 +352,24 @@ export class Keeper {
    * Offers trains due hours ahead to `take`, best first, until `max` are held with those in `held`. It reads one
    * station's board for each part of the window, and another round of stations only while there is still room.
    */
-  private async searchLater(max: number, held: Pick<Candidate, 'sta' | 'fromCrs' | 'destCrs'>[], take: (c: Candidate) => Promise<boolean>) {
+  private async searchLater(max: number, held: Pick<Candidate, 'sta' | 'fromCrs' | 'destCrs'>[], take: (c: Candidate) => Promise<boolean>, only?: { stations: string[]; fits: (c: Candidate) => boolean }) {
+    if (held.length >= max) return;
     const now = Date.now() / 1000;
     const minMinutes = Math.max(OPEN_DEFAULTS.laterMinMinutes, this.o.maxMinutes ?? OPEN_DEFAULTS.maxMinutes);
     const maxMinutes = OPEN_DEFAULTS.laterMaxMinutes;
     const have = held.slice();
     const takenRids = this.knownRids();
-    const stations = shuffle(this.o.stations ?? STATIONS);
+    const stations = only?.stations ?? shuffle(this.o.stations ?? STATIONS);
+    // Whether any minute of this piece of the window is one the search is for.
+    const worth = (from: number, to: number) => !only || Array.from({ length: Math.ceil((to - from) / 10) + 1 }, (_, i) => now + Math.min(to, from + i * 10) * 60).some((sta) => only.fits({ sta, destCrs: stations[0] } as Candidate));
     const overTime = () => Date.now() / 1000 - now > LATER_SEARCH_S;
     let tries = max - have.length + 6;
     for (let round = 0; round < Math.min(LATER_ROUNDS, stations.length) && have.length < max; round++) {
       const cands: Candidate[] = [];
       for (const [i, [from, to]] of spans(minMinutes, maxMinutes).entries()) {
         if (overTime()) return;
-        cands.push(...(await this.marketplace.upcomingArrivals({ stations: [stations[(round + i) % stations.length]], minMinutes: from, maxMinutes: to, now })));
+        if (!worth(from, to)) continue;
+        cands.push(...(await this.marketplace.upcomingArrivals({ stations: [stations[(round + i) % stations.length]], minMinutes: from, maxMinutes: to, now })).filter((c) => !only || only.fits(c)));
       }
       while (have.length < max) {
         const c = pickLater(cands, have, { now, minMinutes, maxMinutes, want: max, takenRids });

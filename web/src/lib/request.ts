@@ -4,8 +4,8 @@
  * the address after the #, so no server sees it, and nothing is on chain until the payer locks a deal.
  * Pure: no network, no DOM.
  */
-import { DEFAULT_MINUTES, checkAmount, checkMinutes, checkRecipient, type Check } from "./escrow";
-import { dayLabel, fromLondon, londonDate, usdcExact } from "./format";
+import { DEFAULT_MINUTES, checkAmount, checkMinutes, checkRecipient, type Check, type DealRecord } from "./escrow";
+import { dayLabel, fromLondon, londonDate, usd, usdcExact } from "./format";
 import { STATIONS } from "./stations";
 
 export interface DepositRequest {
@@ -77,9 +77,32 @@ export function wanted(r: Pick<DepositRequest, "at" | "by" | "on">): string {
   return at || r.by || on ? `arriving${at}${r.by ? ` by ${r.by}` : ""}${on}` : "";
 }
 
+const query = (r: DepositRequest) => new URLSearchParams({ for: r.what, to: r.to, amount: usdcExact(r.amount), within: String(r.minutes), ...(r.at ? { at: r.at } : {}), ...(r.by ? { by: r.by } : {}), ...(r.on ? { on: r.on } : {}) });
+
 /** "#/pay?for=Table+for+two&to=C...&amount=0.20&within=10&at=ECR&by=19:30&on=2026-12-30" */
-export function requestHash(r: DepositRequest): string {
-  return `#/pay?${new URLSearchParams({ for: r.what, to: r.to, amount: usdcExact(r.amount), within: String(r.minutes), ...(r.at ? { at: r.at } : {}), ...(r.by ? { by: r.by } : {}), ...(r.on ? { on: r.on } : {}) })}`;
+export const requestHash = (r: DepositRequest): string => `#/pay?${query(r)}`;
+
+/** The page of the deposit left for a request. It carries the request, so the page can say which booking it is for. */
+export const bookedHash = (id: number, r: DepositRequest): string => `#/pay/${id}?${query(r)}`;
+
+/** Why the signed-in account cannot answer a request, or nothing. The request has no boxes to say it under. */
+export function requestProblem(r: Pick<DepositRequest, "to" | "amount">, account?: { address?: string; usdc?: bigint }): string | undefined {
+  if (account?.address === r.to) return "This link pays the account you are signed in with. Open it in another browser, or send it to whoever is travelling.";
+  if (account?.usdc !== undefined && r.amount > account.usdc) return `This link asks for ${usd(r.amount)} and your account holds ${usd(account.usdc)} of test money. Ask for a link for less.`;
+  return undefined;
+}
+
+/**
+ * Where a deposit falls short of the request its link names. The words in a link can be changed by whoever sends it, so
+ * they are set against what the contract holds. Empty when the deposit is what was asked for, or better.
+ */
+export function shortfalls(r: DepositRequest, d: Pick<DealRecord, "recipient" | "amount" | "maxDelay">, train?: { toCrs?: string; dueAt: number; lockedAt: number }): string[] {
+  const out: string[] = [];
+  if (d.recipient !== r.to) out.push("It pays a different account from the one in the request.");
+  if (d.amount < r.amount) out.push(`It holds ${usd(d.amount)}, and the request was for ${usd(r.amount)}.`);
+  if (d.maxDelay < r.minutes * 60) out.push(`It goes back after ${Math.floor(d.maxDelay / 60)} min late, and the request was for ${r.minutes}.`);
+  if (train && wanted(r) && !fits(r, train, train.lockedAt)) out.push(`The request was for a train ${wanted(r)}.`);
+  return out;
 }
 
 /** Reads a request back, or undefined when any part of it is missing or wrong. */

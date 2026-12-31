@@ -40,6 +40,12 @@ export const OPEN_DEFAULTS = {
   maxMinutes: 40,
   /** Markets kept open on trains due hours ahead, on top of `max`, and how far ahead those are looked for: into tomorrow, so a venue can ask the day before. */
   later: 8,
+  /**
+   * Trains to one station at mealtimes, kept open on top of those. A restaurant's link names a station and a time, so
+   * somewhere there has to be a train that fits one.
+   */
+  mealStation: 'ECR',
+  meals: 4,
   laterMinMinutes: 120,
   laterMaxMinutes: 26 * 60,
   /** Trains hours ahead are searched for, and markets on them checked for early closing, at most this often. */

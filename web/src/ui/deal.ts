@@ -8,8 +8,10 @@ import { findMarket } from "../chain/find";
 import { readOracleConfig, readOracleEvents } from "../chain/reads";
 import { dealStatus, dealWarnings, isOurs, isPractice, span, type DealRecord } from "../lib/escrow";
 import { dayLabel, hhmm, hhmmss, shortId, usd } from "../lib/format";
-import { toRow, type MarketRecord, type OracleRecord } from "../lib/model";
+import { toRow, type MarketRecord, type OracleRecord, type Row } from "../lib/model";
 import { arrivalWords, type OracleConfig } from "../lib/oracle";
+import { shortfalls, wanted, type DepositRequest } from "../lib/request";
+import { nameBooking } from "./bookings";
 import * as wallet from "../wallet";
 import type { State } from "../store";
 import { html, patch, type Html } from "./dom";
@@ -52,7 +54,15 @@ interface Local {
   releaseError?: string;
 }
 
-export function mountDeal(main: HTMLElement, id: number): View {
+/** Which booking the link says this is for, and whether the deposit is what was asked. The words are the link's, so it says so. */
+function booking(req: DepositRequest | undefined, d: DealRecord, row: Row | undefined, lockedAt: number | undefined): Html {
+  if (!req) return html``;
+  const short = shortfalls(req, d, row?.dueKnown ? { toCrs: row.train.toCrs, dueAt: row.dueAt, lockedAt: lockedAt ?? row.closesAt } : undefined);
+  if (short.length) return html`<div class="result result--warn" role="alert" data-booking="short"><b>Not what was asked for</b><p>The link says this is for ${req.what}.</p>${short.map((w) => html`<p>${w}</p>`)}</div>`;
+  return html`<div class="result" data-booking="met"><b>${req.what}</b><p>That is what the link calls it. The deposit matches the request in the link: ${usd(req.amount)}, back if the train is more than ${req.minutes} min late${wanted(req) ? `, on a train ${wanted(req)}` : ""}.</p></div>`;
+}
+
+export function mountDeal(main: HTMLElement, id: number, req?: DepositRequest): View {
   main.innerHTML = html`
     <nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Board</a> <span aria-hidden="true">/</span> <a href="#/pay">Pay on arrival</a> <span aria-hidden="true">/</span> <span aria-current="page">Deposit ${id}</span></nav>
     <div class="split">
@@ -60,6 +70,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
         <header class="panel__head" data-region="head"><h1 id="deal-title" tabindex="-1">Deposit ${id}</h1></header>
         <div class="panel__body">
           <div data-region="plates"></div>
+          <div data-region="booking"></div>
           <div data-region="status"></div>
           <div data-region="others"></div>
           <div data-region="oracle"></div>
@@ -120,6 +131,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
       </div>`,
     );
 
+    patch(region("booking"), booking(req, d, row, lockedAt));
     const busy = local.releasing !== undefined;
     const release = local.txs.release;
     const paidTo = release?.to || (st.payee === "recipient" ? d.recipient : st.payee === "sender" ? d.sender : undefined);
@@ -159,7 +171,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
       region("facts"),
       html`<dl class="facts">
         <div><dt>Paying</dt><dd>${who(d.sender)}</dd></div>
-        <div><dt>Paid to, if in time</dt><dd>${who(d.recipient)}</dd></div>
+        <div><dt>Paid to, if in time</dt><dd>${who(d.recipient)} <a class="quiet" href="#/deposits?to=${d.recipient}">its deposits</a></dd></div>
         <div><dt>Amount</dt><dd>${usdc ? html`${amount} testnet USDC` : html`${amount} of ${contractLink(d.token)}`}</dd></div>
         <div><dt>In time means</dt><dd>${d.maxDelay <= 0 ? "No later than the timetable" : `${minutesWords(d.maxDelay).replace("Within ", "")} or less after the timetable`}</dd></div>
         <div><dt>Late or cancelled</dt><dd>Refunds the payer</dd></div>
@@ -180,6 +192,7 @@ export function mountDeal(main: HTMLElement, id: number): View {
     try {
       const r = await readDeal(id);
       local.deal = r ?? null;
+      if (r && req?.to === r.recipient) nameBooking(id, req.what);
       local.error = undefined;
       if (r) {
         const [[ev], cfg] = await Promise.all([readOracleEvents([r.event]), local.cfg ? Promise.resolve(local.cfg) : store?.oracleCfg ? Promise.resolve(store.oracleCfg) : readOracleConfig()]);

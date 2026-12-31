@@ -27,7 +27,7 @@ The oracle writes an outcome only when both reads are fresh and agree.
 
 ## Run it
 
-Needs Node 22.18 or newer (it runs the TypeScript directly) and pnpm.
+Needs Node 24 (it runs the TypeScript directly) and pnpm.
 
 ```sh
 pnpm install
@@ -93,6 +93,9 @@ someone can ask for a deposit the day before.
 - **Spread out.** The 2 to 26 hours are cut into as many equal parts as markets wanted. The next
   train comes from the part with the fewest, then the station with the fewest, then it is the
   soonest.
+- **Lunch and dinner at one station.** Four more places go to trains into East Croydon due 11:30 to
+  14:30 or 17:00 to 21:00, today or tomorrow. A restaurant's link names a station and a time, and with
+  26 stations sharing eight places there was often no train that fitted one.
 - **Few feed calls.** It searches at most every 10 minutes and only when there is room: one
   station's board for each 90 minutes of the window, and at most three rounds of that (48 boards).
   When no train runs that far ahead, it logs nothing.

@@ -1,5 +1,5 @@
 /**
- * A throwaway testnet account built into the page, so a judge needs no wallet.
+ * A throwaway testnet account built into the page, so a visitor needs no wallet.
  * The key lives in this browser's localStorage and is only ever used on testnet.
  * Friendbot funds it with test XLM; a trustline lets it hold testnet USDC; `/api/drip`
  * sends it 0.5 testnet USDC from a server-held key.

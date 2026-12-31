@@ -1,13 +1,19 @@
 /** Ask for a deposit (#/ask): a venue fills in who it is for and how much, and gets a link to send. Nothing is sent or signed. */
 import { DEFAULT_MINUTES, MAX_MINUTES, checkAmount, checkMinutes, checkRecipient } from "../lib/escrow";
 import { shortId, usd } from "../lib/format";
-import { MAX_WHAT, checkWhat, requestHash, wanted } from "../lib/request";
+import { MAX_WHAT, checkWhat, fits, requestHash, wanted } from "../lib/request";
+import { hhmm } from "../lib/format";
+import type { State } from "../store";
 import { ASKABLE, stationName } from "../lib/stations";
 import { PRACTICE_VENUE } from "../config";
 import * as wallet from "../wallet";
 import { act } from "./accountbar";
 import { html, patch, type Html } from "./dom";
-import { ATTRIBUTION, NOTICE, type View } from "./parts";
+import { ATTRIBUTION, NOTICE, trainNames, type View } from "./parts";
+import { payableRows } from "./pay";
+
+/** What a new account here is given, so the most a visitor can leave. */
+const TEST_MONEY = 5_000_000n;
 
 const form = { what: "Table for two", to: "", amount: "0.20", minutes: String(DEFAULT_MINUTES), at: "", by: "", on: "" };
 type Field = keyof typeof form;
@@ -34,8 +40,9 @@ export function mountAsk(main: HTMLElement): View {
             <div class="field"><label for="ask-minutes">How late still counts, minutes</label><input id="ask-minutes" name="minutes" inputmode="numeric" autocomplete="off" aria-describedby="ask-minutes-note"><small id="ask-minutes-note" data-note-for="minutes"></small></div>
             <div class="field"><label for="ask-at">Arriving at</label><select id="ask-at" name="at"><option value="">Any listed station</option>${ASKABLE.map((c) => html`<option value="${c}">${stationName(c)}</option>`)}</select><small>Only trains to here are offered.</small></div>
             <div class="field"><label for="ask-by">Due by, UK time</label><input id="ask-by" name="by" type="time"><small>Leave it empty for any time.</small></div>
-            <div class="field"><label for="ask-on">Day of the booking</label><input id="ask-on" name="on" type="date"><small>Trains open for deposits from the day before.</small></div>
+            <div class="field"><label for="ask-on">Day of the booking</label><input id="ask-on" name="on" type="date"><small>Trains open for deposits from the day before, so send the link then.</small></div>
             <p class="terms pay__wide" data-terms aria-live="polite"></p>
+            <p class="stake__note pay__wide" data-fits aria-live="polite"></p>
             <button class="btn btn--primary pay__go" type="submit" data-go>Copy the link</button>
             <p class="stake__note pay__wide" data-result role="status"></p>
           </form>
@@ -46,10 +53,11 @@ export function mountAsk(main: HTMLElement): View {
         <div class="panel__body">
           <ul class="uses">
             <li><b>They pick a train</b> that fits what you asked for, and leave the deposit.</li>
-            <li><b>They send you the deposit's page.</b> Check the train, the amount and how late counts. It warns you if the deposit was left after the train closed.</li>
+            <li><b>They send you the deposit's page.</b> Check the train, the amount and how late counts. It sets them against what you asked for, and warns you if the deposit was left after the train closed.</li>
             <li><b>The train gets in on time:</b> the deposit is yours. If they turn up, take it off their bill.</li>
             <li><b>The train is late or cancelled:</b> it goes back to them.</li>
           </ul>
+          <p>All of them are on <a href="#/deposits">your deposits</a>. See <a href="#/deposits?to=${PRACTICE_VENUE}">the practice venue's</a>.</p>
           <p class="quiet">The link holds what you typed and nothing else, and it is not stored anywhere. The contract checks the train, not the person. Someone who misses an on-time train has lost the deposit, as with any no-show.</p>
         </div>
       </aside>
@@ -60,8 +68,20 @@ export function mountAsk(main: HTMLElement): View {
   const input = (name: Field) => f.querySelector<HTMLInputElement>(`[name=${name}]`)!;
   const terms = f.querySelector<HTMLElement>("[data-terms]")!;
   const out = f.querySelector<HTMLElement>("[data-result]")!;
+  const fitting = f.querySelector<HTMLElement>("[data-fits]")!;
   const touched = new Set<Field>();
+  let s0: State | undefined;
   for (const k of Object.keys(form) as Field[]) input(k).value = form[k];
+
+  /** How many open trains someone could answer with now, so the link is not sent into nothing. */
+  function fitWords(limits: { at?: string; by?: string; on?: string }): string {
+    if (!s0?.loaded) return "";
+    const now = Math.floor(Date.now() / 1000);
+    const rows = payableRows(s0, now).filter((r) => fits(limits, { toCrs: r.train.toCrs, dueAt: r.dueAt }, now));
+    const next = rows[0];
+    if (!next) return `No open train fits this yet${form.on ? ". They are listed from the day before" : ". Not every train is listed, so allow another station or a later time, or send it nearer the day"}.`;
+    return `${rows.length} open ${rows.length === 1 ? "train fits" : "trains fit"} this now. The next is the ${hhmm(next.dueAt)} to ${trainNames(next.train).to}.`;
+  }
 
   function sync(): string | undefined {
     const what = checkWhat(form.what);
@@ -69,18 +89,19 @@ export function mountAsk(main: HTMLElement): View {
     const amount = checkAmount(form.amount);
     const minutes = checkMinutes(form.minutes);
     const checks = { what, to, amount, minutes };
-    const hints: Record<keyof typeof checks, string> = { what: "They see this on the page.", to: form.to === PRACTICE_VENUE ? "A test account of mine, for trying this out." : "", amount: "Testnet money, worth nothing.", minutes: `Any later and it goes back. Up to ${MAX_MINUTES}.` };
+    const hints: Record<keyof typeof checks, string> = { what: "They see this on the page.", to: form.to === PRACTICE_VENUE ? "A test account of mine, for trying this out." : "", amount: amount.ok && amount.value > TEST_MONEY ? `Test accounts here hold ${usd(TEST_MONEY)}, so ask for that or less if you want it answered.` : "Testnet money, worth nothing.", minutes: `Any later and it goes back. Up to ${MAX_MINUTES}.` };
     for (const k of Object.keys(checks) as (keyof typeof checks)[]) {
       const c = checks[k];
       const show = touched.has(k) && !c.ok;
       input(k).setAttribute("aria-invalid", String(show));
       f.querySelector<HTMLElement>(`[data-note-for=${k}]`)!.textContent = show && !c.ok ? c.error : hints[k];
     }
+    const limits = { ...(form.at ? { at: form.at } : {}), ...(form.by ? { by: form.by } : {}), ...(form.on ? { on: form.on } : {}) };
+    fitting.textContent = fitWords(limits);
     if (!what.ok || !to.ok || !amount.ok || !minutes.ok) {
       terms.textContent = to.ok ? "Check what you typed above." : "Say who gets the deposit.";
       return undefined;
     }
-    const limits = { ...(form.at ? { at: form.at } : {}), ...(form.by ? { by: form.by } : {}), ...(form.on ? { on: form.on } : {}) };
     const train = wanted(limits) ? `the train they pick, ${wanted(limits)},` : "their train";
     terms.textContent = `${what.value}: ${usd(amount.value)} to ${to.value === PRACTICE_VENUE ? "the practice venue" : shortId(to.value)} if ${train} is no more than ${minutes.value} min late. Otherwise they get it back.`;
     return `${location.origin}${location.pathname}${requestHash({ what: what.value, to: to.value, amount: amount.value, minutes: minutes.value, ...limits })}`;
@@ -120,7 +141,8 @@ export function mountAsk(main: HTMLElement): View {
   });
 
   return {
-    update() {
+    update(s) {
+      s0 = s;
       const acct = wallet.get();
       if (form.to === "" && acct?.status === "ready") input("to").value = form.to = acct.address;
       patch(main.querySelector("[data-region=mine]")!, mine());

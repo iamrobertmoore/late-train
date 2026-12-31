@@ -6,7 +6,7 @@ import type { Candidate, UpcomingQuery } from 'rail-feed';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Chain } from '../src/chain.ts';
 import { Keeper } from '../src/keeper.ts';
-import { pickLater, spans } from '../src/pick.ts';
+import { atMealtime, pickLater, spans } from '../src/pick.ts';
 import { emptyState, eventIdOf, subjectFor, type MarketRecord } from '../src/state.ts';
 
 const NOW = Date.parse('2026-12-27T09:00:00Z') / 1000;
@@ -51,6 +51,13 @@ describe('choosing trains hours ahead', () => {
     const cands = [train(119), train(481), train(200, { fromCrs: 'LIV' }), train(200, { cancelled: true }), train(200, { dividing: true }), train(200, { terminates: true }), train(200, { eta: NOW + 203 * 60 })];
     expect(pickLater(cands, [a], o)).toBeNull();
     expect(pickLater([a], [], { ...o, takenRids: new Set([a.rid]) })).toBeNull();
+  });
+
+  it('knows lunch and dinner by the clock in London, summer and winter', () => {
+    const at = (iso: string) => atMealtime(Date.parse(iso) / 1000);
+    expect([at('2026-12-31T11:29:00Z'), at('2026-12-31T11:30:00Z'), at('2026-12-31T14:30:00Z'), at('2026-12-31T14:31:00Z')]).toEqual([false, true, true, false]);
+    expect([at('2026-12-31T16:59:00Z'), at('2026-12-31T19:12:00Z'), at('2026-12-31T21:01:00Z'), at('2027-01-01T00:30:00Z')]).toEqual([false, true, false, false]);
+    expect([at('2027-07-01T10:30:00Z'), at('2027-07-01T14:00:00Z')]).toEqual([true, false]);
   });
 
   it('cuts the window so that one board covers each piece', () => {
@@ -118,6 +125,29 @@ describe('keeping markets open on later trains', () => {
     expect(due()).toEqual([120, 480, 840, 1200]);
     expect(boards.map((q) => [q.minMinutes, q.maxMinutes])).toEqual(spans(120, 1560));
     expect(new Set(boards.map((q) => q.stations.join())).size).toBe(5);
+  });
+
+  it('keeps trains to one station at lunch and dinner on top of the rest', async () => {
+    const ecr = Array.from({ length: 144 }, (_, i) => train(120 + i * 10, { destCrs: 'ECR' }));
+    const { k, state, boards } = setup(ecr, [], { stations: ['ECR'] });
+    await k.openLater(1);
+    const opened = Object.values(state.markets).filter((m) => m.market >= 100);
+    expect(opened).toHaveLength(5);
+    const hours = opened.slice(0, 4).map((m) => new Date(m.sta * 1000).getUTCHours());
+    expect(opened.slice(0, 4).every((m) => atMealtime(m.sta))).toBe(true);
+    expect(hours.some((h) => h < 15) && hours.some((h) => h > 16)).toBe(true);
+    // Full: another search reads nothing.
+    const once = boards.length;
+    vi.setSystemTime((NOW + 700) * 1000);
+    await k.openLater(1);
+    expect(boards).toHaveLength(once);
+  });
+
+  it('finding no mealtime train there, it reads only the boards that could have one', async () => {
+    const { k, boards } = setup([], [train(300, { destCrs: 'MAN' })], { stations: ['ECR'] });
+    await k.openLater(1);
+    expect(boards.length).toBeGreaterThan(0);
+    expect(boards.length).toBeLessThan(12);
   });
 
   it('counts the two pools apart, and a train that comes within 40 minutes moves to the near one', async () => {

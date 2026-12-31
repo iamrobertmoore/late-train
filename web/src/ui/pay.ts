@@ -7,7 +7,7 @@ import { canReceiveUsdc, noteTx } from "../chain/escrow";
 import { eventBytes } from "../chain/ledger";
 import { DEFAULT_MINUTES, MAX_MINUTES, PRACTICE_REFUND, REFUND_AFTER, checkAmount, checkMinutes, checkRecipient, finishedTrains, maxDelaySeconds, practiceTrain, termsLine } from "../lib/escrow";
 import { dayLabel, delay, hhmm, shortId, usd, usdcExact } from "../lib/format";
-import { fits, wanted, type DepositRequest } from "../lib/request";
+import { bookedHash, fits, requestProblem, wanted, type DepositRequest } from "../lib/request";
 import { nextListingHint, toRow, type Row } from "../lib/model";
 import * as wallet from "../wallet";
 import { act } from "./accountbar";
@@ -177,7 +177,7 @@ function closedWords(rows: Row[]): string | undefined {
 }
 
 /** Keeps the notes, the terms line and the button in step with what is typed, without re-rendering the form. */
-function syncForm(root: HTMLElement, rows: Row[], touched: Set<string>): void {
+function syncForm(root: HTMLElement, rows: Row[], touched: Set<string>, req?: DepositRequest): void {
   const f = root.querySelector<HTMLFormElement>("[data-pay]");
   if (!f) return;
   const c = check(rows);
@@ -192,12 +192,15 @@ function syncForm(root: HTMLElement, rows: Row[], touched: Set<string>): void {
     input.setAttribute("aria-invalid", String(show));
   };
   note("recipient", c.recipient, "Whoever holds your booking can send you a link with this filled in.");
-  note("amount", c.amount, "Held by a contract until the train is in. Nobody can touch it before then, me included.");
+  note("amount", c.amount, "Held by a contract until the train is in. It can only go to the venue or back to you.");
   note("minutes", c.minutes, `You choose here. When a venue sends you a link, the venue sets it. Up to ${MAX_MINUTES}.`);
   const terms = f.querySelector<HTMLElement>("[data-terms]")!;
   const go = f.querySelector<HTMLButtonElement>("[data-go]");
   const all = c.row && c.recipient.ok && c.amount.ok && c.minutes.ok;
-  if (c.row && c.recipient.ok && c.amount.ok && c.minutes.ok) {
+  // A request fixes the boxes, so what is wrong with it for this account is said here or nowhere.
+  const problem = req ? requestProblem(req, wallet.get()) : undefined;
+  if (problem) terms.textContent = problem;
+  else if (c.row && c.recipient.ok && c.amount.ok && c.minutes.ok) {
     const n = trainNames(c.row.train);
     terms.textContent = termsLine({ recipient: c.recipient.value, amount: c.amount.value, dueAt: c.row.dueAt, now: Math.floor(Date.now() / 1000), to: n.to, from: n.from, ...(c.recipient.value === PRACTICE_VENUE ? { name: "the practice venue" } : {}), maxDelay: c.minutes.value * 60, refundAt: c.row.dueAt + REFUND_AFTER });
   } else {
@@ -219,8 +222,9 @@ function aside(): Html {
         <li><b>In on time:</b> they get the deposit. If you turn up, it comes off your bill. That part is between you: the contract only checks the train.</li>
         <li><b>Late or cancelled:</b> it comes back to you. Nobody has to approve it.</li>
         <li><b>No answer in six hours:</b> it comes back to you.</li>
+        <li><b>Changing trains?</b> Pick the last one. Only the train you pick is checked, so a missed connection does not bring it back.</li>
       </ul>
-      <p>Holding the booking? <a href="#/ask">Ask for a deposit</a> with a link.</p>
+      <p>Holding the booking? <a href="#/ask">Ask for a deposit</a> with a link. Left or been left one already? <a href="#/deposits">See your deposits</a>.</p>
       <p>The venue chooses how late counts, and puts it in the link it sends you.</p>
       <details class="how"><summary>Where the money sits</summary>
       <p>In an escrow contract on Stellar testnet. It asks an oracle contract whether the train was late, and the oracle answers only when two reporters agree. Then anyone can release the money, and my keeper does it within a minute or two. Nobody, me included, can send it anywhere else.</p>
@@ -276,11 +280,11 @@ export function mountPay(main: HTMLElement, market?: number, req?: DepositReques
     const t = e.target as HTMLInputElement;
     if (t.name === "train") {
       form.market = Number(t.value);
-      syncForm(main, rows, touched);
+      syncForm(main, rows, touched, req);
     }
     if (t.name === "payto") {
       form.other = t.value === "other";
-      syncForm(main, rows, touched);
+      syncForm(main, rows, touched, req);
       if (form.other) main.querySelector<HTMLInputElement>("#pay-to")?.focus();
     }
   });
@@ -289,14 +293,14 @@ export function mountPay(main: HTMLElement, market?: number, req?: DepositReques
     if (t.name === "recipient" || t.name === "amount" || t.name === "minutes") {
       form[t.name] = t.value;
       if (settled(t.name, t.value)) touched.add(t.name);
-      syncForm(main, rows, touched);
+      syncForm(main, rows, touched, req);
     }
   });
   main.addEventListener("focusout", (e) => {
     const t = e.target as HTMLInputElement;
     if (t.name === "recipient" || t.name === "amount" || t.name === "minutes") {
       if (t.value !== "") touched.add(t.name);
-      syncForm(main, rows, touched);
+      syncForm(main, rows, touched, req);
     }
   });
   /** Leaves a practice deposit on a train already in. With no account yet, it makes a throwaway one first. */
@@ -337,7 +341,7 @@ export function mountPay(main: HTMLElement, market?: number, req?: DepositReques
       Object.assign(form, { other: false, recipient: "", amount: "0.20", minutes: String(DEFAULT_MINUTES) });
       touched.clear();
       fillIn();
-      syncForm(main, rows, touched);
+      syncForm(main, rows, touched, req);
       main.querySelector("[data-terms]")?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     } else if (name) void act(name);
   });
@@ -348,7 +352,7 @@ export function mountPay(main: HTMLElement, market?: number, req?: DepositReques
     const go = f.querySelector<HTMLButtonElement>("[data-go]");
     if (!go) return;
     for (const k of ["recipient", "amount", "minutes"]) touched.add(k);
-    syncForm(main, rows, touched);
+    syncForm(main, rows, touched, req);
     const c = check(rows);
     if (!c.row || !c.recipient.ok || !c.amount.ok || !c.minutes.ok) {
       f.querySelector<HTMLInputElement>("[aria-invalid=true]")?.focus();
@@ -369,12 +373,12 @@ export function mountPay(main: HTMLElement, market?: number, req?: DepositReques
         (text) => (out.textContent = text),
       );
       noteTx(r.id, "lock", r.hash);
-      location.hash = `#/pay/${r.id}`;
+      location.hash = req ? bookedHash(r.id, req) : `#/pay/${r.id}`;
     } catch (err) {
       out.textContent = wallet.explainEscrow(err);
     } finally {
       go.removeAttribute("aria-busy");
-      if (go.isConnected) syncForm(main, rows, touched);
+      if (go.isConnected) syncForm(main, rows, touched, req);
     }
   });
 
@@ -412,7 +416,7 @@ export function mountPay(main: HTMLElement, market?: number, req?: DepositReques
         box?.focus({ preventScroll: true });
         if (caret != null) box?.setSelectionRange(caret, caret);
       }
-      syncForm(main, rows, touched);
+      syncForm(main, rows, touched, req);
     },
     destroy() {
       alive = false;
