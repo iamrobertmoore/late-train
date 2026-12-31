@@ -1,17 +1,16 @@
 name: Keeper
 
-# Runs the keeper on a GitHub runner instead of a laptop: it lists the next trains, posts
+# Runs the keeper on a GitHub runner instead of my machine: it lists the next trains, posts
 # each reporter's read, settles markets and releases pay-on-arrival deals, on testnet only.
 #
 # Off until the repository variable KEEPER_ENABLED is "true". It also needs these secrets
 # (testnet keys only): ADMIN_SECRET, REPORTER_A_SECRET, REPORTER_B_SECRET, RDM_BOARD_URL,
 # RDM_BOARD_KEY. Each run starts from an empty state file and rebuilds it from the chain.
 #
-# A job may run for six hours, so each run loops for just under that. The schedule asks every
-# hour: only one run is live at a time and one waits, so the next starts as soon as one ends.
+# A backup, started by hand: the keeper normally runs on one machine of mine, and two at once would
+# list and report the same trains twice. A job may run for six hours, so each run loops for just
+# under that. Only one run is live at a time.
 on:
-  schedule:
-    - cron: '7 * * * *'
   workflow_dispatch:
     inputs:
       minutes:

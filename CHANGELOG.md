@@ -9,6 +9,7 @@
 - The keeper holds four places for trains into East Croydon at lunch and dinner, today and tomorrow, on top of its eight later trains.
 - The record page dated the split between the two rail feeds by the daily count, but the split comes from the keeper's log, which is added by hand. It now has a date of its own.
 - The deposit form said nobody could touch the money, me included. The oracle's admin picks the reporters, so that was too strong. It says what the contract does: it pays the venue or refunds you.
+- The backup keeper on GitHub Actions starts by hand only. Its hourly schedule was switched off and showed as skipped.
 - 401 TypeScript tests.
 
 ## v0.1.0, 29 December 2026
